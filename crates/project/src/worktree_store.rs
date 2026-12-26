@@ -14,7 +14,7 @@ use fs::{Fs, copy_recursive};
 use futures::{FutureExt, future::Shared};
 use gpui::{
     App, AppContext as _, AsyncApp, BorrowAppContext, Context, Entity, EntityId, EventEmitter,
-    Global, Task, TaskExt, WeakEntity,
+    Global, Task, WeakEntity,
 };
 use itertools::Either;
 use postage::{prelude::Stream as _, watch};
@@ -851,7 +851,6 @@ impl WorktreeStore {
         cx: &mut Context<Self>,
     ) -> Task<Result<Entity<Worktree>>> {
         let abs_path: Arc<SanitizedPath> = SanitizedPath::new_arc(&abs_path);
-        let is_via_collab = self.is_via_collab();
         if !self.loading_worktrees.contains_key(&abs_path) {
             let task = match &self.state {
                 WorktreeStoreState::Remote {
@@ -859,12 +858,8 @@ impl WorktreeStore {
                     path_style,
                     ..
                 } => {
-                    if is_via_collab {
-                        Task::ready(Err(Arc::new(anyhow!("cannot create worktrees via collab"))))
-                    } else {
-                        let abs_path = RemotePathBuf::new(abs_path.to_string(), *path_style);
-                        self.create_remote_worktree(upstream_client.clone(), abs_path, visible, cx)
-                    }
+                    let abs_path = RemotePathBuf::new(abs_path.to_string(), *path_style);
+                    self.create_remote_worktree(upstream_client.clone(), abs_path, visible, cx)
                 }
                 WorktreeStoreState::Local { fs } => {
                     self.create_local_worktree(fs.clone(), abs_path.clone(), visible, cx)
@@ -883,9 +878,7 @@ impl WorktreeStore {
                     })
                     .ok();
 
-                    if let Ok(worktree) = &result
-                        && !is_via_collab
-                    {
+                    if let Ok(worktree) = &result {
                         if let Some((trusted_worktrees, worktree_store)) = this
                             .update(cx, |_, cx| {
                                 TrustedWorktrees::try_get_global(cx).zip(Some(cx.entity()))
@@ -1146,10 +1139,6 @@ impl WorktreeStore {
         self.send_project_updates(cx);
     }
 
-    pub(crate) fn is_via_collab(&self) -> bool {
-        matches!(&self.state, WorktreeStoreState::Remote { upstream_client, .. } if upstream_client.is_via_collab())
-    }
-
     fn upstream_client(&self) -> Option<(AnyProtoClient, u64)> {
         match &self.state {
             WorktreeStoreState::Remote {
@@ -1276,48 +1265,20 @@ impl WorktreeStore {
             worktrees: self.worktree_metadata_protos(cx),
         };
 
-        // collab has bad concurrency guarantees, so we send requests in serial.
-        let update_project = if downstream_client.is_via_collab() {
-            Some(downstream_client.request(update))
-        } else {
-            downstream_client.send(update).log_err();
-            None
-        };
-        cx.spawn(async move |this, cx| {
-            if let Some(update_project) = update_project {
-                update_project.await?;
-            }
+        downstream_client.send(update).log_err();
+        for worktree in self.worktrees().collect::<Vec<_>>() {
+            worktree.update(cx, |worktree, cx| {
+                let client = downstream_client.clone();
+                worktree.observe_updates(project_id, cx, {
+                    move |update| {
+                        let sent = client.send(update).log_err().is_some();
+                        async move { sent }
+                    }
+                });
+            });
 
-            this.update(cx, |this, cx| {
-                let worktrees = this.worktrees().collect::<Vec<_>>();
-
-                for worktree in worktrees {
-                    worktree.update(cx, |worktree, cx| {
-                        let client = downstream_client.clone();
-                        worktree.observe_updates(project_id, cx, {
-                            move |update| {
-                                let client = client.clone();
-                                async move {
-                                    if client.is_via_collab() {
-                                        client
-                                            .request(update)
-                                            .map(|result| result.log_err().is_some())
-                                            .await
-                                    } else {
-                                        client.send(update).log_err().is_some()
-                                    }
-                                }
-                            }
-                        });
-                    });
-
-                    cx.emit(WorktreeStoreEvent::WorktreeUpdateSent(worktree.clone()))
-                }
-
-                anyhow::Ok(())
-            })
-        })
-        .detach_and_log_err(cx);
+            cx.emit(WorktreeStoreEvent::WorktreeUpdateSent(worktree))
+        }
     }
 
     pub fn worktree_metadata_protos(&self, cx: &App) -> Vec<proto::WorktreeMetadata> {
@@ -1338,12 +1299,7 @@ impl WorktreeStore {
             .collect()
     }
 
-    pub fn shared(
-        &mut self,
-        remote_id: u64,
-        downstream_client: AnyProtoClient,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn shared(&mut self, remote_id: u64, downstream_client: AnyProtoClient) {
         self.retain_worktrees = true;
         self.downstream_client = Some((downstream_client, remote_id));
 
@@ -1355,31 +1311,6 @@ impl WorktreeStore {
                     if let Some(worktree) = worktree.upgrade() {
                         *worktree_handle = WorktreeHandle::Strong(worktree);
                     }
-                }
-            }
-        }
-        // Only send project updates if we share in a collaborative mode.
-        // Otherwise we are the remote server which is currently constructing
-        // worktree store before the client actually has set up its message
-        // handlers.
-        if remote_id != REMOTE_SERVER_PROJECT_ID {
-            self.send_project_updates(cx);
-        }
-    }
-
-    pub fn unshared(&mut self, cx: &mut Context<Self>) {
-        self.retain_worktrees = false;
-        self.downstream_client.take();
-
-        // When not shared, only retain the visible worktrees
-        for worktree_handle in self.worktrees.iter_mut() {
-            if let WorktreeHandle::Strong(worktree) = worktree_handle {
-                let is_visible = worktree.update(cx, |worktree, _| {
-                    worktree.stop_observing_updates();
-                    worktree.is_visible()
-                });
-                if !is_visible {
-                    *worktree_handle = WorktreeHandle::Weak(worktree.downgrade());
                 }
             }
         }

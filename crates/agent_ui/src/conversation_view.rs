@@ -7,7 +7,7 @@ use acp_thread::{
 };
 use acp_thread::{AgentConnection, ExistingSession, Plan, PlanContent};
 use action_log::{ActionLog, ActionLogTelemetry, DiffStats};
-use agent::{NativeAgentServer, NoModelConfiguredError, ThreadStore};
+use agent::{NoModelConfiguredError, ThreadStore};
 use agent_client_protocol::{schema::ProtocolVersion, v2::schema as acp_v2};
 #[cfg(test)]
 use agent_servers::AgentServerDelegate;
@@ -1403,15 +1403,6 @@ impl ConversationView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> ServerState {
-        if project.read(cx).is_via_collab()
-            && agent.clone().downcast::<NativeAgentServer>().is_none()
-        {
-            return ServerState::LoadError {
-                error: LoadError::Other(
-                    "External agents are not yet supported in shared projects.".into(),
-                ),
-            };
-        }
         let work_dirs = work_dirs.unwrap_or_else(|| project.read(cx).default_path_list(cx));
 
         let (connection_entry, connect_result) =
@@ -4467,6 +4458,7 @@ pub(crate) mod tests {
     use crate::thread_metadata_store::ThreadMetadataStore;
 
     use super::*;
+    use agent::NativeAgentServer;
 
     #[test]
     fn test_thread_error_protocol_codes_preserve_context_and_data() {

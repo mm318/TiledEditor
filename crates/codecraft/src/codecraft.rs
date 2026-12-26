@@ -865,22 +865,8 @@ fn register_actions(
              window: &mut Window,
              cx: &mut Context<Workspace>| {
                 let project = workspace.project().clone();
-                // In a collab session the report buffer is visible to other
-                // participants, so attribute the data to this user's machine.
-                let reported_by = if project.read(cx).is_shared()
-                    || project.read(cx).is_via_collab()
-                {
-                    workspace
-                        .user_store()
-                        .read(cx)
-                        .current_user()
-                        .map(|user| user.username.to_string())
-                } else {
-                    None
-                };
                 let report_data = input_latency_ui::snapshot_input_latency_report(
                     window,
-                    reported_by,
                     cx,
                 );
                 cx.spawn_in(window, async move |workspace, cx| {
@@ -6441,7 +6427,6 @@ mod tests {
                 "cli",
                 "client",
                 "command_palette",
-                "console",
                 "context_server",
                 "dev",
                 "diagnostics",
@@ -6465,7 +6450,6 @@ mod tests {
                 "markdown",
                 "menu",
                 "multi_workspace",
-                "new_process_modal",
                 "notebook",
                 "onboarding",
                 "outline",
@@ -6477,6 +6461,7 @@ mod tests {
                 "project_symbols",
                 "projects",
                 "recent_projects",
+                "remote_debug",
                 "repl",
                 "search",
                 "settings_editor",
@@ -6487,7 +6472,6 @@ mod tests {
                 "syntax_tree_view",
                 "tab_switcher",
                 "tabular_data",
-                "task",
                 "terminal",
                 "terminal_panel",
                 "text_finder",
@@ -6715,6 +6699,8 @@ mod tests {
             repl::init(app_state.fs.clone(), cx);
             repl::notebook::init(cx);
             initialize_workspace(app_state.clone(), cx);
+            title_bar::init(cx);
+            git_ui_core::init(cx);
             search::init(cx);
             lsp_locations::init(cx);
             cx.set_global(workspace::PaneSearchBarCallbacks {

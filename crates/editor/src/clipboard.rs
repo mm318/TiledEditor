@@ -559,44 +559,6 @@ impl Editor {
         self.do_copy(false, cx);
     }
 
-    pub(super) fn diff_clipboard_with_selection(
-        &mut self,
-        _: &DiffClipboardWithSelection,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let selections = self
-            .selections
-            .all::<MultiBufferOffset>(&self.display_snapshot(cx));
-
-        if selections.is_empty() {
-            log::warn!(
-                "There should always be at least one selection in CodeCraft. This is a bug."
-            );
-            return;
-        };
-
-        let clipboard_text = cx.read_from_clipboard().and_then(|item| {
-            item.entries().iter().find_map(|entry| match entry {
-                ClipboardEntry::String(text) => Some(text.text().to_string()),
-                _ => None,
-            })
-        });
-
-        let Some(clipboard_text) = clipboard_text else {
-            log::warn!("Clipboard doesn't contain text.");
-            return;
-        };
-
-        window.dispatch_action(
-            Box::new(DiffClipboardWithSelectionData {
-                clipboard_text,
-                editor: cx.entity(),
-            }),
-            cx,
-        );
-    }
-
     fn do_copy(&self, strip_leading_indents: bool, cx: &mut Context<Self>) {
         let selections = self.selections.all::<Point>(&self.display_snapshot(cx));
         let buffer = self.buffer.read(cx).read(cx);

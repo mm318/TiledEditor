@@ -28,7 +28,7 @@ use gpui::{
     WeakEntity, Window, actions, div,
 };
 use itertools::Itertools;
-use language::{Buffer, Language};
+use language::{Buffer, Capability, Language};
 use menu::Confirm;
 use multi_buffer;
 use project::{
@@ -401,7 +401,7 @@ impl ProjectSearch {
         workspace: WeakEntity<Workspace>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let capability = project.read(cx).capability();
+        let capability = Capability::ReadWrite;
         let excerpts = cx.new(|_| MultiBuffer::new(capability));
         let excerpts_subscription = Self::subscribe_to_excerpts(&excerpts, cx);
         let workspace_subscription = Self::subscribe_to_workspace(&workspace, cx);
@@ -507,7 +507,7 @@ impl ProjectSearch {
             .excerpts
             .read(cx)
             .all_buffers_iter()
-            .filter(|buffer| is_buffer_stale(&self.project, workspace, buffer, cx))
+            .filter(|buffer| is_buffer_stale(workspace, buffer, cx))
             .map(|buffer| buffer.read(cx).remote_id())
             .collect::<Vec<_>>();
 
@@ -744,12 +744,7 @@ async fn consume_search_stream(
                 project_search
                     .update(cx, |project_search, cx| {
                         let workspace = project_search.workspace.upgrade();
-                        if !is_buffer_stale(
-                            &project_search.project,
-                            workspace.as_ref(),
-                            &buffer,
-                            cx,
-                        ) {
+                        if !is_buffer_stale(workspace.as_ref(), &buffer, cx) {
                             project_search.match_ranges.extend(new_ranges);
                         } else {
                             let buffer_id = buffer.read(cx).remote_id();
@@ -956,8 +951,7 @@ async fn apply_reused_chunk(
                         } else {
                             None
                         };
-                        if is_buffer_stale(&project_search.project, workspace.as_ref(), &buffer, cx)
-                        {
+                        if is_buffer_stale(workspace.as_ref(), &buffer, cx) {
                             excerpts.remove_excerpts_for_paths(vec![path_key], cx);
                             batch_changed |= previous_span.is_some();
                             continue;
@@ -3516,7 +3510,6 @@ fn register_workspace_action_for_present_search<A: Action>(
 }
 
 fn is_buffer_stale(
-    project: &Entity<Project>,
     workspace: Option<&Entity<Workspace>>,
     buffer: &Entity<Buffer>,
     cx: &App,
@@ -3529,11 +3522,7 @@ fn is_buffer_stale(
         !workspace.read(cx).items(cx).any(|item| {
             item.buffer_kind(cx) == ItemBufferKind::Singleton
                 && item.project_item_model_ids(cx).contains(&buffer_entity_id)
-        }) && !project
-            .read(cx)
-            .buffer_store()
-            .read(cx)
-            .is_shared(buffer.remote_id(), cx)
+        })
     } else {
         false
     }

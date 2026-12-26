@@ -301,13 +301,6 @@ pub struct CutToEndOfLine {
 #[action(namespace = editor)]
 pub struct FoldAtLevel(pub u32);
 
-#[derive(Clone, PartialEq, Action)]
-#[action(no_json, no_register)]
-pub struct DiffClipboardWithSelectionData {
-    pub clipboard_text: String,
-    pub editor: Entity<Editor>,
-}
-
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Deserialize, Default)]
 pub enum UuidVersion {
     #[default]
@@ -483,8 +476,6 @@ actions!(
         DeleteLine,
         /// Deletes from cursor to end of line.
         DeleteToEndOfLine,
-        /// Diffs the text stored in the clipboard against the current selection.
-        DiffClipboardWithSelection,
         /// Duplicates the current line below.
         DuplicateLineDown,
         /// Duplicates the current line above.

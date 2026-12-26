@@ -177,7 +177,6 @@ enum AgentServerStoreState {
         upstream_client: Entity<RemoteClient>,
         worktree_store: Entity<WorktreeStore>,
     },
-    Collab,
 }
 
 pub struct ExternalAgentEntry {
@@ -596,14 +595,6 @@ impl AgentServerStore {
         }
     }
 
-    pub fn collab() -> Self {
-        Self {
-            state: AgentServerStoreState::Collab,
-            external_agents: HashMap::default(),
-            remote_client_installation_leases: HashMap::default(),
-        }
-    }
-
     pub fn shared(&mut self, project_id: u64, client: AnyProtoClient, cx: &mut Context<Self>) {
         match &mut self.state {
             AgentServerStoreState::Local {
@@ -628,12 +619,7 @@ impl AgentServerStore {
                 .detach();
             }
             AgentServerStoreState::Remote { .. } => {
-                debug_panic!(
-                    "external agents over collab not implemented, remote project should not be shared"
-                );
-            }
-            AgentServerStoreState::Collab => {
-                debug_panic!("external agents over collab not implemented, should not be shared");
+                debug_panic!("only a local agent server store can be shared");
             }
         }
     }

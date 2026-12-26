@@ -31,14 +31,6 @@ message Envelope {
     Test test = 8;
     EndStream end_stream = 165;
 
-    UnshareProject unshare_project = 25;
-    JoinProject join_project = 26;
-    JoinProjectResponse join_project_response = 27;
-    LeaveProject leave_project = 28;
-    AddProjectCollaborator add_project_collaborator = 29;
-    UpdateProjectCollaborator update_project_collaborator = 30;
-    RemoveProjectCollaborator remove_project_collaborator = 31;
-
     GetDefinition get_definition = 32;
     GetDefinitionResponse get_definition_response = 33;
     GetDeclaration get_declaration = 237;
@@ -71,7 +63,6 @@ message Envelope {
     StartLanguageServer start_language_server = 54;
     UpdateLanguageServer update_language_server = 55;
 
-    OpenBufferById open_buffer_by_id = 56;
     OpenBufferByPath open_buffer_by_path = 57;
     OpenBufferResponse open_buffer_response = 58;
     CreateBufferForPeer create_buffer_for_peer = 59;
@@ -82,8 +73,6 @@ message Envelope {
     BufferReloaded buffer_reloaded = 64;
     ReloadBuffers reload_buffers = 65;
     ReloadBuffersResponse reload_buffers_response = 66;
-    SynchronizeBuffers synchronize_buffers = 67;
-    SynchronizeBuffersResponse synchronize_buffers_response = 68;
     FormatBuffers format_buffers = 69;
     FormatBuffersResponse format_buffers_response = 70;
     GetCompletions get_completions = 71;
@@ -126,9 +115,6 @@ message Envelope {
     ResolveInlayHintResponse resolve_inlay_hint_response = 111;
     RefreshInlayHints refresh_inlay_hints = 112;
 
-    AddNotification add_notification = 149;
-    GetNotifications get_notifications = 150;
-    DeleteNotification delete_notification = 152;
     LspExtExpandMacro lsp_ext_expand_macro = 154;
     LspExtExpandMacroResponse lsp_ext_expand_macro_response = 155;
 
@@ -402,6 +388,8 @@ message Envelope {
   reserved 433 to 439;
   reserved 203 to 204, 326 to 327, 337 to 342, 348, 369 to 370;
   reserved 9 to 24, 98 to 101, 113 to 144, 147 to 148, 151, 153, 156 to 157, 170 to 174, 186 to 187, 207, 271 to 272, 293 to 296, 300 to 301, 304, 306 to 308, 312, 315 to 316, 321, 334 to 335, 349, 357 to 358, 363 to 364, 378 to 380, 384 to 387, 399 to 403, 432, 447 to 452, 472 to 473, 478 to 479;
+  reserved 25 to 31, 56, 67;
+  reserved 68, 149 to 150, 152;
 }
 
 message Hello {

@@ -462,6 +462,7 @@ async fn test_open_directory_in_empty_workspace_does_not_open_sidebar(cx: &mut T
 #[gpui::test]
 async fn test_local_files_reuse_local_workspace_when_non_local_workspace_is_active(
     cx: &mut TestAppContext,
+    server_cx: &mut TestAppContext,
 ) {
     init_test(cx);
     let app_state = cx.update(AppState::test);
@@ -486,8 +487,7 @@ async fn test_local_files_reuse_local_workspace_when_non_local_workspace_is_acti
             });
     });
 
-    let remote_project = Project::test(FakeFs::new(cx.executor()), [], cx).await;
-    remote_project.update(cx, |project, _| project.mark_as_collab_for_testing());
+    let remote_project = Project::test_remote(cx, server_cx).await;
     let local_project = Project::test(app_state.fs.clone(), [path!("/local").as_ref()], cx).await;
     let window =
         cx.add_window(|window, cx| MultiWorkspace::test_new(remote_project.clone(), window, cx));
@@ -535,41 +535,6 @@ async fn test_local_files_reuse_local_workspace_when_non_local_workspace_is_acti
             })
             .unwrap();
     }
-}
-
-#[gpui::test]
-async fn test_local_workspace_lookup_skips_collab_with_same_paths(cx: &mut TestAppContext) {
-    init_test(cx);
-
-    let fs = FakeFs::new(cx.executor());
-    fs.insert_tree(path!("/project"), json!({})).await;
-
-    let collab_project = Project::test(fs.clone(), [path!("/project").as_ref()], cx).await;
-    collab_project.update(cx, |project, _| project.mark_as_collab_for_testing());
-
-    let local_project = Project::test(fs, [path!("/project").as_ref()], cx).await;
-    let (multi_workspace, cx) = setup_multi_workspace(&[collab_project, local_project], cx);
-
-    let paths = PathList::new(&[PathBuf::from(path!("/project"))]);
-
-    let local_workspace =
-        multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
-    let workspace = multi_workspace
-        .update_in(cx, |multi_workspace, window, cx| {
-            multi_workspace.find_or_create_local_workspace(
-                paths,
-                None,
-                None,
-                OpenMode::Activate,
-                None,
-                window,
-                cx,
-            )
-        })
-        .await
-        .unwrap();
-
-    assert_eq!(workspace, local_workspace);
 }
 
 #[gpui::test]
@@ -1853,20 +1818,27 @@ async fn test_nearest_retained_workspace(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-async fn test_nearest_retained_workspace_skips_disconnected_workspace(cx: &mut TestAppContext) {
+async fn test_nearest_retained_workspace_skips_disconnected_workspace(
+    cx: &mut TestAppContext,
+    server_cx: &mut TestAppContext,
+) {
     init_test(cx);
     let fs = FakeFs::new(cx.executor());
     fs.insert_tree("/project-a", json!({})).await;
-    fs.insert_tree("/project-b", json!({})).await;
 
-    let project_a = Project::test(fs.clone(), ["/project-a".as_ref()], cx).await;
-    let project_b = Project::test(fs, ["/project-b".as_ref()], cx).await;
+    let project_a = Project::test(fs, ["/project-a".as_ref()], cx).await;
+    let project_b = Project::test_remote(cx, server_cx).await;
+    project_b.update(cx, |project, cx| {
+        project.add_test_remote_worktree("/project-b", cx);
+    });
     let key_a = project_a.read_with(cx, |project, cx| project.project_group_key(cx));
     let (multi_workspace, cx) = setup_multi_workspace(&[project_a.clone(), project_b.clone()], cx);
 
-    project_b.update(cx, |project, cx| {
-        project.mark_as_collab_for_testing();
-        project.disconnected_from_host(cx);
+    let remote_client = project_b
+        .read_with(cx, |project, _| project.remote_client())
+        .expect("project B should be remote");
+    remote_client.update(cx, |remote_client, cx| {
+        remote_client.force_server_not_running(cx);
     });
     cx.run_until_parked();
 

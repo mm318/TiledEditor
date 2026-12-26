@@ -457,8 +457,6 @@ actions!(
         ClearTrustedWorktrees,
         /// Stops following the agent.
         Unfollow,
-        /// Toggles expansion of the selected item.
-        ToggleExpandItem,
     ]
 );
 
@@ -1717,10 +1715,6 @@ impl Workspace {
 
         cx.subscribe_in(&project, window, move |this, _, event, window, cx| {
             match event {
-                project::Event::RemoteIdChanged(_) => {
-                    this.update_window_title(window, cx);
-                }
-
                 &project::Event::WorktreeRemoved(_) => {
                     this.update_window_title(window, cx);
                     this.serialize_workspace(window, cx);
@@ -1753,11 +1747,6 @@ impl Workspace {
                     if this.rename_persisted_navigation_history_paths(old_abs_path, new_abs_path) {
                         this.serialize_workspace(window, cx);
                     }
-                }
-
-                project::Event::DisconnectedFromHost => {
-                    this.update_window_edited(window, cx);
-                    this.unfollow_agent(window, cx);
                 }
 
                 project::Event::DisconnectedFromRemote {
@@ -18704,15 +18693,16 @@ mod tests {
         }
 
         #[gpui::test]
-        async fn test_open_url_or_file_resolves_remote_base_path(cx: &mut TestAppContext) {
+        async fn test_open_url_or_file_resolves_remote_base_path(
+            cx: &mut TestAppContext,
+            server_cx: &mut TestAppContext,
+        ) {
             init_test(cx);
             cx.update(register_project_item::<TestPngItemView>);
 
-            let project = Project::test(FakeFs::new(cx.executor()), [], cx).await;
+            let project = Project::test_remote(cx, server_cx).await;
             let worktree = project.update(cx, |project, cx| {
-                let worktree = project.add_test_remote_worktree("/remote/project", cx);
-                project.mark_as_collab_for_testing();
-                worktree
+                project.add_test_remote_worktree("/remote/project", cx)
             });
             let worktree_id = worktree.read_with(cx, |worktree, _| worktree.id());
             let (workspace, cx) =

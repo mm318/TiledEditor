@@ -351,14 +351,3 @@ message GitWorktreeCreatedAt {
 message GitWorktreeCreatedAtResponse {
   optional Timestamp created_at = 1;
 }
-
-message GitLogSourceAll {}
-
-message GitLogSource {
-  oneof source {
-    GitLogSourceAll all = 1;
-    string branch = 2;
-    string sha = 3;
-    string path = 4;
-  }
-}

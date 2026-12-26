@@ -5962,7 +5962,9 @@ pub mod test {
                 .into_iter()
                 .flat_map(|page| Vec::from(page.items))
                 .find(|item| match item {
-                    SettingsPageItem::SettingItem(item) => item.title == "Fallback Branch Name",
+                    SettingsPageItem::SettingItem(item) => {
+                        item.title == "Terminal Thread Init Command"
+                    }
                     _ => false,
                 })
                 .unwrap();
@@ -5985,7 +5987,7 @@ pub mod test {
 
         editor.update_in(cx, |editor, window, cx| {
             editor.focus_handle(cx).focus(window, cx);
-            editor.set_text("unsaved-branch-name", window, cx);
+            editor.set_text("unsaved command", window, cx);
         });
         for (width, height) in [(600., 300.), (900., 600.), (600., 500.)] {
             cx.simulate_resize(gpui::size(px(width), px(height)));
@@ -5997,7 +5999,7 @@ pub mod test {
             assert_eq!(editors.borrow().len(), 2);
             editor.update_in(cx, |editor, window, cx| {
                 assert!(editor.is_focused(window));
-                assert_eq!(editor.text(cx), "unsaved-branch-name");
+                assert_eq!(editor.text(cx), "unsaved command");
             });
         }
     }

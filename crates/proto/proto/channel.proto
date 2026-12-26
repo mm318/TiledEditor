@@ -3,11 +3,3 @@ package codecraft.messages;
 
 import "buffer.proto";
 import "core.proto";
-
-enum ChannelRole {
-  Admin = 0;
-  Member = 1;
-  Guest = 2;
-  Banned = 3;
-  Talker = 4;
-}

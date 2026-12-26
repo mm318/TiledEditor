@@ -224,6 +224,7 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
             app_state.fs.clone(),
             app_state.client.http_client(),
         );
+        git_ui_core::init(cx);
         agent_ui::init(app_state.fs.clone(), app_state.languages.clone(), false, cx);
         settings_ui::init(cx);
 

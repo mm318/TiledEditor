@@ -189,7 +189,7 @@ impl HeadlessProject {
 
         let worktree_store = cx.new(|cx| {
             let mut store = WorktreeStore::local(true, fs.clone(), WorktreeIdCounter::get(cx));
-            store.shared(REMOTE_SERVER_PROJECT_ID, session.clone(), cx);
+            store.shared(REMOTE_SERVER_PROJECT_ID, session.clone());
             store
         });
 
@@ -397,7 +397,7 @@ impl HeadlessProject {
                             let (buffer_id, transferred_bytes, transfer) =
                                 buffer_store.update(cx, |store, cx| {
                                     let buffer_id = buffer.read(cx).remote_id();
-                                    let transferred_bytes = if store.is_shared(buffer_id, cx) {
+                                    let transferred_bytes = if store.is_shared(buffer_id) {
                                         0
                                     } else {
                                         buffer.read(cx).len()

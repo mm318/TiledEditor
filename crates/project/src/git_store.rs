@@ -73,7 +73,7 @@ use sum_tree::{Edit, SumTree};
 use task::Shell;
 use text::{Bias, BufferId, OffsetRangeExt, Rope, ToOffset};
 use util::{
-    ResultExt,
+    ResultExt, debug_panic,
     paths::{PathStyle, SanitizedPath},
     post_inc,
     rel_path::RelPath,
@@ -505,7 +505,6 @@ enum GitStoreState {
     },
     Remote {
         upstream_client: AnyProtoClient,
-        downstream: Option<(AnyProtoClient, ProjectId)>,
     },
 }
 
@@ -881,10 +880,7 @@ impl GitStore {
         Self::new(
             worktree_store.clone(),
             buffer_store,
-            GitStoreState::Remote {
-                upstream_client,
-                downstream: None,
-            },
+            GitStoreState::Remote { upstream_client },
             cx,
         )
     }
@@ -1012,17 +1008,8 @@ impl GitStore {
 
     pub fn shared(&mut self, project_id: u64, client: AnyProtoClient, cx: &mut Context<Self>) {
         match &mut self.state {
-            GitStoreState::Remote {
-                downstream: downstream_client,
-                ..
-            } => {
-                for repo in self.repositories.values() {
-                    let update = repo.read(cx).snapshot.initial_update(project_id);
-                    for update in split_repository_update(update) {
-                        client.send(update).log_err();
-                    }
-                }
-                *downstream_client = Some((client, ProjectId(project_id)));
+            GitStoreState::Remote { .. } => {
+                debug_panic!("only a local git store can be shared");
             }
             GitStoreState::Local {
                 downstream: downstream_client,
@@ -1089,28 +1076,6 @@ impl GitStore {
                 });
             }
         }
-    }
-
-    pub fn unshared(&mut self, _cx: &mut Context<Self>) {
-        match &mut self.state {
-            GitStoreState::Local {
-                downstream: downstream_client,
-                ..
-            } => {
-                downstream_client.take();
-            }
-            GitStoreState::Remote {
-                downstream: downstream_client,
-                ..
-            } => {
-                downstream_client.take();
-            }
-        }
-        self.shared_diffs.clear();
-    }
-
-    pub(crate) fn forget_shared_diffs_for(&mut self, peer_id: &proto::PeerId) {
-        self.shared_diffs.remove(peer_id);
     }
 
     pub fn active_repository(&self) -> Option<Entity<Repository>> {
@@ -1765,10 +1730,7 @@ impl GitStore {
             } => downstream_client
                 .as_ref()
                 .map(|state| (state.client.clone(), state.project_id)),
-            GitStoreState::Remote {
-                downstream: downstream_client,
-                ..
-            } => downstream_client.clone(),
+            GitStoreState::Remote { .. } => None,
         }
     }
 

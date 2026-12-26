@@ -2949,7 +2949,7 @@ mod tests {
         });
 
         let multi_buffer = cx.new(|cx| {
-            let mut multi_buffer = MultiBuffer::new(project.read(cx).capability());
+            let mut multi_buffer = MultiBuffer::new(Capability::ReadWrite);
             multi_buffer.set_excerpts_for_path(
                 PathKey::sorted(0),
                 file_buffer.clone(),

@@ -1912,10 +1912,6 @@ impl ProtoClient for Client {
         &self.handler_set
     }
 
-    fn is_via_collab(&self) -> bool {
-        true
-    }
-
     fn has_wsl_interop(&self) -> bool {
         false
     }
@@ -2326,7 +2322,7 @@ mod tests {
         let (done_tx1, done_rx1) = async_channel::unbounded();
         let (done_tx2, done_rx2) = async_channel::unbounded();
         AnyProtoClient::from(client.clone()).add_entity_message_handler(
-            move |entity: Entity<TestEntity>, _: TypedEnvelope<proto::JoinProject>, cx| {
+            move |entity: Entity<TestEntity>, _: TypedEnvelope<proto::HideToast>, cx| {
                 match entity.read_with(&cx, |entity, _| entity.id) {
                     1 => done_tx1.try_send(()).unwrap(),
                     2 => done_tx2.try_send(()).unwrap(),
@@ -2364,17 +2360,13 @@ mod tests {
             .set_entity(&entity3, &cx.to_async());
         drop(subscription3);
 
-        server.send(proto::JoinProject {
+        server.send(proto::HideToast {
             project_id: 1,
-            committer_name: None,
-            committer_email: None,
-            features: Vec::new(),
+            notification_id: String::new(),
         });
-        server.send(proto::JoinProject {
+        server.send(proto::HideToast {
             project_id: 2,
-            committer_name: None,
-            committer_email: None,
-            features: Vec::new(),
+            notification_id: String::new(),
         });
         done_rx1.recv().await.unwrap();
         done_rx2.recv().await.unwrap();

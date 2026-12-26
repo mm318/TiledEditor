@@ -8,50 +8,9 @@ import "git.proto";
 import "lsp.proto";
 import "worktree.proto";
 
-message ResharedProject {
-  uint64 id = 1;
-  repeated Collaborator collaborators = 2;
-}
-
-message RejoinedProject {
-  uint64 id = 1;
-  repeated WorktreeMetadata worktrees = 2;
-  repeated Collaborator collaborators = 3;
-  repeated LanguageServer language_servers = 4;
-  repeated string language_server_capabilities = 5;
-}
-
-message UnshareProject {
-  uint64 project_id = 1;
-}
-
 message UpdateProject {
   uint64 project_id = 1;
   repeated WorktreeMetadata worktrees = 2;
-}
-
-message JoinProject {
-  uint64 project_id = 1;
-  optional string committer_email = 2;
-  optional string committer_name = 3;
-  repeated string features = 4;
-}
-
-message JoinProjectResponse {
-  uint64 project_id = 5;
-  uint32 replica_id = 1;
-  repeated WorktreeMetadata worktrees = 2;
-  repeated Collaborator collaborators = 3;
-  repeated LanguageServer language_servers = 4;
-  repeated string language_server_capabilities = 8;
-  ChannelRole role = 6;
-  bool windows_paths = 9;
-  repeated string features = 10;
-  reserved 7;
-}
-
-message LeaveProject {
-  uint64 project_id = 1;
 }
 
 message UpdateWorktree {
@@ -77,22 +36,6 @@ message RepositoryEntry {
   repeated string removed_statuses = 4;
   repeated string current_merge_conflicts = 5;
   optional Branch branch_summary = 6;
-}
-
-message AddProjectCollaborator {
-  uint64 project_id = 1;
-  Collaborator collaborator = 2;
-}
-
-message UpdateProjectCollaborator {
-  uint64 project_id = 1;
-  PeerId old_peer_id = 2;
-  PeerId new_peer_id = 3;
-}
-
-message RemoveProjectCollaborator {
-  uint64 project_id = 1;
-  PeerId peer_id = 2;
 }
 
 message GetUsers {
@@ -140,11 +83,6 @@ message ShowContacts {}
 
 message IncomingContactRequest {
   uint64 requester_id = 1;
-}
-
-enum PanelId {
-  AssistantPanel = 0;
-  DebugPanel = 1;
 }
 
 message Contact {

@@ -573,7 +573,7 @@ fn main() {
         codecraft::init(cx);
         #[cfg(target_os = "macos")]
         codecraft::move_to_applications::init(cx);
-        project::Project::init(&client, cx);
+        project::Project::init(cx);
         client::init(&client, cx);
         feature_flags::FeatureFlagStore::init(cx);
 
@@ -737,6 +737,8 @@ fn main() {
         theme_selector::init(cx);
         settings_profile_selector::init(cx);
         language_tools::init(cx);
+        title_bar::init(cx);
+        git_ui_core::init(cx);
         feedback::init(cx);
         markdown_preview::init(cx);
         tabular_data_preview::init(cx);
