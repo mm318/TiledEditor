@@ -310,7 +310,7 @@ impl PythonEnvKernelSpecification {
             .stdout
             .split(|byte| *byte == b'\n')
             .rev()
-            .find_map(|line| line.strip_prefix(b"ZED_KERNEL_ENV:"))?;
+            .find_map(|line| line.strip_prefix(b"CODECRAFT_KERNEL_ENV:"))?;
         resolve_python_kernel_environment(serde_json::from_slice(record).ok()?, &substitution_env)
     }
 }

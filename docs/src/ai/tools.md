@@ -1,21 +1,21 @@
 ---
-title: AI Agent Tools - Zed
-description: Built-in tools for Zed's AI agent including file editing, code search, terminal commands, web search, skills, and diagnostics.
+title: AI Agent Tools - CodeCraft
+description: Built-in tools for CodeCraft's AI agent including file editing, code search, terminal commands, web search, skills, and diagnostics.
 ---
 
 # Tools
 
-Zed's built-in agent has access to these tools for reading, searching, and editing your codebase. These tools are used in the [Agent Panel](./agent-panel.md) during conversations with AI agents.
+CodeCraft's built-in agent has access to these tools for reading, searching, and editing your codebase. These tools are used in the [Agent Panel](./agent-panel.md) during conversations with AI agents.
 
-The exact tool list can vary by [Agent Profile](./agent-profiles.md), selected model provider, and Zed version.
+The exact tool list can vary by [Agent Profile](./agent-profiles.md), selected model provider, and CodeCraft version.
 
 You can configure permissions for tool actions, including situations where they are automatically approved, automatically denied, or require your confirmation on a case-by-case basis. See [Tool Permissions](./tool-permissions.md) for the list of permission-gated tools and details.
 
 To add custom tools beyond these built-in ones, see [MCP servers](./mcp.md).
 
-To choose which built-in tools and MCP tools are available in a Zed Agent thread, use [Agent Profiles](./agent-profiles.md). Profiles control tool availability; tool permissions control allow, deny, and confirm behavior.
+To choose which built-in tools and MCP tools are available in a CodeCraft Agent thread, use [Agent Profiles](./agent-profiles.md). Profiles control tool availability; tool permissions control allow, deny, and confirm behavior.
 
-The terminal tool can also run with additional OS-level restrictions when [Zed Agent sandboxing](./sandboxing.md) is enabled.
+The terminal tool can also run with additional OS-level restrictions when [CodeCraft Agent sandboxing](./sandboxing.md) is enabled.
 
 ## Read & Search Tools
 
@@ -43,7 +43,7 @@ Quickly finds files by matching glob patterns (like "\*_/_.js"), returning match
 
 Searches file contents across the project using regular expressions, preferred for finding symbols in code without knowing exact file paths.
 
-Below each project root, `grep` skips files and folders that Zed's latest scan identified as symlinks, even when `scan_symlinks` is set to `"always"`. To search a linked folder, use its original path in the project or open the target folder as a project root.
+Below each project root, `grep` skips files and folders that CodeCraft's latest scan identified as symlinks, even when `scan_symlinks` is set to `"always"`. To search a linked folder, use its original path in the project or open the target folder as a project root.
 
 **Example:** To find every call site of a function before renaming it, search for `parse_config\(` — the regex matches the function name followed by an opening parenthesis, filtering out comments or variable names that happen to contain the string.
 
@@ -63,7 +63,7 @@ Searches the web for information, providing results with snippets and links from
 
 **Example:** Looking up whether a known bug in a dependency has been patched in a recent release, or finding the current API signature for a third-party library when the local docs are out of date.
 
-> **Note:** The built-in `search_web` tool is only available to [Zed Pro](https://zed.dev/pricing) subscribers using the Zed provider. If you're on a free plan or using a different provider, you can get equivalent functionality by connecting an MCP server that provides web search capabilities. See [MCP servers](./mcp.md) for details.
+> **Note:** The built-in `search_web` tool is only available to [CodeCraft Pro](https://zed.dev/pricing) subscribers using the CodeCraft provider. If you're on a free plan or using a different provider, you can get equivalent functionality by connecting an MCP server that provides web search capabilities. See [MCP servers](./mcp.md) for details.
 
 ## Edit Tools
 

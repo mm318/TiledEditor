@@ -1,11 +1,11 @@
 ---
 title: Sandboxing
-description: Zed Agent tool calls can run in an OS-level sandbox to restrict certain operations.
+description: CodeCraft Agent tool calls can run in an OS-level sandbox to restrict certain operations.
 ---
 
 # Sandboxing
 
-You can restrict what operations the [Zed Agent](./zed-agent.md) can run in multiple ways. One way to restrict them is
+You can restrict what operations the [CodeCraft Agent](./codecraft-agent.md) can run in multiple ways. One way to restrict them is
 [Tool Permissions](./tool-permissions.md), but these are of limited use when the agent wants to do things like run a
 complicated script in a terminal.
 
@@ -20,12 +20,12 @@ sandbox?](#trust) for more details.
 - Tool permissions restrict the agent's ability to run certain tool actions in the first place
 - Once a tool action is actually running, sandboxing restricts what it can do
 
-Sandboxing applies only to Zed Agent. It does not sandbox Zed itself, language servers, extensions, tasks, your normal
+Sandboxing applies only to CodeCraft Agent. It does not sandbox CodeCraft itself, language servers, extensions, tasks, your normal
 terminal tabs, [External Agents](./external-agents.md), or [Terminal Threads](./terminal-threads.md).
 
 ## Sandboxed Tools {#sandboxed-tools}
 
-Zed Agent sandboxing currently applies to the `terminal` and `fetch` tools.
+CodeCraft Agent sandboxing currently applies to the `terminal` and `fetch` tools.
 
 | Tool       | What sandboxing limits                                                                                                                       |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -50,15 +50,15 @@ The `fetch` tool has no extra requirements on any platform.
 
 ## Default Access {#default-access}
 
-By default, sandboxed Zed Agent tool actions have these restrictions:
+By default, sandboxed CodeCraft Agent tool actions have these restrictions:
 
 | Access type         | Default behavior                                                                                                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Filesystem reads    | Terminal commands can read most of the filesystem, including protected Git metadata.                                                                                                   |
-| Project writes      | Terminal commands can write inside open project directories, except for protected Git metadata and project `.zed` and `.agents/skills` folders.                                        |
+| Project writes      | Terminal commands can write inside open project directories, except for protected Git metadata and project `.codecraft` and `.agents/skills` folders.                                        |
 | Git metadata        | `.git` directories and linked worktree Git metadata remain readable but are not writable while sandboxed.                                                                              |
-| Project settings    | Zed protects the [`.zed` folder](#project-settings) at the root of each open project folder. On Linux and Windows, only existing folders are protected.                                |
-| Project skills      | Zed protects [`.agents/skills` folders](#project-skills) at the root of each open project folder. On Linux and Windows, only existing folders are protected.                           |
+| Project settings    | CodeCraft protects the [`.codecraft` folder](#project-settings) at the root of each open project folder. On Linux and Windows, only existing folders are protected.                                |
+| Project skills      | CodeCraft protects [`.agents/skills` folders](#project-skills) at the root of each open project folder. On Linux and Windows, only existing folders are protected.                           |
 | Temporary files     | Terminal commands receive a writable temporary location. The exact behavior differs by platform.                                                                                       |
 | Other writes        | Writes outside the default writable locations are blocked unless you approve a broader sandbox request.                                                                                |
 | Outbound networking | Network access is blocked unless you approve a host-specific or unrestricted network sandbox request.                                                                                  |
@@ -71,7 +71,7 @@ However, it does not fully eliminate them.
 
 Firstly, sandboxing relies on OS-level features, which may contain bugs.
 Operating systems have historically had bugs in security features. And while we
-have tested thoroughly, there may also be bugs in Zed's implementation. These
+have tested thoroughly, there may also be bugs in CodeCraft's implementation. These
 could allow privilege escalation - for example, allow an agent to write to a
 file that it should only have read access to.
 
@@ -88,7 +88,7 @@ provide a `reason`, which is displayed in the prompt. Read it, and decide
 whether it makes sense before approving.
 
 Also, sandboxing restricts **only** what the `terminal` and `fetch` tools in the
-Zed agent can do. It has **no effect** on other parts of Zed, including:
+CodeCraft agent can do. It has **no effect** on other parts of CodeCraft, including:
 
 - Language servers
 - The built-in git client
@@ -122,20 +122,20 @@ But none of this changes the fundamental principle: **a sandbox is not a
 substitute for good security practices**. It is one layer in a defense-in-depth
 strategy.
 
-Zed's default profile aims to strike a balance between security and convenience,
+CodeCraft's default profile aims to strike a balance between security and convenience,
 but we encourage you to tune your settings based on your own security
 requirements and risk profile. A disabled sandbox is not a very effective
 sandbox.
 
 ## Approval Prompts {#approval-prompts}
 
-When the agent needs access outside the default sandbox, Zed shows a sandbox approval prompt before the tool action runs.
+When the agent needs access outside the default sandbox, CodeCraft shows a sandbox approval prompt before the tool action runs.
 Depending on what the tool requested, the prompt can ask you to allow:
 
 - network access to specific hosts, such as `github.com` or `*.npmjs.org`
 - network access to any host
 - write access to specific filesystem paths
-- unrestricted filesystem writes, except protected Git metadata and project [`.zed`](#project-settings) and [`.agents/skills`](#project-skills) folders
+- unrestricted filesystem writes, except protected Git metadata and project [`.codecraft`](#project-settings) and [`.agents/skills`](#project-skills) folders
 - running a terminal command without the sandbox
 
 You can grant a sandbox request for:
@@ -169,8 +169,8 @@ The available options are:
 | `network_hosts`      | Hosts that sandboxed tools may reach without prompting. Entries can be exact hostnames or leading-`*.` wildcards.      |
 | `allow_all_hosts`    | Allow sandboxed tools to reach any host without prompting.                                                             |
 | `write_paths`        | Directory subtrees that sandboxed terminal commands may write to without prompting. Paths are absolute.                |
-| `allow_fs_write_all` | Allow writes anywhere except protected Git metadata and project `.zed` and `.agents/skills` folders without prompting. |
-| `allow_unsandboxed`  | Turn sandboxing off entirely for Zed Agent terminal commands. The fetch tool will have no restrictions.                |
+| `allow_fs_write_all` | Allow writes anywhere except protected Git metadata and project `.codecraft` and `.agents/skills` folders without prompting. |
+| `allow_unsandboxed`  | Turn sandboxing off entirely for CodeCraft Agent terminal commands. The fetch tool will have no restrictions.                |
 
 Prefer narrow grants, such as a specific host or write path, over `allow_all_hosts`, `allow_fs_write_all`, or
 `allow_unsandboxed`.
@@ -183,8 +183,8 @@ specific writable path or `allow_fs_write_all` does not make Git metadata writab
 
 ## Project Settings {#project-settings}
 
-[Project settings](../configuring-zed.md#project-settings) writes are not grantable while a terminal command is sandboxed.
-This includes writes to the `.zed` folder at the root of each open project folder. Approving a specific writable path
+[Project settings](../configuring-codecraft.md#project-settings) writes are not grantable while a terminal command is sandboxed.
+This includes writes to the `.codecraft` folder at the root of each open project folder. Approving a specific writable path
 or `allow_fs_write_all` does not make project settings writable.
 
 ## Project Skills {#project-skills}
@@ -200,47 +200,47 @@ enforcement details vary.
 
 ### macOS {#macos}
 
-On macOS, Zed uses Apple's Seatbelt sandbox through `sandbox-exec`.
+On macOS, CodeCraft uses Apple's Seatbelt sandbox through `sandbox-exec`.
 
 Sandboxed terminal commands:
 
 - can read the filesystem
-- can write inside open project directories, except protected Git metadata and project `.zed` and `.agents/skills` folders
+- can write inside open project directories, except protected Git metadata and project `.codecraft` and `.agents/skills` folders
 - can write to a per-thread temporary directory exposed through `$TMPDIR`, `$TMP`, and `$TEMP`
 - can read protected Git metadata
-- cannot write protected Git metadata or project `.zed` and `.agents/skills` folders, even if you approve broader write access
+- cannot write protected Git metadata or project `.codecraft` and `.agents/skills` folders, even if you approve broader write access
 - cannot create a missing `.agents` folder in a project
 - cannot write elsewhere unless you approve additional paths or broader write access
 - cannot reach the network unless you approve network access
 - can reach only an allowlist of macOS system (Mach) services that developer tooling needs; services that could be abused to escape the sandbox (LaunchServices and launchd, which can launch processes outside it), read the clipboard (the pasteboard), or capture audio are not reachable
 
-When network access is approved on macOS, Zed uses an HTTP/HTTPS proxy so access can be limited to approved hosts.
+When network access is approved on macOS, CodeCraft uses an HTTP/HTTPS proxy so access can be limited to approved hosts.
 Tools that do not honor proxy environment variables, such as SSH, FTP, and raw socket clients, may not work even after host-specific network access is approved.
 For networked terminal commands, prefer HTTPS URLs over SSH URLs when possible.
 
 ### Linux {#linux}
 
-On Linux, Zed uses [Bubblewrap][bubblewrap] (`bwrap`) for sandboxing.
+On Linux, CodeCraft uses [Bubblewrap][bubblewrap] (`bwrap`) for sandboxing.
 
-Zed only uses a non-setuid `bwrap` binary. Its sandbox is built entirely on unprivileged user namespaces, so a setuid-root
+CodeCraft only uses a non-setuid `bwrap` binary. Its sandbox is built entirely on unprivileged user namespaces, so a setuid-root
 `bwrap` provides no extra functionality, and running one would mean executing root-privileged setup with arguments partly
-derived from model-influenced input. If the only `bwrap` found on your `PATH` is setuid-root, Zed refuses to run it;
+derived from model-influenced input. If the only `bwrap` found on your `PATH` is setuid-root, CodeCraft refuses to run it;
 install a non-setuid Bubblewrap to enable sandboxing.
 
 Sandboxed terminal commands:
 
 - can read the filesystem, including protected Git metadata contents
-- can write inside open project directories, except protected Git metadata and existing project `.zed` and `.agents/skills` folders
+- can write inside open project directories, except protected Git metadata and existing project `.codecraft` and `.agents/skills` folders
 - can write to `/tmp`, which is backed by a fresh temporary filesystem and is cleared between terminal tool calls (when you approve unrestricted filesystem writes, `/tmp` is instead your real host `/tmp` rather than a fresh temporary filesystem)
-- cannot write protected Git metadata or existing project `.zed` and `.agents/skills` folders
+- cannot write protected Git metadata or existing project `.codecraft` and `.agents/skills` folders
 - cannot write elsewhere unless you approve additional paths or broader write access
 - cannot reach the network unless you approve network access
 
-When host-specific network access is approved on Linux, Zed uses an HTTP/HTTPS proxy so access can be limited to approved
+When host-specific network access is approved on Linux, CodeCraft uses an HTTP/HTTPS proxy so access can be limited to approved
 hosts. Tools that do not honor proxy environment variables, such as SSH, FTP, and raw socket clients, may not work even
 after host-specific network access is approved.
 
-If Bubblewrap is unavailable or cannot create a sandbox in the current environment, Zed may run the command without the OS
+If Bubblewrap is unavailable or cannot create a sandbox in the current environment, CodeCraft may run the command without the OS
 sandbox and show a warning in the tool output.
 
 > **Warning**: On Linux and Windows, restrictions on filesystem objects are
@@ -251,7 +251,7 @@ sandbox and show a warning in the tool output.
 
 #### Installing Bubblewrap {#installing-bubblewrap}
 
-Zed needs a runnable, non-setuid `bwrap` binary on your `$PATH`. Installing
+CodeCraft needs a runnable, non-setuid `bwrap` binary on your `$PATH`. Installing
 `bubblewrap` from your distribution's package manager is usually all you need.
 
 You can test whether it's working with:
@@ -262,7 +262,7 @@ bwrap --ro-bind / / -- echo "working"
 
 "Non-setuid" here refers to the [setuid bit][setuid bit]. Historically,
 bubblewrap has shipped both a setuid and non-setuid binary. The setuid binary is
-being phased out for security concerns, and so Zed's sandbox _explicitly rejects
+being phased out for security concerns, and so CodeCraft's sandbox _explicitly rejects
 setuid `bwrap` binaries_.
 
 ##### Ubuntu-specific requirements {#installing-bubblewrap-ubuntu}
@@ -297,22 +297,22 @@ sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
 
 ### Windows {#windows}
 
-On Windows, Zed runs sandboxed terminal commands in a Windows AppContainer.
-Windows 10 isn't supported; see [Requirements](#requirements). If the sandbox can't be created, Zed asks whether to run
+On Windows, CodeCraft runs sandboxed terminal commands in a Windows AppContainer.
+Windows 10 isn't supported; see [Requirements](#requirements). If the sandbox can't be created, CodeCraft asks whether to run
 the command without it.
 
 Sandboxed terminal commands:
 
 - run in PowerShell rather than Git Bash, and so do commands you approve to run unsandboxed
 - can read the filesystem on local drives
-- can write inside open project directories, except protected Git metadata and existing project `.zed` and `.agents/skills` folders
+- can write inside open project directories, except protected Git metadata and existing project `.codecraft` and `.agents/skills` folders
 - can write to a per-command temporary directory exposed through `%TEMP%` and `%TMP%`, which is removed when the command finishes
 - can read protected Git metadata
-- cannot write protected Git metadata or existing project `.zed` and `.agents/skills` folders, even if you approve broader write access
+- cannot write protected Git metadata or existing project `.codecraft` and `.agents/skills` folders, even if you approve broader write access
 - cannot write elsewhere unless you approve additional paths or broader write access
 - cannot reach the network unless you approve network access
 
-When host-specific network access is approved on Windows, Zed uses an HTTP/HTTPS proxy so access can be limited to
+When host-specific network access is approved on Windows, CodeCraft uses an HTTP/HTTPS proxy so access can be limited to
 approved hosts. The proxy is set through the proxy environment variables and as the command's WinHTTP proxy. Tools that
 honor neither may need the proxy configured explicitly.
 

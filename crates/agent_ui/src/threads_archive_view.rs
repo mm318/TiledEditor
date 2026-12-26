@@ -44,8 +44,8 @@ use workspace::{
     WorkspaceDb, WorkspaceId, dedupe_recent_workspaces,
 };
 
-use zed_actions::agents_sidebar::FocusSidebarFilter;
-use zed_actions::editor::{MoveDown, MoveUp};
+use codecraft_actions::agents_sidebar::FocusSidebarFilter;
+use codecraft_actions::editor::{MoveDown, MoveUp};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum ThreadFilter {
@@ -631,8 +631,8 @@ impl ThreadsArchiveView {
                     .upgrade()
                     .and_then(|store| store.read(cx).agent_icon(&thread.agent_id));
 
-                let icon = if thread.agent_id.as_ref() == agent::ZED_AGENT_ID.as_ref() {
-                    IconName::ZedAgent
+                let icon = if thread.agent_id.as_ref() == agent::CODECRAFT_AGENT_ID.as_ref() {
+                    IconName::CodecraftAgent
                 } else {
                     IconName::Sparkle
                 };
@@ -1957,15 +1957,15 @@ mod tests {
         let workspaces = [
             workspace(
                 1,
-                path!("/work/zed"),
-                path!("/work/zed-worktrees/fix-crash"),
+                path!("/work/codecraft"),
+                path!("/work/codecraft-worktrees/fix-crash"),
             ),
             workspace(2, path!("/work/zendesk-data"), path!("/work/zendesk-data")),
         ];
         let candidates = Arc::new(sibling_candidates(workspaces.iter().enumerate()));
 
         let mut matched_fields = Vec::new();
-        for query in ["zed", "fix", "data", "missing"] {
+        for query in ["codecraft", "fix", "data", "missing"] {
             let (rows, folder_positions) =
                 match_siblings(candidates.clone(), query, false, cx.executor()).await;
             matched_fields.push(
@@ -2047,7 +2047,7 @@ mod tests {
         let metadata = ThreadMetadata {
             thread_id: ThreadId::new(),
             session_id: Some(acp::SessionId::new("session")),
-            agent_id: agent::ZED_AGENT_ID.clone(),
+            agent_id: agent::CODECRAFT_AGENT_ID.clone(),
             title: Some("Generated".into()),
             title_override: Some("Renamed".into()),
             updated_at: Utc::now(),

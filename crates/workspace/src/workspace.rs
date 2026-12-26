@@ -119,6 +119,7 @@ use settings::{
     update_settings_file,
 };
 
+use codecraft_actions::{Spawn, auto_update::Check, feedback::FileBugReport, theme::ToggleMode};
 use sqlez::{
     bindable::{Bind, Column, StaticColumnCount},
     statement::Statement,
@@ -163,7 +164,6 @@ pub use workspace_settings::{
     RestoreOnStartupBehavior, StatusBarSettings, TabBarSettings, WorkspaceSettings,
     closing_last_window_quits_app, observe_accessible_mode,
 };
-use zed_actions::{Spawn, auto_update::Check, feedback::FileBugReport, theme::ToggleMode};
 
 use crate::{dock::PanelSizeState, item::ItemBufferKind, notifications::NotificationId};
 use crate::{
@@ -312,15 +312,15 @@ fn render_window_title_format(
     segments.join(separator)
 }
 
-static ZED_WINDOW_SIZE: LazyLock<Option<Size<Pixels>>> = LazyLock::new(|| {
-    env::var("ZED_WINDOW_SIZE")
+static CODECRAFT_WINDOW_SIZE: LazyLock<Option<Size<Pixels>>> = LazyLock::new(|| {
+    env::var("CODECRAFT_WINDOW_SIZE")
         .ok()
         .as_deref()
         .and_then(parse_pixel_size_env_var)
 });
 
-static ZED_WINDOW_POSITION: LazyLock<Option<Point<Pixels>>> = LazyLock::new(|| {
-    env::var("ZED_WINDOW_POSITION")
+static CODECRAFT_WINDOW_POSITION: LazyLock<Option<Point<Pixels>>> = LazyLock::new(|| {
+    env::var("CODECRAFT_WINDOW_POSITION")
         .ok()
         .as_deref()
         .and_then(parse_pixel_position_env_var)
@@ -7516,7 +7516,7 @@ impl Workspace {
 
             let Some(task) = task else {
                 anyhow::bail!(
-                    "failed to construct view from leader (maybe from a different version of zed?)"
+                    "failed to construct view from leader (maybe from a different version of codecraft?)"
                 );
             };
 
@@ -9928,8 +9928,8 @@ fn leader_border_for_pane(
 }
 
 fn window_bounds_env_override() -> Option<Bounds<Pixels>> {
-    ZED_WINDOW_POSITION
-        .zip(*ZED_WINDOW_SIZE)
+    CODECRAFT_WINDOW_POSITION
+        .zip(*CODECRAFT_WINDOW_SIZE)
         .map(|(position, size)| Bounds {
             origin: position,
             size,
@@ -10251,7 +10251,7 @@ fn notify_if_database_failed(window: WindowHandle<MultiWorkspace>, cx: &mut Asyn
 impl WorkspaceError for db::FileDbFailure {
     fn primary_message(&self) -> SharedString {
         match self {
-            Self::NewerVersion => "A newer version of Zed changed the database.",
+            Self::NewerVersion => "A newer version of CodeCraft changed the database.",
             Self::Other => "Failed to load the database file.",
         }
         .into()
@@ -10259,9 +10259,9 @@ impl WorkspaceError for db::FileDbFailure {
 
     fn secondary_message(&self) -> Option<SharedString> {
         match self {
-            Self::NewerVersion => {
-                Some("Update Zed to restore your workspace; until then, nothing is saved.".into())
-            }
+            Self::NewerVersion => Some(
+                "Update CodeCraft to restore your workspace; until then, nothing is saved.".into(),
+            ),
             Self::Other => None,
         }
     }
@@ -11260,7 +11260,7 @@ actions!(
         /// Use `collab_panel::OpenSelectedChannelNotes` to open the channel notes for the selected
         /// channel in the collab panel.
         ///
-        /// If you want to open a specific channel, use `zed::OpenZedUrl` with a channel notes URL -
+        /// If you want to open a specific channel, use `codecraft::OpenCodecraftUrl` with a channel notes URL -
         /// can be copied via "Copy link to section" in the context menu of the channel notes
         /// buffer. These URLs look like `https://zed.dev/channel/channel-name-CHANNEL_ID/notes`.
         OpenChannelNotes,
@@ -11288,11 +11288,11 @@ pub struct OpenChannelNotesById {
 }
 
 actions!(
-    zed,
+    codecraft,
     [
-        /// Opens the Zed log file.
+        /// Opens the CodeCraft log file.
         OpenLog,
-        /// Reveals the Zed log file in the system file manager.
+        /// Reveals the CodeCraft log file in the system file manager.
         RevealLogInFileManager
     ]
 );
@@ -11546,7 +11546,7 @@ pub fn join_channel(
                         let detail: SharedString = match err.error_code() {
                             ErrorCode::SignedOut => "Please sign in to continue.".into(),
                             ErrorCode::UpgradeRequired => concat!(
-                                "Your are running an unsupported version of Zed. ",
+                                "Your are running an unsupported version of CodeCraft. ",
                                 "Please update to continue."
                             )
                             .into(),
@@ -11603,7 +11603,7 @@ pub async fn get_any_active_multi_workspace(
         })
         .await?;
     }
-    activate_any_workspace_window(&mut cx).context("could not open zed")
+    activate_any_workspace_window(&mut cx).context("could not open codecraft")
 }
 
 pub fn activate_any_workspace_window(cx: &mut AsyncApp) -> Option<WindowHandle<MultiWorkspace>> {
@@ -14008,7 +14008,7 @@ mod tests {
             file_stem: Some("main".to_string()),
             remote_name: Some("nickname".to_string()),
             remote_host: Some("example.com".to_string()),
-            app_name: "Zed",
+            app_name: "CodeCraft",
             branch: Some("main".to_string()),
         };
 
@@ -14064,7 +14064,7 @@ mod tests {
             file_stem: Some("main".to_string()),
             remote_name: None,
             remote_host: None,
-            app_name: "Zed",
+            app_name: "CodeCraft",
             branch: None,
         };
 
@@ -14086,14 +14086,14 @@ mod tests {
     fn test_render_window_title_format_renders_new_variables() {
         let context = WindowTitleContext {
             project_name: "project".to_string(),
-            app_name: "Zed",
+            app_name: "CodeCraft",
             branch: Some("feature/foo".to_string()),
             ..Default::default()
         };
 
         assert_eq!(
             render_window_title_format("${projectName}${separator}${appName}", " — ", &context),
-            "project — Zed"
+            "project — CodeCraft"
         );
         assert_eq!(
             render_window_title_format("${projectName}${separator}${branch}", " — ", &context),
@@ -14563,7 +14563,10 @@ mod tests {
             });
         });
         cx.executor().run_until_parked();
-        assert_eq!(cx.window_title().as_deref(), Some("Zed — root1, root2"));
+        assert_eq!(
+            cx.window_title().as_deref(),
+            Some("CodeCraft — root1, root2")
+        );
 
         let item = cx.new(|cx| {
             TestItem::new(cx).with_project_items(&[TestProjectItem::new_in_worktree(
@@ -14580,7 +14583,7 @@ mod tests {
         let expected_file_path = path!("/root1/src/one.txt");
         assert_eq!(
             cx.window_title().as_deref(),
-            Some(format!("Zed — root1, root2 — one — {expected_file_path}").as_str())
+            Some(format!("CodeCraft — root1, root2 — one — {expected_file_path}").as_str())
         );
     }
 
@@ -21017,9 +21020,9 @@ mod tests {
 
     #[gpui::test]
     async fn test_toggle_theme_mode_persists_and_updates_active_theme(cx: &mut TestAppContext) {
+        use codecraft_actions::theme::ToggleMode;
         use settings::{ThemeName, ThemeSelection};
         use theme::SystemAppearance;
-        use zed_actions::theme::ToggleMode;
 
         init_test(cx);
 

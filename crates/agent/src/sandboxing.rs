@@ -36,9 +36,9 @@ use settings::{GrantedWritePath, Settings};
 use std::path::PathBuf;
 
 pub const SANDBOX_WRITE_EXCEPTIONS: &str = if cfg!(target_os = "macos") {
-    "protected Git metadata and project .zed and .agents/skills folders"
+    "protected Git metadata and project .codecraft and .agents/skills folders"
 } else {
-    "protected Git metadata and existing project .zed and .agents/skills folders"
+    "protected Git metadata and existing project .codecraft and .agents/skills folders"
 };
 
 /// The directory subtrees the sandbox always grants write access to for a
@@ -56,7 +56,7 @@ pub fn sandbox_worktree_writable_paths(project: &Project, cx: &App) -> Vec<PathB
 /// The paths the sandbox keeps read-only for a project: its Git metadata and
 /// each worktree's local settings folder and project skills folder.
 ///
-/// Zed reads these folders outside the sandbox, so they stay read-only like Git
+/// CodeCraft reads these folders outside the sandbox, so they stay read-only like Git
 /// metadata.
 pub fn sandbox_protected_paths(project: &Project, cx: &App) -> Vec<PathBuf> {
     let mut protected_paths = sandbox_git_dirs(project, cx);
@@ -1350,7 +1350,7 @@ mod tests {
         let fs = fs::FakeFs::new(cx.executor());
         fs.insert_tree(
             path!("/with_settings"),
-            json!({ ".zed": { "settings.json": "{}" } }),
+            json!({ ".codecraft": { "settings.json": "{}" } }),
         )
         .await;
         fs.insert_tree(path!("/without_settings"), json!({ "main.rs": "" }))
@@ -1369,7 +1369,7 @@ mod tests {
             project.read_with(cx, |project, cx| sandbox_protected_paths(project, cx));
 
         for worktree_root in [path!("/with_settings"), path!("/without_settings")] {
-            for protected_folder in [".zed", ".git", project_skills_relative_path()] {
+            for protected_folder in [".codecraft", ".git", project_skills_relative_path()] {
                 let protected_path = Path::new(worktree_root).join(protected_folder);
                 assert!(
                     protected_paths.contains(&protected_path),

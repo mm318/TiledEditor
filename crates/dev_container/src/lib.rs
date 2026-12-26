@@ -135,7 +135,7 @@ impl DevContainerContext {
             Err(_) => None,
         };
         // `localEnv` is resolved from this map alone. Layer the project environment over
-        //  Zed's process environment, so variables stay available when the project
+        //  CodeCraft's process environment, so variables stay available when the project
         //  environment is partial or missing.
         std::env::vars_os()
             .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))

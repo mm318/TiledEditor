@@ -254,6 +254,7 @@ impl AcpV2Connection {
             })
             .shared();
         let info = cx.update(|cx| {
+            // Agents adapt to the clients they know, and they know this one as Zed.
             acp::Implementation::new("zed", release_channel::AppVersion::global(cx).to_string())
                 .title(
                     release_channel::ReleaseChannel::try_global(cx)
@@ -359,7 +360,7 @@ impl AcpV2Connection {
         let (sender, received) = futures::channel::oneshot::channel();
         let cleanup = runtime::disconnect_cleanup(dispatch_tx.clone());
         let connection_future =
-            with_v2_client_ingress(Client.v2().name("zed-v2"), dispatch_tx.clone())
+            with_v2_client_ingress(Client.v2().name("codecraft-v2"), dispatch_tx.clone())
                 .on_close({
                     let cleanup = cleanup.clone();
                     async move |_connection: V2ConnectionTo<Agent>| cleanup.await
@@ -1633,7 +1634,7 @@ impl AgentConnection for AcpV2Connection {
             Ok(context) => context,
             Err(error) => return Task::ready(Err(error)),
         };
-        // Updates for the new session are dropped until Zed opens it. Opening resumes it
+        // Updates for the new session are dropped until CodeCraft opens it. Opening resumes it
         // with a replay, which sends its history and current state again.
         let response = Self::scoped_request(
             &self.connection,

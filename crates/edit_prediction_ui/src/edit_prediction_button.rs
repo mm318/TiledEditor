@@ -1,5 +1,5 @@
 use anyhow::Result;
-use client::{Client, UserStore, zed_urls};
+use client::{Client, UserStore, codecraft_urls};
 use cloud_llm_client::UsageLimit;
 use copilot::Status;
 use edit_prediction::EditPredictionStore;
@@ -33,11 +33,11 @@ use ui::{
 };
 use util::ResultExt as _;
 
+use codecraft_actions::{OpenBrowser, OpenSettingsAt};
 use workspace::{
     HideStatusItem, StatusItemView, Toast, Workspace, create_and_open_local_file, item::ItemHandle,
     notifications::NotificationId,
 };
-use zed_actions::{OpenBrowser, OpenSettingsAt};
 
 use crate::{RatePredictions, rate_prediction_modal::PredictEditsRatePredictionsFeatureFlag};
 
@@ -348,7 +348,7 @@ impl Render for EditPredictionButton {
                 )
             }
             EditPredictionProvider::RetiredMercury => div().child(
-                IconButton::new("retired-mercury", IconName::ZedPredictDisabled)
+                IconButton::new("retired-mercury", IconName::CodecraftPredictDisabled)
                     .shape(IconButtonShape::Square)
                     .tab_index(0isize)
                     .aria_label("Choose a replacement for Mercury edit predictions")
@@ -357,9 +357,11 @@ impl Render for EditPredictionButton {
                     ))
                     .on_click(|_, window, cx| open_provider_settings(window, cx)),
             ),
-            EditPredictionProvider::Zed => {
-                if edit_prediction::zed_edit_predictions_off_for_plan(self.user_store.read(cx), cx)
-                {
+            EditPredictionProvider::Codecraft => {
+                if edit_prediction::codecraft_edit_predictions_off_for_plan(
+                    self.user_store.read(cx),
+                    cx,
+                ) {
                     return div().hidden();
                 }
 
@@ -372,7 +374,9 @@ impl Render for EditPredictionButton {
                     .as_ref()
                     .map(|p| p.icons(cx))
                     .unwrap_or_else(|| {
-                        edit_prediction_types::EditPredictionIconSet::new(IconName::ZedPredict)
+                        edit_prediction_types::EditPredictionIconSet::new(
+                            IconName::CodecraftPredict,
+                        )
                     });
 
                 let ep_icon = if enabled { icons.base } else { icons.disabled };
@@ -385,7 +389,7 @@ impl Render for EditPredictionButton {
                     };
 
                     return div().child(
-                        IconButton::new("zed-predict-pending-button", ep_icon)
+                        IconButton::new("codecraft-predict-pending-button", ep_icon)
                             .shape(IconButtonShape::Square)
                             .tab_index(0isize)
                             .aria_label("Edit Predictions")
@@ -400,7 +404,7 @@ impl Render for EditPredictionButton {
                                     source = "Edit Prediction Status Button"
                                 );
                                 window.dispatch_action(
-                                    zed_actions::OpenZedPredictOnboarding.boxed_clone(),
+                                    codecraft_actions::OpenCodecraftPredictOnboarding.boxed_clone(),
                                     cx,
                                 );
                             })),
@@ -419,16 +423,17 @@ impl Render for EditPredictionButton {
 
                 let show_editor_predictions = self.editor_show_predictions;
                 let user = self.user_store.read(cx).current_user();
-                let zed_cloud_has_no_active_subscription = self
+                let codecraft_cloud_has_no_active_subscription = self
                     .user_store
                     .read(cx)
                     .current_organization_has_no_active_subscription();
-                let excluded_from_plan = edit_prediction::zed_edit_predictions_excluded_from_plan(
-                    self.user_store.read(cx),
-                    cx,
-                );
+                let excluded_from_plan =
+                    edit_prediction::codecraft_edit_predictions_excluded_from_plan(
+                        self.user_store.read(cx),
+                        cx,
+                    );
 
-                let indicator_color = if zed_cloud_has_no_active_subscription {
+                let indicator_color = if codecraft_cloud_has_no_active_subscription {
                     Some(Color::Error)
                 } else if excluded_from_plan {
                     Some(Color::Muted)
@@ -442,9 +447,9 @@ impl Render for EditPredictionButton {
                     None
                 };
 
-                let zed_cloud_needs_sign_in = user.is_none();
+                let codecraft_cloud_needs_sign_in = user.is_none();
 
-                let icon_button = IconButton::new("zed-predict-pending-button", ep_icon)
+                let icon_button = IconButton::new("codecraft-predict-pending-button", ep_icon)
                     .shape(IconButtonShape::Square)
                     .tab_index(0isize)
                     .aria_label("Edit Prediction")
@@ -456,9 +461,9 @@ impl Render for EditPredictionButton {
                         element.tooltip(move |_window, cx| {
                             let description = if !enabled {
                                 "Disabled For This File"
-                            } else if zed_cloud_needs_sign_in {
+                            } else if codecraft_cloud_needs_sign_in {
                                 "Sign In Or Configure a Provider"
-                            } else if zed_cloud_has_no_active_subscription {
+                            } else if codecraft_cloud_has_no_active_subscription {
                                 "This organization has no active subscription"
                             } else if excluded_from_plan {
                                 "Configure a Provider"
@@ -485,7 +490,13 @@ impl Render for EditPredictionButton {
                         let language = language;
                         let project = project;
                         Rc::new(move |_window, cx| {
-                            emit_edit_prediction_menu_opened("zed", &file, &language, &project, cx);
+                            emit_edit_prediction_menu_opened(
+                                "codecraft",
+                                &file,
+                                &language,
+                                &project,
+                                cx,
+                            );
                         })
                     })
                     .map(|popover_menu| {
@@ -493,7 +504,7 @@ impl Render for EditPredictionButton {
                         popover_menu.menu(move |window, cx| {
                             this.update(cx, |this, cx| {
                                 this.build_edit_prediction_context_menu(
-                                    EditPredictionProvider::Zed,
+                                    EditPredictionProvider::Codecraft,
                                     window,
                                     cx,
                                 )
@@ -591,11 +602,11 @@ impl EditPredictionButton {
             .read(cx)
             .current_organization_configuration();
 
-        let is_zed_provider_disabled = organization_configuration
+        let is_codecraft_provider_disabled = organization_configuration
             .is_some_and(|configuration| !configuration.edit_prediction.is_enabled);
         let user_store = self.user_store.read(cx);
-        let is_zed_provider_unavailable = user_store.current_user().is_none()
-            || edit_prediction::zed_edit_predictions_excluded_from_plan(user_store, cx);
+        let is_codecraft_provider_unavailable = user_store.current_user().is_none()
+            || edit_prediction::codecraft_edit_predictions_excluded_from_plan(user_store, cx);
 
         let available_providers = get_available_providers(cx);
 
@@ -612,22 +623,25 @@ impl EditPredictionButton {
                     continue;
                 };
                 let is_current = provider == current_provider;
-                let is_disabled_zed_provider =
-                    provider == EditPredictionProvider::Zed && is_zed_provider_disabled;
-                // Zed stays selected in settings, but checking it would imply predictions are
+                let is_disabled_codecraft_provider =
+                    provider == EditPredictionProvider::Codecraft && is_codecraft_provider_disabled;
+                // CodeCraft stays selected in settings, but checking it would imply predictions are
                 // working when the user still needs to sign in or upgrade.
-                let is_unavailable_zed_provider =
-                    provider == EditPredictionProvider::Zed && is_zed_provider_unavailable;
+                let is_unavailable_codecraft_provider = provider
+                    == EditPredictionProvider::Codecraft
+                    && is_codecraft_provider_unavailable;
                 let fs = self.fs.clone();
 
                 menu = menu.item(
                     ContextMenuEntry::new(name)
                         .toggleable(
                             IconPosition::Start,
-                            is_current && !is_disabled_zed_provider && !is_unavailable_zed_provider,
+                            is_current
+                                && !is_disabled_codecraft_provider
+                                && !is_unavailable_codecraft_provider,
                         )
-                        .disabled(is_disabled_zed_provider)
-                        .when(is_disabled_zed_provider, |item| {
+                        .disabled(is_disabled_codecraft_provider)
+                        .when(is_disabled_codecraft_provider, |item| {
                             item.documentation_aside(DocumentationSide::Left, move |_cx| {
                                 Label::new("Edit predictions are disabled for this organization.")
                                     .into_any_element()
@@ -832,7 +846,7 @@ impl EditPredictionButton {
 
         menu = menu.separator().header("Privacy");
 
-        if matches!(provider, EditPredictionProvider::Zed) {
+        if matches!(provider, EditPredictionProvider::Codecraft) {
             if let Some(provider) = &self.edit_prediction_provider {
                 let data_collection = provider.data_collection_state(cx);
 
@@ -885,7 +899,7 @@ impl EditPredictionButton {
                                     .child(
                                         Label::new(indoc!{
                                             "Help us improve our open dataset model by sharing data from open source repositories. \
-                                            Zed must detect a license file in your repo for this setting to take effect. \
+                                            CodeCraft must detect a license file in your repo for this setting to take effect. \
                                             Files with sensitive data and secrets are excluded by default."
                                         })
                                     )
@@ -939,7 +953,7 @@ impl EditPredictionButton {
                 .icon_color(Color::Muted)
                 .documentation_aside(DocumentationSide::Left, |_| {
                     Label::new(indoc!{"
-                        Open your settings to add sensitive paths for which Zed will never predict edits."}).into_any_element()
+                        Open your settings to add sensitive paths for which CodeCraft will never predict edits."}).into_any_element()
                 })
                 .handler(move |window, cx| {
                     telemetry::event!(
@@ -977,7 +991,7 @@ impl EditPredictionButton {
                 .as_ref()
                 .map(|p| p.icons(cx))
                 .unwrap_or_else(|| {
-                    edit_prediction_types::EditPredictionIconSet::new(IconName::ZedPredict)
+                    edit_prediction_types::EditPredictionIconSet::new(IconName::CodecraftPredict)
                 });
             menu = menu.item(
                 ContextMenuEntry::new("This file is excluded.")
@@ -988,9 +1002,9 @@ impl EditPredictionButton {
         }
 
         if let Some(editor_focus_handle) = self.editor_focus_handle.clone() {
-            let zed_cloud_has_no_active_subscription =
+            let codecraft_cloud_has_no_active_subscription =
                 all_language_settings(None, cx).edit_predictions.provider
-                    == EditPredictionProvider::Zed
+                    == EditPredictionProvider::Codecraft
                     && self
                         .user_store
                         .read(cx)
@@ -1001,7 +1015,7 @@ impl EditPredictionButton {
                 .item(
                     ContextMenuEntry::new("Predict Edit at Cursor")
                         .action(Box::new(ShowEditPrediction))
-                        .disabled(zed_cloud_has_no_active_subscription)
+                        .disabled(codecraft_cloud_has_no_active_subscription)
                         .handler({
                             let editor_focus_handle = editor_focus_handle.clone();
                             move |window, cx| {
@@ -1113,7 +1127,7 @@ impl EditPredictionButton {
             let needs_sign_in = user.is_none()
                 && matches!(
                     provider,
-                    EditPredictionProvider::None | EditPredictionProvider::Zed
+                    EditPredictionProvider::None | EditPredictionProvider::Codecraft
                 );
 
             if needs_sign_in {
@@ -1121,7 +1135,7 @@ impl EditPredictionButton {
                     .custom_row(move |_window, cx| {
                         let description = indoc! {
                             "Suggestions at every keystroke, powered by Zeta, our open-source, \
-                            open-data model. Included with Zed Pro and the Pro trial."
+                            open-data model. Included with CodeCraft Pro and the Pro trial."
                         };
 
                         v_flex()
@@ -1141,7 +1155,7 @@ impl EditPredictionButton {
                         telemetry::event!(
                             "Edit Prediction Menu Action",
                             action = "sign_in",
-                            provider = "zed",
+                            provider = "codecraft",
                         );
                         let client = Client::global(cx);
                         window
@@ -1156,7 +1170,7 @@ impl EditPredictionButton {
                     .link_with_handler(
                         "Learn More",
                         OpenBrowser {
-                            url: zed_urls::edit_prediction_docs(cx).into(),
+                            url: codecraft_urls::edit_prediction_docs(cx).into(),
                         }
                         .boxed_clone(),
                         |_window, _cx| {
@@ -1169,16 +1183,16 @@ impl EditPredictionButton {
                     )
                     .separator();
             } else {
-                let zed_cloud_has_no_active_subscription =
-                    matches!(provider, EditPredictionProvider::Zed)
+                let codecraft_cloud_has_no_active_subscription =
+                    matches!(provider, EditPredictionProvider::Codecraft)
                         && self
                             .user_store
                             .read(cx)
                             .current_organization_has_no_active_subscription();
 
-                if zed_cloud_has_no_active_subscription {
+                if codecraft_cloud_has_no_active_subscription {
                     menu = menu
-                        .header("Zed AI")
+                        .header("CodeCraft AI")
                         .item(
                             ContextMenuEntry::new(
                                 "This organization has no active subscription",
@@ -1192,19 +1206,23 @@ impl EditPredictionButton {
                             .disabled(true),
                         )
                         .separator();
-                } else if edit_prediction::zed_edit_predictions_excluded_from_plan(
+                } else if edit_prediction::codecraft_edit_predictions_excluded_from_plan(
                     self.user_store.read(cx),
                     cx,
                 ) {
                     menu = menu
                         .custom_entry(
                             |_window, _cx| {
-                                Label::new("Zed's edit predictions not included in the Free plan.")
-                                    .size(LabelSize::Small)
-                                    .color(Color::Muted)
-                                    .into_any_element()
+                                Label::new(
+                                    "CodeCraft's edit predictions not included in the Free plan.",
+                                )
+                                .size(LabelSize::Small)
+                                .color(Color::Muted)
+                                .into_any_element()
                             },
-                            |_window, cx| cx.open_url(&zed_urls::upgrade_to_zed_pro_url(cx)),
+                            |_window, cx| {
+                                cx.open_url(&codecraft_urls::upgrade_to_codecraft_pro_url(cx))
+                            },
                         )
                         .entry("Upgrade to Pro", None, |_window, cx| {
                             telemetry::event!(
@@ -1212,7 +1230,7 @@ impl EditPredictionButton {
                                 action = "upsell_clicked",
                                 reason = "excluded_from_plan",
                             );
-                            cx.open_url(&zed_urls::upgrade_to_zed_pro_url(cx))
+                            cx.open_url(&codecraft_urls::upgrade_to_codecraft_pro_url(cx))
                         })
                         .separator();
                 } else if let Some(usage) = self
@@ -1251,7 +1269,7 @@ impl EditPredictionButton {
                                     )
                                     .into_any_element()
                             },
-                            move |_, cx| cx.open_url(&zed_urls::account_url(cx)),
+                            move |_, cx| cx.open_url(&codecraft_urls::account_url(cx)),
                         )
                         .when(usage.over_limit(), |menu| -> ContextMenu {
                             menu.entry("Subscribe to increase your limit", None, |_window, cx| {
@@ -1260,7 +1278,7 @@ impl EditPredictionButton {
                                     action = "upsell_clicked",
                                     reason = "usage_limit",
                                 );
-                                cx.open_url(&zed_urls::account_url(cx))
+                                cx.open_url(&codecraft_urls::account_url(cx))
                             })
                         })
                         .separator();
@@ -1273,16 +1291,20 @@ impl EditPredictionButton {
                                     .color(Color::Warning)
                                     .into_any_element()
                             },
-                            |_window, cx| cx.open_url(&zed_urls::account_url(cx)),
+                            |_window, cx| cx.open_url(&codecraft_urls::account_url(cx)),
                         )
-                        .entry("Upgrade to Zed Pro or contact us.", None, |_window, cx| {
-                            telemetry::event!(
-                                "Edit Prediction Menu Action",
-                                action = "upsell_clicked",
-                                reason = "account_age",
-                            );
-                            cx.open_url(&zed_urls::account_url(cx))
-                        })
+                        .entry(
+                            "Upgrade to CodeCraft Pro or contact us.",
+                            None,
+                            |_window, cx| {
+                                telemetry::event!(
+                                    "Edit Prediction Menu Action",
+                                    action = "upsell_clicked",
+                                    reason = "account_age",
+                                );
+                                cx.open_url(&codecraft_urls::account_url(cx))
+                            },
+                        )
                         .separator();
                 } else if self.user_store.read(cx).has_overdue_invoices() {
                     menu = menu
@@ -1294,14 +1316,14 @@ impl EditPredictionButton {
                                     .into_any_element()
                             },
                             |_window, cx| {
-                                cx.open_url(&zed_urls::account_url(cx))
+                                cx.open_url(&codecraft_urls::account_url(cx))
                             },
                         )
                         .entry(
                             "Check your payment status or contact us at billing-support@zed.dev to continue using this feature.",
                             None,
                             |_window, cx| {
-                                cx.open_url(&zed_urls::account_url(cx))
+                                cx.open_url(&codecraft_urls::account_url(cx))
                             },
                         )
                         .separator();
@@ -1534,7 +1556,7 @@ pub fn set_completion_provider(fs: Arc<dyn Fs>, cx: &mut App, provider: EditPred
 pub fn get_available_providers(cx: &mut App) -> Vec<EditPredictionProvider> {
     let mut providers = Vec::new();
 
-    providers.push(EditPredictionProvider::Zed);
+    providers.push(EditPredictionProvider::Codecraft);
 
     let app_state = workspace::AppState::global(cx);
     if copilot::GlobalCopilotAuth::try_get_or_init(app_state, cx)
@@ -1679,7 +1701,7 @@ fn render_zeta_tab_animation(cx: &App) -> impl IntoElement {
             8.,
         ))
         .child(tab_sequence(true))
-        .child(Icon::new(IconName::ZedPredict))
+        .child(Icon::new(IconName::CodecraftPredict))
         .child(tab_sequence(false))
 }
 
@@ -1732,12 +1754,12 @@ fn copilot_settings_url(enterprise_uri: Option<&str>) -> Arc<str> {
 mod tests {
     use super::*;
     use anyhow::Context as _;
+    use codecraft_credentials_provider::CodecraftCredentialsProvider;
     use credentials_provider::test_support::FakeCredentialsProvider;
     use gpui::TestAppContext;
     use language_model::{ApiKeyState, EnvVar};
     use settings::RootUserSettings;
     use workspace::AppState;
-    use zed_credentials_provider::ZedCredentialsProvider;
 
     #[gpui::test]
     async fn test_credentials_survive_button_recreation(cx: &mut TestAppContext) {
@@ -1746,7 +1768,7 @@ mod tests {
         let credentials = Arc::new(FakeCredentialsProvider::default());
 
         cx.update(|cx| {
-            cx.set_global(ZedCredentialsProvider(credentials.clone()));
+            cx.set_global(CodecraftCredentialsProvider(credentials.clone()));
             language_model::set_credentials_read_gate::<SettingsStore>(
                 |cx| DisableAiSettings::get_global(cx).disable_ai,
                 cx,

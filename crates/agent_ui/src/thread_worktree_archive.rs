@@ -54,9 +54,9 @@ pub struct RootPlan {
     /// loaded in any open workspace.
     pub remote_connection: Option<RemoteConnectionOptions>,
     /// The creation time of the worktree's git metadata directory that was
-    /// recorded when Zed created the worktree. [`remove_root`] re-stats the
+    /// recorded when CodeCraft created the worktree. [`remove_root`] re-stats the
     /// directory and refuses to delete anything if the time has changed,
-    /// which means the worktree was recreated outside Zed.
+    /// which means the worktree was recreated outside CodeCraft.
     pub recorded_created_at: SystemTime,
 }
 
@@ -78,10 +78,10 @@ fn archived_worktree_ref_name(id: i64) -> String {
     format!("refs/archived-worktrees/{}", id)
 }
 
-/// Resolves the Zed-managed worktrees base directory for a given repo.
+/// Resolves the CodeCraft-managed worktrees base directory for a given repo.
 ///
 /// This intentionally reads the *global* `git.worktree_directory` setting
-/// rather than any project-local override, because Zed always uses the
+/// rather than any project-local override, because CodeCraft always uses the
 /// global value when creating worktrees and the archive check must match.
 fn worktrees_base_for_repo(
     main_repo_path: &Path,
@@ -174,7 +174,7 @@ pub fn build_root_plan(
     let (linked_snapshot, repo) = linked_repo?;
     let main_repo_path = linked_snapshot.main_worktree_abs_path()?.to_path_buf();
 
-    // Only archive worktrees that live inside the Zed-managed worktrees
+    // Only archive worktrees that live inside the CodeCraft-managed worktrees
     // directory (configured via `git.worktree_directory`). Worktrees the
     // user created outside that directory should be left untouched.
     let worktrees_base = worktrees_base_for_repo(&main_repo_path, linked_snapshot.path_style, cx)?;
@@ -182,9 +182,9 @@ pub fn build_root_plan(
         return None;
     }
 
-    // Only archive worktrees that Zed explicitly created. The directory
+    // Only archive worktrees that CodeCraft explicitly created. The directory
     // check above constrains paths, but the database record is what
-    // distinguishes a Zed-created worktree from one the user manually
+    // distinguishes a CodeCraft-created worktree from one the user manually
     // created under the same directory layout. The recorded creation time
     // is re-verified against the filesystem in [`remove_root`] before
     // anything is deleted.
@@ -216,7 +216,7 @@ pub fn build_root_plan(
 /// delete the worktree directory. If the git removal fails, the worktree
 /// is re-added to each project via [`rollback_root`].
 pub async fn remove_root(root: RootPlan, cx: &mut AsyncApp) -> Result<()> {
-    verify_created_by_zed(&root, cx).await?;
+    verify_created_by_codecraft(&root, cx).await?;
 
     let release_tasks: Vec<_> = root
         .affected_projects
@@ -238,7 +238,7 @@ pub async fn remove_root(root: RootPlan, cx: &mut AsyncApp) -> Result<()> {
     }
 
     // The worktree is gone, so its registry record is now stale. If the
-    // user later creates a new worktree at the same path outside Zed, a
+    // user later creates a new worktree at the same path outside CodeCraft, a
     // leftover record would only be saved by the creation time check, so
     // remove it eagerly.
     cx.update(|cx| {
@@ -254,21 +254,21 @@ pub async fn remove_root(root: RootPlan, cx: &mut AsyncApp) -> Result<()> {
     Ok(())
 }
 
-/// Confirms that the worktree on disk is still the one Zed created, by
+/// Confirms that the worktree on disk is still the one CodeCraft created, by
 /// comparing the creation time of its git metadata directory against the
-/// time recorded when Zed created it.
+/// time recorded when CodeCraft created it.
 ///
 /// Outcomes:
 /// - Creation time matches the recorded one: proceed.
 /// - Worktree directory no longer exists: proceed — there is nothing on
 ///   disk to protect, and removal will only clean up git metadata.
 /// - Creation time differs: the worktree was removed and recreated outside
-///   Zed. The registry record is removed (so subsequent archival attempts
+///   CodeCraft. The registry record is removed (so subsequent archival attempts
 ///   skip the worktree entirely) and an error is returned so the caller
 ///   leaves the directory untouched.
 /// - Creation time cannot be read: return an error but keep the record,
 ///   since the failure may be transient (e.g. a disconnected remote).
-async fn verify_created_by_zed(root: &RootPlan, cx: &mut AsyncApp) -> Result<()> {
+async fn verify_created_by_codecraft(root: &RootPlan, cx: &mut AsyncApp) -> Result<()> {
     let receiver = root.worktree_repo.update(cx, |repo: &mut Repository, _cx| {
         repo.worktree_created_at(root.root_path.clone())
     });
@@ -277,7 +277,7 @@ async fn verify_created_by_zed(root: &RootPlan, cx: &mut AsyncApp) -> Result<()>
         .map_err(|_| anyhow!("worktree creation time check was canceled"))?
         .with_context(|| {
             format!(
-                "refusing to delete worktree at {}: failed to verify that Zed created it",
+                "refusing to delete worktree at {}: failed to verify that CodeCraft created it",
                 root.root_path.display()
             )
         })?;
@@ -296,8 +296,8 @@ async fn verify_created_by_zed(root: &RootPlan, cx: &mut AsyncApp) -> Result<()>
             .await
             .log_err();
             Err(anyhow!(
-                "refusing to delete worktree at {}: it is not the worktree Zed created \
-                 (it was likely removed and recreated outside Zed)",
+                "refusing to delete worktree at {}: it is not the worktree CodeCraft created \
+                 (it was likely removed and recreated outside CodeCraft)",
                 root.root_path.display()
             ))
         }
@@ -791,7 +791,7 @@ pub async fn restore_worktree_via_git(
     }
 
     if created_new_worktree {
-        // Re-register the restored worktree as Zed-created so it can be
+        // Re-register the restored worktree as CodeCraft-created so it can be
         // archived again later.
         git_ui_core::created_worktrees::record_created_worktree_for_repo(
             &wt_repo,
@@ -984,12 +984,12 @@ mod tests {
         crate::test_support::fake_worktree_created_at(fs, worktree_path).await
     }
 
-    async fn record_zed_created_worktree(
+    async fn record_codecraft_created_worktree(
         fs: &FakeFs,
         worktree_path: &Path,
         cx: &mut TestAppContext,
     ) {
-        crate::test_support::record_zed_created_worktree(fs, worktree_path, None, cx).await
+        crate::test_support::record_codecraft_created_worktree(fs, worktree_path, None, cx).await
     }
 
     #[gpui::test]
@@ -1060,7 +1060,8 @@ mod tests {
             },
         )
         .await;
-        record_zed_created_worktree(&fs, Path::new("/worktrees/project/feature/project"), cx).await;
+        record_codecraft_created_worktree(&fs, Path::new("/worktrees/project/feature/project"), cx)
+            .await;
 
         let project = Project::test(
             fs.clone(),
@@ -1176,7 +1177,7 @@ mod tests {
             assert!(
                 plan.is_none(),
                 "build_root_plan should return None for a linked worktree \
-                 outside the Zed-managed worktrees directory",
+                 outside the CodeCraft-managed worktrees directory",
             );
         });
     }
@@ -1244,8 +1245,8 @@ mod tests {
             );
             assert!(
                 plan.is_none(),
-                "build_root_plan should return None for a linked worktree Zed didn't create, \
-                 even when it lives inside the Zed-managed worktrees directory",
+                "build_root_plan should return None for a linked worktree CodeCraft didn't create, \
+                 even when it lives inside the CodeCraft-managed worktrees directory",
             );
         });
     }
@@ -1291,7 +1292,7 @@ mod tests {
             },
         )
         .await;
-        record_zed_created_worktree(
+        record_codecraft_created_worktree(
             &fs,
             Path::new("/custom-worktrees/project/feature/project"),
             cx,
@@ -1300,7 +1301,7 @@ mod tests {
 
         // Worktree outside the custom managed directory (at the default
         // `../worktrees` location, which is not what the setting says).
-        // It is recorded as Zed-created so that the directory check, not
+        // It is recorded as CodeCraft-created so that the directory check, not
         // the registry, is what excludes it below.
         fs.add_linked_worktree_for_repo(
             Path::new("/project/.git"),
@@ -1314,8 +1315,12 @@ mod tests {
             },
         )
         .await;
-        record_zed_created_worktree(&fs, Path::new("/worktrees/project/feature2/project"), cx)
-            .await;
+        record_codecraft_created_worktree(
+            &fs,
+            Path::new("/worktrees/project/feature2/project"),
+            cx,
+        )
+        .await;
 
         let project = Project::test(
             fs.clone(),
@@ -1397,7 +1402,8 @@ mod tests {
             },
         )
         .await;
-        record_zed_created_worktree(&fs, Path::new("/worktrees/project/feature/project"), cx).await;
+        record_codecraft_created_worktree(&fs, Path::new("/worktrees/project/feature/project"), cx)
+            .await;
 
         let project = Project::test(
             fs.clone(),
@@ -1479,7 +1485,8 @@ mod tests {
             },
         )
         .await;
-        record_zed_created_worktree(&fs, Path::new("/worktrees/project/feature/project"), cx).await;
+        record_codecraft_created_worktree(&fs, Path::new("/worktrees/project/feature/project"), cx)
+            .await;
 
         let project = Project::test(
             fs.clone(),
@@ -1540,7 +1547,9 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_remove_root_refuses_when_worktree_recreated_outside_zed(cx: &mut TestAppContext) {
+    async fn test_remove_root_refuses_when_worktree_recreated_outside_codecraft(
+        cx: &mut TestAppContext,
+    ) {
         init_test(cx);
 
         let fs = FakeFs::new(cx.executor());
@@ -1569,8 +1578,8 @@ mod tests {
         .await;
 
         // Record a creation time that doesn't match the directory on disk,
-        // simulating a worktree that was removed and recreated outside Zed
-        // after Zed recorded the original.
+        // simulating a worktree that was removed and recreated outside CodeCraft
+        // after CodeCraft recorded the original.
         let worktree_path = Path::new("/worktrees/project/feature/project");
         let actual_created_at = fake_worktree_created_at(&fs, worktree_path).await;
         cx.update(|cx| {
@@ -1621,7 +1630,9 @@ mod tests {
             .await
             .expect_err("remove_root should refuse to delete a recreated worktree");
         assert!(
-            error.to_string().contains("not the worktree Zed created"),
+            error
+                .to_string()
+                .contains("not the worktree CodeCraft created"),
             "unexpected error: {error:#}"
         );
 
@@ -1680,7 +1691,8 @@ mod tests {
             },
         )
         .await;
-        record_zed_created_worktree(&fs, Path::new("/worktrees/project/feature/project"), cx).await;
+        record_codecraft_created_worktree(&fs, Path::new("/worktrees/project/feature/project"), cx)
+            .await;
 
         let project = Project::test(
             fs.clone(),
@@ -1715,7 +1727,7 @@ mod tests {
             .expect("should produce a root plan for the linked worktree");
 
         // Make deleting the worktree directory fail, while leaving the
-        // worktree itself intact so the created-by-Zed verification passes.
+        // worktree itself intact so the created-by-CodeCraft verification passes.
         let worktree_path = Path::new("/worktrees/project/feature/project");
         fs.set_remove_dir_error(worktree_path, "simulated remove_dir failure".to_string());
 

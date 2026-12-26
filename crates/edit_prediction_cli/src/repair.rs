@@ -587,7 +587,7 @@ mod tests {
             }],
             score: Vec::new(),
             qa: Vec::new(),
-            zed_version: None,
+            codecraft_version: None,
             state: None,
         }
     }

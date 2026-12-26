@@ -16,7 +16,7 @@ use thiserror::Error;
 
 pub use llm_token::LlmApiToken;
 
-/// Resolves service routes from a Zed website or an explicit server base.
+/// Resolves service routes from a CodeCraft website or an explicit server base.
 pub trait CloudUrlExt {
     fn build_cloud_url(&self, path: &str) -> Result<Url>;
     fn build_cloud_url_with_query(&self, path: &str, query: impl Serialize) -> Result<Url> {
@@ -152,7 +152,7 @@ impl CloudApiClient {
                     .as_ref(),
             )
             .when_some(system_id, |builder, system_id| {
-                builder.header(ZED_SYSTEM_ID_HEADER_NAME, system_id)
+                builder.header(CODECRAFT_SYSTEM_ID_HEADER_NAME, system_id)
             });
 
         self.send_authenticated_json_request(request_builder, AsyncBody::default())
@@ -173,7 +173,7 @@ impl CloudApiClient {
                     .as_ref(),
             )
             .when_some(system_id, |builder, system_id| {
-                builder.header(ZED_SYSTEM_ID_HEADER_NAME, system_id)
+                builder.header(CODECRAFT_SYSTEM_ID_HEADER_NAME, system_id)
             });
 
         self.send_authenticated_json_request(
@@ -196,7 +196,7 @@ impl CloudApiClient {
                     .map_err(ClientApiError::RequestBuildFailed)?
                     .as_ref(),
             )
-            .header(ZED_SYSTEM_ID_HEADER_NAME, system_id);
+            .header(CODECRAFT_SYSTEM_ID_HEADER_NAME, system_id);
 
         self.send_authenticated_json_request(request_builder, Json(body))
             .await

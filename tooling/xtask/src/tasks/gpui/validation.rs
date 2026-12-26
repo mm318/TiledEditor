@@ -10,7 +10,7 @@ use std::{collections::BTreeSet, fmt};
 use guppy::graph::{DependencyDirection, ExternalSource, PackageMetadata, PackageSet};
 use thiserror::Error;
 
-use super::crate_graph::is_zed_fork;
+use super::crate_graph::is_codecraft_fork;
 use crate::tasks::gpui::publish_plan::PublishPlanEntry;
 
 const RULES: &[&dyn Rule] = &[
@@ -18,7 +18,7 @@ const RULES: &[&dyn Rule] = &[
     &unique_publish_names::UniquePublishNames,
     &PackageDescriptions,
     &CratesIoPublishing,
-    &ZedOwnedRepositories,
+    &CodecraftOwnedRepositories,
 ];
 
 /// A check over the crates selected for a GPUI release.
@@ -112,11 +112,11 @@ impl Rule for PackageDescriptions {
     }
 }
 
-struct ZedOwnedRepositories;
+struct CodecraftOwnedRepositories;
 
-impl Rule for ZedOwnedRepositories {
+impl Rule for CodecraftOwnedRepositories {
     fn name(&self) -> &'static str {
-        "Zed-owned repositories"
+        "CodeCraft-owned repositories"
     }
 
     fn check(
@@ -129,12 +129,12 @@ impl Rule for ZedOwnedRepositories {
             .filter_map(|package| {
                 let source = package.source();
                 if let Some(ExternalSource::Git { repository, .. }) = source.parse_external()
-                    && !is_zed_fork(source)
+                    && !is_codecraft_fork(source)
                     && !plan.iter().any(|entry| entry.package.id() == package.id())
                 {
                     return Some(
                         format!(
-                            "{} requires a fork of {repository} accessible to Zed Zippy (set GH_TOKEN to a zed-industries installation token to discover existing forks)",
+                            "{} requires a fork of {repository} accessible to CodeCraft Zippy (set GH_TOKEN to a zed-industries installation token to discover existing forks)",
                             package.name()
                         ).into(),
                     );

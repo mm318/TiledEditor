@@ -125,7 +125,7 @@ pub struct ResolvedAgentServerCommand {
 }
 
 impl ResolvedAgentServerCommand {
-    /// For a command that doesn't run from an installation that Zed removes.
+    /// For a command that doesn't run from an installation that CodeCraft removes.
     pub fn without_installation_lease(command: AgentServerCommand) -> Self {
         Self {
             command,
@@ -1709,14 +1709,14 @@ mod tests {
 
         // Node's scratch directory uses a process-global data path.
         cx.executor().allow_parking();
-        if std::env::var_os("ZED_REGISTRY_NPX_TEST_CHILD").is_none() {
+        if std::env::var_os("CODECRAFT_REGISTRY_NPX_TEST_CHILD").is_none() {
             let output = smol::process::Command::new(std::env::current_exe().expect("test binary"))
                 .args([
                     "--exact",
                     "agent_server_store::tests::registry_npx_reuses_healthy_installations",
                     "--nocapture",
                 ])
-                .env("ZED_REGISTRY_NPX_TEST_CHILD", "1")
+                .env("CODECRAFT_REGISTRY_NPX_TEST_CHILD", "1")
                 .env("ITERATIONS", "1")
                 .output()
                 .await

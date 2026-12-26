@@ -1,6 +1,6 @@
-# Zed Docs
+# CodeCraft Docs
 
-Welcome to Zed's documentation.
+Welcome to CodeCraft's documentation.
 
 This is built on push to `main` and published automatically to [https://zed.dev/docs](https://zed.dev/docs).
 
@@ -36,7 +36,7 @@ cd docs && pnpm dlx prettier@3.5.0 . --write && cd ..
 
 We have a custom mdBook preprocessor for interfacing with our crates (`crates/docs_preprocessor`).
 
-If for some reason you need to bypass the docs preprocessor, you can comment out `[preprocessor.zed-docs-preprocessor]` from the `book.toml`.
+If for some reason you need to bypass the docs preprocessor, you can comment out `[preprocessor.codecraft-docs-preprocessor]` from the `book.toml`.
 
 ## Images and videos
 
@@ -61,7 +61,7 @@ When referencing keybindings or actions, use the following formats:
 
 ### Keybindings
 
-{#kb scope::Action} - e.g., {#kb zed::OpenSettings}.
+{#kb scope::Action} - e.g., {#kb codecraft::OpenSettings}.
 
 This will output a code element like: `<code>Cmd + , | Ctrl + ,</code>`. We then use a client-side plugin to show the actual keybinding based on the user's platform.
 
@@ -77,9 +77,9 @@ Supported overlays: `jetbrains`.
 
 ### Actions
 
-{#action scope::Action} - e.g., {#action zed::OpenSettings}.
+{#action scope::Action} - e.g., {#action codecraft::OpenSettings}.
 
-This will render a human-readable version of the action name, e.g., "zed: open settings", and will allow us to implement things like additional context on hover, etc.
+This will render a human-readable version of the action name, e.g., "codecraft: open settings", and will allow us to implement things like additional context on hover, etc.
 
 ### Creating New Templates
 

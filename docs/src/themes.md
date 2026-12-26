@@ -1,11 +1,11 @@
 ---
-title: Themes - Zed
-description: Browse, install, and create themes for Zed. Includes built-in themes and community theme extensions.
+title: Themes - CodeCraft
+description: Browse, install, and create themes for CodeCraft. Includes built-in themes and community theme extensions.
 ---
 
 # Themes
 
-Zed comes with a number of built-in themes, with more themes available as extensions.
+CodeCraft comes with a number of built-in themes, with more themes available as extensions.
 
 ## Selecting a Theme
 
@@ -15,23 +15,23 @@ Navigating through the theme list by moving up and down will change the theme in
 
 ## Installing New Themes
 
-You can find hundreds of different theme options in Zed's extensions store, which you can access via the command palette with {#action zed::Extensions} or the [Zed website](https://zed.dev/extensions?filter=themes).
+You can find hundreds of different theme options in CodeCraft's extensions store, which you can access via the command palette with {#action codecraft::Extensions} or the [CodeCraft website](https://zed.dev/extensions?filter=themes).
 
-Many popular themes have been ported to Zed, and if you're struggling to choose one, visit [zed-themes.com](https://zed-themes.com), a third-party gallery with visible previews for many of them.
+Many popular themes have been ported to CodeCraft, and if you're struggling to choose one, visit [codecraft-themes.com](https://codecraft-themes.com), a third-party gallery with visible previews for many of them.
 
 ## Build Your Theme
 
-You can use [Zed's Theme Builder](https://zed.dev/theme-builder) to design your own custom theme based on an existing one.
+You can use [CodeCraft's Theme Builder](https://zed.dev/theme-builder) to design your own custom theme based on an existing one.
 
-This tool lets you fine-tune and preview how every surface in the Zed app will look.
-You can then export the JSON for [local use](./themes.md#local-themes) or for [publishing in Zed's extension store](./extensions/themes.md).
+This tool lets you fine-tune and preview how every surface in the CodeCraft app will look.
+You can then export the JSON for [local use](./themes.md#local-themes) or for [publishing in CodeCraft's extension store](./extensions/themes.md).
 
 ## Configuring a Theme
 
 Your selected theme is stored in your settings file.
-You can open your settings file from the command palette with {#action zed::OpenSettingsFile} (bound to {#kb zed::OpenSettingsFile}).
+You can open your settings file from the command palette with {#action codecraft::OpenSettingsFile} (bound to {#kb codecraft::OpenSettingsFile}).
 
-By default, Zed maintains two themes: one for light mode and one for dark mode.
+By default, CodeCraft maintains two themes: one for light mode and one for dark mode.
 You can set the mode to `"dark"` or `"light"` to ignore the current system mode.
 
 ```json [settings]
@@ -113,7 +113,7 @@ For example, [assets/themes/one/one.json](https://github.com/zed-industries/zed/
 
 ## Local Themes {#local-themes}
 
-Store new themes locally by placing them in the `~/.config/zed/themes` directory (macOS and Linux) or `%USERPROFILE%\AppData\Roaming\Zed\themes\` (Windows).
+Store new themes locally by placing them in the `~/.config/codecraft/themes` directory (macOS and Linux) or `%USERPROFILE%\AppData\Roaming\CodeCraft\themes\` (Windows).
 
 For example, to create a new theme called `my-cool-theme`, create a file called `my-cool-theme.json` in that directory.
-It will be available in the theme selector the next time Zed loads.
+It will be available in the theme selector the next time CodeCraft loads.

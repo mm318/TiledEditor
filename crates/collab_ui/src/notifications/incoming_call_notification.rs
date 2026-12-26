@@ -130,7 +130,7 @@ impl Render for IncomingCallNotification {
                 }),
             )
             .child(Label::new(format!(
-                "{} is sharing a project in Zed",
+                "{} is sharing a project in CodeCraft",
                 self.state.call.calling_user.username
             ))),
         )

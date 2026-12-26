@@ -6749,7 +6749,8 @@ impl LspStore {
 
             let id = lsp_request.id();
             let _cleanup = if status.is_some() {
-                let token = ProgressToken::String(SharedString::from(format!("zed-request-{id}")));
+                let token =
+                    ProgressToken::String(SharedString::from(format!("codecraft-request-{id}")));
                 cx.update(|cx| {
                     this.update(cx, |this, cx| {
                         this.on_lsp_work_start(
@@ -8806,7 +8807,7 @@ impl LspStore {
         let mut new_label = match completion_item {
             Some(completion_item) => {
                 // Some language servers always return `detail` lazily via resolve, regardless of
-                // the resolvable properties Zed advertises. Regenerate labels here to handle this.
+                // the resolvable properties CodeCraft advertises. Regenerate labels here to handle this.
                 // See: https://github.com/yioneko/vtsls/issues/213
                 let language = snapshot.language();
                 match language {

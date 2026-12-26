@@ -1461,7 +1461,7 @@ impl Render for LspButton {
                 .anchor(Anchor::BottomLeft)
                 .with_handle(self.popover_menu_handle.clone())
                 .trigger_with_tooltip(
-                    IconButton::new("zed-lsp-tool-button", IconName::BoltOutlined)
+                    IconButton::new("codecraft-lsp-tool-button", IconName::BoltOutlined)
                         .when_some(indicator, IconButton::indicator)
                         .icon_size(IconSize::Small)
                         .tab_index(0isize)
@@ -1640,37 +1640,37 @@ mod tests {
         let node_server = lsp::LanguageServerBinary {
             path: "/usr/bin/node".into(),
             arguments: vec![
-                "/zed/languages/basedpyright/langserver.index.js".into(),
+                "/codecraft/languages/basedpyright/langserver.index.js".into(),
                 "--stdio".into(),
             ],
             env: None,
         };
         assert_eq!(
             tooltip_for_server_binary(&node_server, PathStyle::Unix),
-            "/zed/languages/basedpyright/langserver.index.js (node)"
+            "/codecraft/languages/basedpyright/langserver.index.js (node)"
         );
 
         let node_server_windows = lsp::LanguageServerBinary {
                 path: "C:\\Program Files\\nodejs\\node.exe".into(),
                 arguments: vec![
-                    "C:\\Users\\Zed\\languages\\basedpyright\\node_modules/basedpyright/langserver.index.js".into(),
+                    "C:\\Users\\CodeCraft\\languages\\basedpyright\\node_modules/basedpyright/langserver.index.js".into(),
                     "--stdio".into(),
                 ],
                 env: None
         };
         assert_eq!(
             tooltip_for_server_binary(&node_server_windows, PathStyle::Windows),
-            "C:\\Users\\Zed\\languages\\basedpyright\\node_modules\\basedpyright\\langserver.index.js (node)"
+            "C:\\Users\\CodeCraft\\languages\\basedpyright\\node_modules\\basedpyright\\langserver.index.js (node)"
         );
 
         let python_server = lsp::LanguageServerBinary {
             path: "/usr/bin/python3".into(),
-            arguments: vec!["/zed/languages/pylsp/pylsp".into(), "--stdio".into()],
+            arguments: vec!["/codecraft/languages/pylsp/pylsp".into(), "--stdio".into()],
             env: None,
         };
         assert_eq!(
             tooltip_for_server_binary(&python_server, PathStyle::Unix),
-            "/zed/languages/pylsp/pylsp (python)"
+            "/codecraft/languages/pylsp/pylsp (python)"
         );
 
         let standalone_server = lsp::LanguageServerBinary {
@@ -1687,14 +1687,14 @@ mod tests {
             path: "/usr/bin/node".into(),
             arguments: vec![
                 "--max-old-space-size=8192".into(),
-                "/zed/languages/eslint/server.js".into(),
+                "/codecraft/languages/eslint/server.js".into(),
                 "--stdio".into(),
             ],
             env: None,
         };
         assert_eq!(
             tooltip_for_server_binary(&flagged_node_server, PathStyle::Unix),
-            "/zed/languages/eslint/server.js (node)"
+            "/codecraft/languages/eslint/server.js (node)"
         );
     }
 }

@@ -134,15 +134,15 @@ pub struct Config {
     pub kinesis_stream: Option<String>,
     pub kinesis_access_key: Option<String>,
     pub kinesis_secret_key: Option<String>,
-    pub zed_environment: Arc<str>,
-    pub zed_cloud_internal_api_key: String,
-    pub zed_client_checksum_seed: Option<String>,
+    pub codecraft_environment: Arc<str>,
+    pub codecraft_cloud_internal_api_key: String,
+    pub codecraft_client_checksum_seed: Option<String>,
 }
 
 impl Config {
-    /// Returns the base Zed Cloud URL.
-    pub fn zed_cloud_url(&self) -> &str {
-        match self.zed_environment.as_ref() {
+    /// Returns the base CodeCraft Cloud URL.
+    pub fn codecraft_cloud_url(&self) -> &str {
+        match self.codecraft_environment.as_ref() {
             "development" => "http://localhost:8787",
             _ => "https://cloud.zed.dev",
         }
@@ -159,14 +159,14 @@ impl Config {
             livekit_secret: None,
             rust_log: None,
             log_json: None,
-            zed_environment: "test".into(),
-            zed_cloud_internal_api_key: "test-internal-api-key".into(),
+            codecraft_environment: "test".into(),
+            codecraft_cloud_internal_api_key: "test-internal-api-key".into(),
             blob_store_url: None,
             blob_store_region: None,
             blob_store_access_key: None,
             blob_store_secret_key: None,
             blob_store_bucket: None,
-            zed_client_checksum_seed: None,
+            codecraft_client_checksum_seed: None,
             kinesis_region: None,
             kinesis_access_key: None,
             kinesis_secret_key: None,
@@ -247,8 +247,8 @@ impl AppState {
             },
             user_service: Arc::new(CloudUserService::new(
                 http_client,
-                config.zed_cloud_url().to_string(),
-                config.zed_cloud_internal_api_key.clone(),
+                config.codecraft_cloud_url().to_string(),
+                config.codecraft_cloud_internal_api_key.clone(),
             )),
             config,
         };

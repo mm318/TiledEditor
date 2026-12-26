@@ -1,20 +1,20 @@
 ---
-title: AI Coding Agent - Zed Agent Panel
-description: Use Zed's AI coding agent to generate, refactor, and debug code with tool calling and multi-model support.
+title: AI Coding Agent - CodeCraft Agent Panel
+description: Use CodeCraft's AI coding agent to generate, refactor, and debug code with tool calling and multi-model support.
 ---
 
 # Agent Panel
 
 The Agent Panel is where you interact with AI agents that can read, write, and run code in your project.
-It's the core of Zed's AI code editing experience — use it for code generation, refactoring, debugging, documentation, and general questions.
+It's the core of CodeCraft's AI code editing experience — use it for code generation, refactoring, debugging, documentation, and general questions.
 
 Open it with {#action agent::NewThread} from [the Command Palette](../command-palette.md) or click the ✨ icon in the status bar.
 
 ## Getting Started {#getting-started}
 
-If you're using the Agent Panel for the first time, configure either a model for the [Zed Agent](./zed-agent.md) or an [External Agent](./external-agents.md).
+If you're using the Agent Panel for the first time, configure either a model for the [CodeCraft Agent](./codecraft-agent.md) or an [External Agent](./external-agents.md).
 
-- Use [LLM Providers](./llm-providers.md) for Zed-hosted models, API access, subscriptions, gateways, and local models.
+- Use [LLM Providers](./llm-providers.md) for CodeCraft-hosted models, API access, subscriptions, gateways, and local models.
 - Use [External Agents](./external-agents.md) for ACP-integrated agents.
 - Use [AI Quick Start](./quick-start.md) if you are not sure which path to choose.
 
@@ -31,14 +31,14 @@ The sections below cover what you can do from here.
 
 ### Creating New Threads {#new-thread}
 
-By default, the Agent Panel uses Zed's first-party agent.
+By default, the Agent Panel uses CodeCraft's first-party agent.
 
 Start a new thread with {#kb agent::NewThread}, or open the "New Thread…" menu using the agent selector button on the left (in the empty state) or the `+` icon in the top-right of the panel toolbar. You can also open that menu with {#kb agent::ToggleNewThreadMenu}.
 
 From the "New Thread…" menu you can:
 
-- Pick **Zed Agent** or any installed [External Agent](./external-agents.md) to start a new thread with that agent.
-- Choose **New From Summary** to start a fresh Zed Agent thread seeded with a summary of the current conversation — useful for compacting long threads as you approach the context window limit.
+- Pick **CodeCraft Agent** or any installed [External Agent](./external-agents.md) to start a new thread with that agent.
+- Choose **New From Summary** to start a fresh CodeCraft Agent thread seeded with a summary of the current conversation — useful for compacting long threads as you approach the context window limit.
 - Choose **Terminal** to open a terminal thread directly in the Agent Panel — see [Terminal Threads](#terminal-threads) for details.
 
 {#action agent::NewExternalAgentThread} creates a new thread with the specified External Agent id.
@@ -64,7 +64,7 @@ You can click on the card that contains your message and re-submit it with an ad
 
 Messages sent while the agent is in the generating state get, by default, queued.
 
-By default, queued messages get sent once the agent finishes generating. If you want a queued message to reach the Zed Agent sooner—interrupting it at its next step (usually between a tool call and a response) rather than waiting for it to finish—toggle "Steer" on that message. Steering is only available for the Zed Agent, since Zed can't detect turn boundaries for external agents.
+By default, queued messages get sent once the agent finishes generating. If you want a queued message to reach the CodeCraft Agent sooner—interrupting it at its next step (usually between a tool call and a response) rather than waiting for it to finish—toggle "Steer" on that message. Steering is only available for the CodeCraft Agent, since CodeCraft can't detect turn boundaries for external agents.
 
 You can edit or remove (an individual or all) queued messages.
 You can also still interrupt the agent immediately if you want by either clicking on the stop button or by clicking the "Send Now" (double-enter) on a queued message.
@@ -89,7 +89,7 @@ When focus is in the message editor, you can also use {#kb agent::ScrollOutputPa
 
 Thread titles are auto-generated based on the content of the conversation.
 But you can also edit them manually by clicking the title and typing, or regenerate them by clicking the "Regenerate Thread Title" button in the ellipsis menu in the top right of the panel.
-To stop Zed Agent thread titles from being generated automatically, set `agent.auto_generate_thread_titles` to `false`. Threads then use the first line of your first message as their title.
+To stop CodeCraft Agent thread titles from being generated automatically, set `agent.auto_generate_thread_titles` to `false`. Threads then use the first line of your first message as their title.
 
 ### Following the Agent {#following-the-agent}
 
@@ -100,15 +100,15 @@ You can also hold `cmd`/`ctrl` when submitting a message to automatically follow
 
 ### Keeping the System Awake {#prevent-idle-sleep}
 
-While an agent thread is running, Zed asks the operating system not to idle-sleep, so long-running turns are not interrupted when you step away.
+While an agent thread is running, CodeCraft asks the operating system not to idle-sleep, so long-running turns are not interrupted when you step away.
 The display can still turn off and the screen can still lock; only system sleep is held back, and only while a thread is generating, not while it waits for your confirmation.
 
 Turn this off with the `agent.prevent_idle_sleep` setting.
-If the operating system rejects the request, Zed logs the reason and continues without it.
+If the operating system rejects the request, CodeCraft logs the reason and continues without it.
 
 ### Get Notified {#get-notified}
 
-If you send a prompt to the Agent and then put Zed in the background, you can choose to be notified when its generation wraps up via:
+If you send a prompt to the Agent and then put CodeCraft in the background, you can choose to be notified when its generation wraps up via:
 
 - a visual desktop notification from your operating system
 - a sound notification
@@ -142,7 +142,7 @@ The agent can search your codebase to find relevant context, but providing it ex
 Add context by typing `@` in the message editor.
 You can mention files, directories, symbols, previous threads, [skills](./skills.md), diagnostics, branch diffs, and URLs to fetch.
 
-When you paste multi-line code selections copied from a buffer, Zed automatically formats them as @-mentions with the file context.
+When you paste multi-line code selections copied from a buffer, CodeCraft automatically formats them as @-mentions with the file context.
 To paste content without this automatic formatting, use {#kb agent::PasteRaw} to paste raw text directly.
 
 ### Selection as Context
@@ -159,9 +159,9 @@ Copying an image and pasting it is also supported.
 
 ## Token Usage and Compaction {#token-usage}
 
-Zed surfaces how many tokens you are consuming for your currently active thread near the profile selector in the panel's message editor.
+CodeCraft surfaces how many tokens you are consuming for your currently active thread near the profile selector in the panel's message editor.
 
-Zed automatically compacts long Zed Agent threads as they approach the configured token threshold. Compaction summarizes earlier messages and replaces them in the model context with that summary, leaving more room for the next turn. The thread shows a **Context Compacted** entry that you can expand to inspect the summary. You can compact manually by typing `/compact` in the message editor.
+CodeCraft automatically compacts long CodeCraft Agent threads as they approach the configured token threshold. Compaction summarizes earlier messages and replaces them in the model context with that summary, leaving more room for the next turn. The thread shows a **Context Compacted** entry that you can expand to inspect the summary. You can compact manually by typing `/compact` in the message editor.
 
 If the selected model's context window is too small for automatic compaction (less than 80000 tokens), a banner appears above the message editor as you approach the token limit. Use **Start New Thread** from that banner, or choose **New From Summary** from the New Thread menu (the `+` button on the top right), to continue in a new thread seeded with a summary. You can also @-mention a past thread in a new one.
 
@@ -169,13 +169,13 @@ Configure automatic compaction with `agent.auto_compact`. See [Agent Settings](.
 
 ## Changing Models {#changing-models}
 
-After you've configured your LLM providers—either via [API access](./use-api-access.md) or through [Zed-hosted models](../account/zed-hosted-models.md)—you can switch between their models by clicking on the model selector on the message editor or by using the {#kb agent::ToggleModelSelector} keybinding.
+After you've configured your LLM providers—either via [API access](./use-api-access.md) or through [CodeCraft-hosted models](../account/codecraft-hosted-models.md)—you can switch between their models by clicking on the model selector on the message editor or by using the {#kb agent::ToggleModelSelector} keybinding.
 
-Picking a model in the Zed Agent also saves it as `agent.default_model`, so new threads start with it. Thinking, effort, and fast mode changes are saved too when the thread is on your default model.
+Picking a model in the CodeCraft Agent also saves it as `agent.default_model`, so new threads start with it. Thinking, effort, and fast mode changes are saved too when the thread is on your default model.
 
 To change the model, profile, or thinking effort for the current thread only, pick it with {#kb menu::SecondaryConfirm} instead of `Enter`, or hold `Cmd` on macOS (`Ctrl` on Linux and Windows) while you click it. The thread is then thread-only: nothing you change in it is saved as a default, and a dot appears next to the selectors. To leave thread-only mode, click the dot and choose Reset to Defaults ({#action agent::ResetThreadToDefaults}) to go back to your defaults, or Save as Default ({#action agent::SaveThreadAsDefaults}) to make what the thread is on your new defaults.
 
-> The same model can be offered via multiple providers - for example, Claude Sonnet 4.5 is available via Zed Pro, OpenRouter, Anthropic directly, and more.
+> The same model can be offered via multiple providers - for example, Claude Sonnet 4.5 is available via CodeCraft Pro, OpenRouter, Anthropic directly, and more.
 > Make sure you've selected the correct model **_provider_** for the model you'd like to use, delineated by the logo to the left of the model in the model selector.
 
 ### Favoriting Models
@@ -186,9 +186,9 @@ Cycle through your favorites with {#kb agent::CycleFavoriteModels} without openi
 
 ## Using Tools and Profiles {#using-tools}
 
-The Agent Panel supports tool calling, which enables agentic editing. Zed includes [built-in tools](./tools.md) for searching your codebase, editing files, running terminal commands, and more.
+The Agent Panel supports tool calling, which enables agentic editing. CodeCraft includes [built-in tools](./tools.md) for searching your codebase, editing files, running terminal commands, and more.
 
-Use [Agent Profiles](./agent-profiles.md) to choose which built-in tools and MCP tools are available in a Zed Agent thread. Use [Tool Permissions](./tool-permissions.md) to control whether permission-gated tool calls are allowed, denied, or confirmed.
+Use [Agent Profiles](./agent-profiles.md) to choose which built-in tools and MCP tools are available in a CodeCraft Agent thread. Use [Tool Permissions](./tool-permissions.md) to control whether permission-gated tool calls are allowed, denied, or confirmed.
 
 You can add external tools with [MCP Servers](./mcp.md).
 
@@ -198,12 +198,12 @@ Tool calling needs to be individually supported by each model and model provider
 Therefore, despite the presence of built-in tools, some models may not have the ability to pick them up.
 You should see a "No tools" label if you select a model that falls into this case.
 
-All [Zed-hosted models](../account/zed-hosted-models.md) support tool calling out-of-the-box.
+All [CodeCraft-hosted models](../account/codecraft-hosted-models.md) support tool calling out-of-the-box.
 
 ### MCP Servers {#mcp-servers}
 
 Similarly to the built-in tools, some models may not support all tools included in a given MCP Server.
-Zed's UI will inform you about this via a warning icon that appears close to the model selector.
+CodeCraft's UI will inform you about this via a warning icon that appears close to the model selector.
 
 ## Errors and Debugging {#errors-and-debugging}
 
@@ -213,17 +213,17 @@ You can also open threads as Markdown by clicking on the file icon button, to th
 
 ## Feedback {#feedback}
 
-You can rate agent responses to help improve Zed's system prompt and tools.
+You can rate agent responses to help improve CodeCraft's system prompt and tools.
 
-> **Warning:** Rating an AI response sends the conversation thread to Zed. The
+> **Warning:** Rating an AI response sends the conversation thread to CodeCraft. The
 > conversation thread includes your messages, AI responses, and thread metadata.
 > See [Feedback and Training Data](./ai-improvement.md) and
 > [AI Privacy](./privacy-and-security.md) for more information.
-> **_If you don't want data persisted on Zed's servers, don't rate_**.
-> We will not collect data for improving Zed's agent experience without you
+> **_If you don't want data persisted on CodeCraft's servers, don't rate_**.
+> We will not collect data for improving CodeCraft's agent experience without you
 > explicitly rating responses.
 
-To help improve Zed's system prompt and tools, rate responses with the thumbs up/down controls at the end of each response.
+To help improve CodeCraft's system prompt and tools, rate responses with the thumbs up/down controls at the end of each response.
 In case of a thumbs down, a new text area will show up where you can add more specifics about what happened.
 
 You can provide feedback on the thread at any point after the agent responds, and multiple times within the same thread.

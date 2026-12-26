@@ -2,7 +2,7 @@
 
 These are `pkgs.testers.nixosTest` checks exported by the root flake on Linux.
 They require Nix with flakes and a Linux builder with usable `/dev/kvm`
-(including access for the Nix build user). No Zed UI is involved.
+(including access for the Nix build user). No CodeCraft UI is involved.
 
 The existing entrypoint discovers all `sandbox-*` checks:
 
@@ -47,7 +47,7 @@ runs each test on the host side of a fresh sandbox in the VM. `in_sandbox`
 re-executes just that test with `--exact` inside the sandbox. The separate
 `sandbox_linux_test` binary handles the supervisor and helper entry points.
 The test controls its own policy over an inherited socket on stdin, identified
-by `ZED_LINUX_SANDBOX_TEST_CONTROL`. Only use this harness with trusted test
+by `CODECRAFT_LINUX_SANDBOX_TEST_CONTROL`. Only use this harness with trusted test
 code in the disposable VM.
 
 Tests can run concurrently. Use `ctx.dir_in_home()` and `ctx.dir_in_tmp()`

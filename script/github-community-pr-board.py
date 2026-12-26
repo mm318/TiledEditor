@@ -70,7 +70,7 @@ from github_helpers import (
 )
 
 REPO_OWNER = "zed-industries"
-REPO_NAME = "zed"
+REPO_NAME = "codecraft"
 REPO_FULL_NAME = f"{REPO_OWNER}/{REPO_NAME}"
 
 SKIP_LABELS = {"staff", "bot"}

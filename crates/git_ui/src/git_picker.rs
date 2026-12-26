@@ -516,18 +516,24 @@ pub fn popover(
 }
 
 pub fn register(workspace: &mut Workspace) {
-    workspace.register_action(|workspace, _: &zed_actions::git::Branch, window, cx| {
-        open_with_tab(workspace, GitPickerTab::Branches, window, cx);
-    });
-    workspace.register_action(|workspace, _: &zed_actions::git::Switch, window, cx| {
-        open_with_tab(workspace, GitPickerTab::Branches, window, cx);
-    });
     workspace.register_action(
-        |workspace, _: &zed_actions::git::CheckoutBranch, window, cx| {
+        |workspace, _: &codecraft_actions::git::Branch, window, cx| {
             open_with_tab(workspace, GitPickerTab::Branches, window, cx);
         },
     );
-    workspace.register_action(|workspace, _: &zed_actions::git::ViewStash, window, cx| {
-        open_with_tab(workspace, GitPickerTab::Stashes, window, cx);
-    });
+    workspace.register_action(
+        |workspace, _: &codecraft_actions::git::Switch, window, cx| {
+            open_with_tab(workspace, GitPickerTab::Branches, window, cx);
+        },
+    );
+    workspace.register_action(
+        |workspace, _: &codecraft_actions::git::CheckoutBranch, window, cx| {
+            open_with_tab(workspace, GitPickerTab::Branches, window, cx);
+        },
+    );
+    workspace.register_action(
+        |workspace, _: &codecraft_actions::git::ViewStash, window, cx| {
+            open_with_tab(workspace, GitPickerTab::Stashes, window, cx);
+        },
+    );
 }

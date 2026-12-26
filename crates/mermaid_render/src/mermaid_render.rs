@@ -65,7 +65,7 @@ impl MermaidTheme {
             "typography": {
                 "sans": fonts,
                 "code_family": "sans",
-                // Preserve Zed's label size and heading weight; Theme v2 defaults to 14px and 600.
+                // Preserve CodeCraft's label size and heading weight; Theme v2 defaults to 14px and 600.
                 "base_size_px": 16,
                 "title_weight": 700,
             },

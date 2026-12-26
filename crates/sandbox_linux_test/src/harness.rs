@@ -23,9 +23,9 @@ use sandbox_linux::{
 };
 use serde::{Deserialize, Serialize};
 
-const CONTROL: &str = "ZED_LINUX_SANDBOX_TEST_CONTROL";
-const HOME_DIR: &str = "ZED_LINUX_SANDBOX_TEST_HOME_DIR";
-const TMP_DIR: &str = "ZED_LINUX_SANDBOX_TEST_TMP_DIR";
+const CONTROL: &str = "CODECRAFT_LINUX_SANDBOX_TEST_CONTROL";
+const HOME_DIR: &str = "CODECRAFT_LINUX_SANDBOX_TEST_HOME_DIR";
+const TMP_DIR: &str = "CODECRAFT_LINUX_SANDBOX_TEST_TMP_DIR";
 const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Only observe warnings on the thread doing this drop. Other VM tests

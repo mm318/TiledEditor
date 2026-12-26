@@ -103,7 +103,7 @@ fn expected_workflow(name: &CrateName) -> NewGitHubConfig {
     NewGitHubConfig {
         crate_name: name.clone(),
         repository_owner: "zed-industries".into(),
-        repository_name: "zed".into(),
+        repository_name: "codecraft".into(),
         workflow_filename: crate::tasks::workflows::gpui_publish_filename().into(),
         environment: None,
     }
@@ -130,7 +130,7 @@ async fn check_crates(
             ..Default::default()
         })
         .await
-        .context("failed to list crates owned by the Zed crates.io team")?
+        .context("failed to list crates owned by the CodeCraft crates.io team")?
         .into_iter()
         .map(|krate| (krate.name.clone(), krate))
         .collect();
@@ -220,10 +220,10 @@ async fn resolve_target_crate_name(
     }
     let normalized = planned_name.as_str().to_ascii_lowercase().replace('_', "-");
     ensure!(
-        !normalized.starts_with("zed-"),
-        "planned crates.io name {planned_name} is already taken and already has a zed prefix"
+        !normalized.starts_with("codecraft-"),
+        "planned crates.io name {planned_name} is already taken and already has a codecraft prefix"
     );
-    let prefixed = CrateName::new(format!("zed-{planned_name}"));
+    let prefixed = CrateName::new(format!("codecraft-{planned_name}"));
     if let Some(resolved) = check_crate_name(client, &prefixed).await? {
         return Ok(resolved);
     }
@@ -368,7 +368,7 @@ mod tests {
         assert_eq!(
             checked[2].state,
             PublishState::NotPublished {
-                target_crate_name: CrateName::new("zed-unassociated"),
+                target_crate_name: CrateName::new("codecraft-unassociated"),
             }
         );
         update_crates(client.as_ref(), &checked).await?;
@@ -389,7 +389,7 @@ mod tests {
 
     #[tokio::test]
     async fn updates_owned_crates_outside_the_team_list_including_fallbacks() -> Result<()> {
-        for (planned, published) in [("owned", "owned"), ("taken", "zed-taken")] {
+        for (planned, published) in [("owned", "owned"), ("taken", "codecraft-taken")] {
             let client = SimulatedCratesIoClient::new();
             if planned != published {
                 client.test_crate(planned, client.token_user());
@@ -429,7 +429,7 @@ mod tests {
     async fn rejects_taken_fallbacks_and_already_prefixed_names() -> Result<()> {
         let client = SimulatedCratesIoClient::new();
         let name = client.test_crate("taken", client.token_user());
-        let fallback = client.test_crate("zed-taken", client.token_user());
+        let fallback = client.test_crate("codecraft-taken", client.token_user());
         for name in [name, fallback] {
             assert!(
                 resolve_target_crate_name(client.as_ref(), &name)
@@ -437,7 +437,7 @@ mod tests {
                     .is_err()
             );
         }
-        let name = client.test_crate("Zed_existing", client.token_user());
+        let name = client.test_crate("Codecraft_existing", client.token_user());
         assert!(
             resolve_target_crate_name(client.as_ref(), &name)
                 .await
@@ -452,7 +452,7 @@ mod tests {
         let name = client.test_crate("taken", client.token_user());
         let result = check_crates(
             client.as_ref(),
-            vec![name, CrateName::new("zed-taken")],
+            vec![name, CrateName::new("codecraft-taken")],
             TEAM_ID,
         )
         .await;

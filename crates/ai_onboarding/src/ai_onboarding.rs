@@ -15,7 +15,7 @@ pub use young_account_banner::YoungAccountBanner;
 
 use std::sync::Arc;
 
-use client::{Client, UserStore, zed_urls};
+use client::{Client, UserStore, codecraft_urls};
 use gpui::{AnyElement, Entity, IntoElement, ParentElement, TaskExt};
 use ui::{Divider, RegisterComponent, Tooltip, Vector, VectorName, prelude::*};
 
@@ -39,20 +39,20 @@ impl From<client::Status> for SignInStatus {
 }
 
 #[derive(RegisterComponent, IntoElement)]
-pub struct ZedAiOnboarding {
+pub struct CodecraftAiOnboarding {
     pub sign_in_status: SignInStatus,
     pub plan: Option<Plan>,
     pub account_too_young: bool,
-    pub continue_with_zed_ai: Arc<dyn Fn(&mut Window, &mut App)>,
+    pub continue_with_codecraft_ai: Arc<dyn Fn(&mut Window, &mut App)>,
     pub sign_in: Arc<dyn Fn(&mut Window, &mut App)>,
     pub dismiss_onboarding: Option<Arc<dyn Fn(&mut Window, &mut App)>>,
 }
 
-impl ZedAiOnboarding {
+impl CodecraftAiOnboarding {
     pub fn new(
         client: Arc<Client>,
         user_store: &Entity<UserStore>,
-        continue_with_zed_ai: Arc<dyn Fn(&mut Window, &mut App)>,
+        continue_with_codecraft_ai: Arc<dyn Fn(&mut Window, &mut App)>,
         cx: &mut App,
     ) -> Self {
         let store = user_store.read(cx);
@@ -62,7 +62,7 @@ impl ZedAiOnboarding {
             sign_in_status: status.into(),
             plan: store.plan(),
             account_too_young: store.account_too_young(),
-            continue_with_zed_ai,
+            continue_with_codecraft_ai,
             sign_in: Arc::new(move |_window, cx| {
                 cx.spawn({
                     let client = client.clone();
@@ -165,7 +165,7 @@ impl ZedAiOnboarding {
             .w_full()
             .relative()
             .gap_1()
-            .child(Headline::new("Welcome to Zed AI"))
+            .child(Headline::new("Welcome to CodeCraft AI"))
             .child(
                 Label::new("Sign in to try GPT Luna. Your 14 days begin when you start the trial.")
                     .color(Color::Muted)
@@ -195,7 +195,7 @@ impl ZedAiOnboarding {
                 .relative()
                 .min_w_0()
                 .gap_1()
-                .child(Headline::new("Welcome to Zed AI"))
+                .child(Headline::new("Welcome to CodeCraft AI"))
                 .child(YoungAccountBanner)
                 .child(
                     v_flex()
@@ -222,7 +222,7 @@ impl ZedAiOnboarding {
                                         "Upgrade To Pro Clicked",
                                         state = "young-account"
                                     );
-                                    cx.open_url(&zed_urls::upgrade_to_zed_pro_url(cx))
+                                    cx.open_url(&codecraft_urls::upgrade_to_codecraft_pro_url(cx))
                                 }),
                         ),
                 )
@@ -232,7 +232,7 @@ impl ZedAiOnboarding {
                 .w_full()
                 .relative()
                 .gap_1()
-                .child(Headline::new("Welcome to Zed AI"))
+                .child(Headline::new("Welcome to CodeCraft AI"))
                 .child(
                     v_flex()
                         .mt_2()
@@ -284,7 +284,7 @@ impl ZedAiOnboarding {
                                         "Start Trial Clicked",
                                         state = "post-sign-in"
                                     );
-                                    cx.open_url(&zed_urls::start_trial_url(cx))
+                                    cx.open_url(&codecraft_urls::start_trial_url(cx))
                                 }),
                         ),
                 )
@@ -297,10 +297,10 @@ impl ZedAiOnboarding {
             .w_full()
             .relative()
             .gap_1()
-            .child(Headline::new("Welcome to Zed AI"))
+            .child(Headline::new("Welcome to CodeCraft AI"))
             .child(
                 Label::new(
-                    "Your organization's plan doesn't have access to Zed's hosted models. Create a new organization to subscribe to a plan that does.",
+                    "Your organization's plan doesn't have access to CodeCraft's hosted models. Create a new organization to subscribe to a plan that does.",
                 )
                 .color(Color::Muted)
                 .mb_2(),
@@ -309,7 +309,7 @@ impl ZedAiOnboarding {
                 Button::new("manage_subscription", "Manage Subscription")
                     .full_width()
                     .style(ButtonStyle::Tinted(ui::TintColor::Accent))
-                    .on_click(|_, _window, cx| cx.open_url(&zed_urls::account_url(cx))),
+                    .on_click(|_, _window, cx| cx.open_url(&codecraft_urls::account_url(cx))),
             )
             .children(self.render_dismiss_button())
             .into_any_element()
@@ -321,7 +321,7 @@ impl ZedAiOnboarding {
             .relative()
             .gap_1()
             .child(Self::pro_trial_stamp(cx))
-            .child(Headline::new("Welcome to the Zed Pro Trial"))
+            .child(Headline::new("Welcome to the CodeCraft Pro Trial"))
             .child(
                 Label::new("Included for 14 days from when your trial started:")
                     .color(Color::Muted)
@@ -338,7 +338,7 @@ impl ZedAiOnboarding {
             .relative()
             .gap_1()
             .child(Self::certified_user_stamp(cx))
-            .child(Headline::new("Welcome to Zed Pro"))
+            .child(Headline::new("Welcome to CodeCraft Pro"))
             .child(
                 Label::new("Here's what you get:")
                     .color(Color::Muted)
@@ -355,7 +355,7 @@ impl ZedAiOnboarding {
             .relative()
             .gap_1()
             .child(Self::business_stamp(cx))
-            .child(Headline::new("Welcome to Zed Business"))
+            .child(Headline::new("Welcome to CodeCraft Business"))
             .child(
                 Label::new("Here's what you get:")
                     .color(Color::Muted)
@@ -372,7 +372,7 @@ impl ZedAiOnboarding {
             .relative()
             .gap_1()
             .child(Self::vip_stamp(cx))
-            .child(Headline::new("Welcome to Zed VIP"))
+            .child(Headline::new("Welcome to CodeCraft VIP"))
             .child(
                 Label::new("Here's what you get:")
                     .color(Color::Muted)
@@ -389,7 +389,7 @@ impl ZedAiOnboarding {
             .relative()
             .gap_1()
             .child(Self::student_stamp(cx))
-            .child(Headline::new("Welcome to Zed Student"))
+            .child(Headline::new("Welcome to CodeCraft Student"))
             .child(
                 Label::new("Here's what you get:")
                     .color(Color::Muted)
@@ -401,20 +401,20 @@ impl ZedAiOnboarding {
     }
 }
 
-impl RenderOnce for ZedAiOnboarding {
+impl RenderOnce for CodecraftAiOnboarding {
     fn render(self, _window: &mut ui::Window, cx: &mut App) -> impl IntoElement {
         if matches!(self.sign_in_status, SignInStatus::SignedIn) {
             match self.plan {
                 None => self.render_free_plan_state(cx),
-                Some(Plan::ZedFree) => self.render_free_plan_state(cx),
-                Some(Plan::ZedTrial | Plan::ZedPayAsYouGo) => {
+                Some(Plan::CodecraftFree) => self.render_free_plan_state(cx),
+                Some(Plan::CodecraftTrial | Plan::CodecraftPayAsYouGo) => {
                     self.render_plan_without_hosted_models_state()
                 }
-                Some(Plan::ZedProTrial) => self.render_trial_state(cx),
-                Some(Plan::ZedPro) => self.render_pro_plan_state(cx),
-                Some(Plan::ZedBusiness) => self.render_business_plan_state(cx),
-                Some(Plan::ZedVip) => self.render_vip_plan_state(cx),
-                Some(Plan::ZedStudent) => self.render_student_plan_state(cx),
+                Some(Plan::CodecraftProTrial) => self.render_trial_state(cx),
+                Some(Plan::CodecraftPro) => self.render_pro_plan_state(cx),
+                Some(Plan::CodecraftBusiness) => self.render_business_plan_state(cx),
+                Some(Plan::CodecraftVip) => self.render_vip_plan_state(cx),
+                Some(Plan::CodecraftStudent) => self.render_student_plan_state(cx),
             }
         } else {
             self.render_sign_in_disclaimer(cx)
@@ -422,7 +422,7 @@ impl RenderOnce for ZedAiOnboarding {
     }
 }
 
-impl Component for ZedAiOnboarding {
+impl Component for CodecraftAiOnboarding {
     fn scope() -> ComponentScope {
         ComponentScope::Onboarding
     }
@@ -433,7 +433,7 @@ impl Component for ZedAiOnboarding {
 
     fn description() -> &'static str {
         "The onboarding surface shown to new agent panel users, \
-        guiding them through signing in to Zed and selecting a plan \
+        guiding them through signing in to CodeCraft and selecting a plan \
         before they can start using the agent."
     }
 
@@ -449,11 +449,11 @@ impl Component for ZedAiOnboarding {
                 .max_w(px(1100.))
                 .child(
                     AgentPanelOnboardingCard::new().child(
-                        ZedAiOnboarding {
+                        CodecraftAiOnboarding {
                             sign_in_status,
                             plan,
                             account_too_young,
-                            continue_with_zed_ai: Arc::new(|_, _| {}),
+                            continue_with_codecraft_ai: Arc::new(|_, _| {}),
                             sign_in: Arc::new(|_, _| {}),
                             dismiss_onboarding: None,
                         }
@@ -477,27 +477,27 @@ impl Component for ZedAiOnboarding {
                 ),
                 single_example(
                     "Free Plan",
-                    onboarding(SignInStatus::SignedIn, Some(Plan::ZedFree), false),
+                    onboarding(SignInStatus::SignedIn, Some(Plan::CodecraftFree), false),
                 ),
                 single_example(
                     "Pro Trial",
-                    onboarding(SignInStatus::SignedIn, Some(Plan::ZedProTrial), false),
+                    onboarding(SignInStatus::SignedIn, Some(Plan::CodecraftProTrial), false),
                 ),
                 single_example(
                     "Pro Plan",
-                    onboarding(SignInStatus::SignedIn, Some(Plan::ZedPro), false),
+                    onboarding(SignInStatus::SignedIn, Some(Plan::CodecraftPro), false),
                 ),
                 single_example(
                     "Business Plan",
-                    onboarding(SignInStatus::SignedIn, Some(Plan::ZedBusiness), false),
+                    onboarding(SignInStatus::SignedIn, Some(Plan::CodecraftBusiness), false),
                 ),
                 single_example(
                     "VIP Plan",
-                    onboarding(SignInStatus::SignedIn, Some(Plan::ZedVip), false),
+                    onboarding(SignInStatus::SignedIn, Some(Plan::CodecraftVip), false),
                 ),
                 single_example(
                     "Student Plan",
-                    onboarding(SignInStatus::SignedIn, Some(Plan::ZedStudent), false),
+                    onboarding(SignInStatus::SignedIn, Some(Plan::CodecraftStudent), false),
                 ),
             ])
             .into_any_element()

@@ -29,9 +29,9 @@ impl Action {
 
     pub fn run(self, app_dir: &Path) -> Result<()> {
         let name = match option_env!("RELEASE_CHANNEL") {
-            Some("stable") => "ZedIndustries.Zed",
-            Some("preview") => "ZedIndustries.Zed.Preview",
-            Some("nightly") => "ZedIndustries.Zed.Nightly",
+            Some("stable") => "CodeCraft.CodeCraft",
+            Some("preview") => "CodeCraft.CodeCraft.Preview",
+            Some("nightly") => "CodeCraft.CodeCraft.Nightly",
             _ => bail!("No Explorer extension for this build"),
         };
 
@@ -49,7 +49,7 @@ impl Action {
                 manager.AddPackageByUriAsync(&package, &options)
             }
             Self::Unregister => {
-                // Older installers also remove this exact package, independent of Zed's version.
+                // Older installers also remove this exact package, independent of CodeCraft's version.
                 let full_name = format!("{name}_1.0.0.0_neutral__japxn1gcva8rg");
                 manager.RemovePackageAsync(&HSTRING::from(full_name))
             }
@@ -81,7 +81,7 @@ impl Action {
 fn package_urls(app_dir: &Path) -> Result<(Url, Url)> {
     let directory = Url::from_directory_path(app_dir)
         .map_err(|()| anyhow::anyhow!("Invalid install path: {}", app_dir.display()))?;
-    let package = directory.join("appx/Zed.appx")?;
+    let package = directory.join("appx/CodeCraft.appx")?;
     Ok((directory, package))
 }
 
@@ -91,18 +91,18 @@ mod tests {
 
     #[test]
     fn package_paths_are_relative_to_the_install_root() -> Result<()> {
-        let (directory, package) = package_urls(Path::new(r"C:\Zed Nightly #1"))?;
-        assert_eq!(directory.as_str(), "file:///C:/Zed%20Nightly%20%231/");
+        let (directory, package) = package_urls(Path::new(r"C:\CodeCraft Nightly #1"))?;
+        assert_eq!(directory.as_str(), "file:///C:/CodeCraft%20Nightly%20%231/");
         assert_eq!(
             package.as_str(),
-            "file:///C:/Zed%20Nightly%20%231/appx/Zed.appx"
+            "file:///C:/CodeCraft%20Nightly%20%231/appx/CodeCraft.appx"
         );
         Ok(())
     }
 
     #[test]
     fn installer_commands_are_not_update_arguments() {
-        let installer = include_str!("../../zed/resources/windows/zed.iss");
+        let installer = include_str!("../../codecraft/resources/windows/codecraft.iss");
         for (argument, action) in [
             ("--register-explorer-extension", Action::Register),
             ("--unregister-explorer-extension", Action::Unregister),

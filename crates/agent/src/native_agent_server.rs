@@ -22,11 +22,11 @@ impl NativeAgentServer {
 
 impl AgentServer for NativeAgentServer {
     fn agent_id(&self) -> AgentId {
-        crate::ZED_AGENT_ID.clone()
+        crate::CODECRAFT_AGENT_ID.clone()
     }
 
     fn logo(&self) -> ui::IconName {
-        ui::IconName::ZedAgent
+        ui::IconName::CodecraftAgent
     }
 
     fn connect(

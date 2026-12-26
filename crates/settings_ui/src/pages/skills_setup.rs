@@ -48,7 +48,7 @@ impl DeletedSkill {
 /// Which machine, and through what, a skill's files are read, written and
 /// deleted.
 pub(crate) enum SkillLocation {
-    /// The machine Zed runs on.
+    /// The machine CodeCraft runs on.
     Local,
     /// The remote machine's `~/.agents/skills`.
     RemoteGlobal(Entity<Project>),
@@ -166,7 +166,7 @@ pub(crate) fn trash_skill(
                     let entry_id = project
                         .entry_for_path(&project_path, cx)
                         .map(|entry| entry.id);
-                    // Already deleted outside Zed.
+                    // Already deleted outside CodeCraft.
                     anyhow::Ok(entry_id.and_then(|entry_id| project.trash_entry(entry_id, cx)))
                 });
                 match trash_task {

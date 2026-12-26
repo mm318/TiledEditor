@@ -33,7 +33,7 @@ TALLY_API = "https://api.tally.so"
 SLACK_API = "https://slack.com/api"
 
 REPO_OWNER = "zed-industries"
-REPO_NAME = "zed"
+REPO_NAME = "codecraft"
 PROJECT_NUMBER = 83
 SLACK_ACTIVITY_CHANNEL_ID = "C0B0JCE8GDC"
 

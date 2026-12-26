@@ -49,7 +49,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::System::WindowsProgramming::{DRIVE_FIXED, PROC_THREAD_ATTRIBUTE_INPUT};
 use windows_core::{BOOL, HRESULT, PCSTR, PCWSTR, PWSTR};
 
-/// Argv flag that makes the Zed CLI act as the PSEC launcher.
+/// Argv flag that makes the CodeCraft CLI act as the PSEC launcher.
 pub(crate) const LAUNCHER_FLAG: &str = "--windows-sandbox-launcher";
 
 /// Vtable offset of the spec's `fs_read_write` field, which the launcher also
@@ -191,7 +191,7 @@ fn encode_spec(paths: &PolicyPaths, network: NetworkAccess) -> Result<Vec<u8>> {
             // port. A proxy without a package identity also needs a peer name, which can
             // be anything.
             let url = builder.create_string(&format!("http://127.0.0.1:{port}"));
-            let peer = builder.create_string("Zed");
+            let peer = builder.create_string("CodeCraft");
             let proxy = builder.start_table();
             builder.push_slot_always(PROXY_INFO_URL, url);
             let proxy = builder.end_table(proxy);
@@ -259,7 +259,12 @@ pub(crate) fn wrap_invocation(
     let launcher = launcher_path()?;
     let launcher = launcher
         .to_str()
-        .ok_or_else(|| anyhow!("Zed CLI path is not valid UTF-8: {}", launcher.display()))?
+        .ok_or_else(|| {
+            anyhow!(
+                "CodeCraft CLI path is not valid UTF-8: {}",
+                launcher.display()
+            )
+        })?
         .to_string();
     let mut launcher_args = Vec::with_capacity(args.len() + 4);
     launcher_args.push(LAUNCHER_FLAG.to_string());
@@ -272,7 +277,7 @@ pub(crate) fn wrap_invocation(
 /// The launcher an embedding application named with [`set_launcher_path`].
 static LAUNCHER_PATH: OnceLock<PathBuf> = OnceLock::new();
 
-/// Use `path` as the launcher instead of the Zed CLI, for an application that
+/// Use `path` as the launcher instead of the CodeCraft CLI, for an application that
 /// embeds this crate and ships its own console program. That program must call
 /// [`run_launcher_if_invoked`] first thing in `main`. Only the first call has
 /// any effect.
@@ -286,9 +291,9 @@ fn launcher_path() -> Result<PathBuf> {
     }
     // The launcher has to itself be a console-subsystem program, so it's implemented
     // in the CLI executable.
-    let launcher = util::get_zed_cli_path()
+    let launcher = util::get_codecraft_cli_path()
         .context("in a development build, run `cargo build -p cli`")
-        .context("could not find the Zed CLI, which starts sandboxed commands")?;
+        .context("could not find the CodeCraft CLI, which starts sandboxed commands")?;
     Ok(dunce::simplified(&launcher).to_path_buf())
 }
 
@@ -318,7 +323,7 @@ pub fn run_launcher_if_invoked() {
     {
         Ok(exit_code) => exit_code as i32,
         Err(error) => {
-            eprintln!("zed: failed to start the sandboxed command: {error:#}");
+            eprintln!("codecraft: failed to start the sandboxed command: {error:#}");
             126
         }
     };
@@ -340,7 +345,7 @@ fn run_launcher(command_line: &str, current_directory: Option<&Path>) -> Result<
         .context("malformed sandbox policy")?;
 
     // Ctrl+C reaches every process attached to the console.
-    // The launcher shouldn't exit on Ctrl+C so that it can report its exit code to Zed.
+    // The launcher shouldn't exit on Ctrl+C so that it can report its exit code to CodeCraft.
     unsafe extern "system" fn ignore_console_control(_: u32) -> BOOL {
         TRUE
     }
@@ -436,7 +441,7 @@ fn run_launcher(command_line: &str, current_directory: Option<&Path>) -> Result<
 
     let mut process_information = PROCESS_INFORMATION::default();
     // A PSEC launch builds a fresh environment unless it's given one, which would
-    // drop everything Zed set for the command, such as the proxy variables. PSEC
+    // drop everything CodeCraft set for the command, such as the proxy variables. PSEC
     // still replaces `TEMP`, `TMP` and `LOCALAPPDATA` with the sandbox's own.
     let environment_block = unsafe { GetEnvironmentStringsW() };
     let current_directory = current_directory.map(|directory| {
@@ -802,7 +807,7 @@ mod tests {
             return None;
         }
         let command_line = format!(
-            "zed.exe {LAUNCHER_FLAG} {} cmd.exe /c {script}",
+            "codecraft.exe {LAUNCHER_FLAG} {} cmd.exe /c {script}",
             URL_SAFE_NO_PAD.encode(spec)
         );
         // The tests' working directory may be on a drive left out of the sandbox.
@@ -1002,7 +1007,7 @@ mod tests {
         };
         let spec = encode_spec(&paths, NetworkAccess::None).unwrap();
         let command_line = format!(
-            "zed.exe {LAUNCHER_FLAG} {} cmd.exe /c exit 0",
+            "codecraft.exe {LAUNCHER_FLAG} {} cmd.exe /c exit 0",
             URL_SAFE_NO_PAD.encode(spec)
         );
         let error = run_launcher(&command_line, None).unwrap_err();

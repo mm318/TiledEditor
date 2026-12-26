@@ -128,7 +128,7 @@ pub enum ConverseModelRoute {
 /// A model served by the Converse API on `bedrock-runtime`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConverseModel {
-    /// The id Zed stores for the model. For a model discovered through its
+    /// The id CodeCraft stores for the model. For a model discovered through its
     /// inference profiles this is the foundation model id, which stays the
     /// same whichever profile requests are routed through.
     pub id: String,
@@ -183,7 +183,7 @@ pub struct MantleModel {
 }
 
 impl MantleModel {
-    /// The model id Zed uses internally (also used as the `name` in settings).
+    /// The model id CodeCraft uses internally (also used as the `name` in settings).
     pub fn id(&self) -> &str {
         &self.name
     }

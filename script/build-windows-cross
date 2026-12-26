@@ -39,16 +39,16 @@ fi
 
 [[ $1 == x86_64 || $1 == aarch64 ]]
 [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
-: "${ZED_CLIENT_CHECKSUM_SEED:?}" "${ZED_MINIDUMP_ENDPOINT:?}" "${GITHUB_RUN_NUMBER:?}"
-export RELEASE_CHANNEL ZED_WINDOWS_BUILD_PIPELINE=cross
-RELEASE_CHANNEL=$(cat crates/zed/RELEASE_CHANNEL)
+: "${CODECRAFT_CLIENT_CHECKSUM_SEED:?}" "${CODECRAFT_MINIDUMP_ENDPOINT:?}" "${GITHUB_RUN_NUMBER:?}"
+export RELEASE_CHANNEL CODECRAFT_WINDOWS_BUILD_PIPELINE=cross
+RELEASE_CHANNEL=$(cat crates/codecraft/RELEASE_CHANNEL)
 case "$RELEASE_CHANNEL" in
     nightly|preview|stable) ;;
     *) echo "Unsupported Windows release channel: $RELEASE_CHANNEL" >&2; exit 1 ;;
 esac
 export CXX_aarch64_pc_windows_msvc=clang-cl
 export RELEASE_VERSION
-RELEASE_VERSION=$(./script/get-crate-version zed)
+RELEASE_VERSION=$(./script/get-crate-version codecraft)
 [[ $RELEASE_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 
 # Corgi has no --config. Apply the native bundle profile to this disposable
@@ -62,7 +62,7 @@ defaults, packages = bundle.split("[profile.release.package]")
 before, release = manifest.read_text().split("[profile.release]\n")
 common, rest = release.split("[profile.release.package]\n")
 overrides, after = rest.split("[profile.release-fast]")
-assert overrides.strip() == "zed = { codegen-units = 16 }"
+assert overrides.strip() == "codecraft = { codegen-units = 16 }"
 manifest.write_text(before + defaults + common + "[profile.release.package]" +
                     packages + "[profile.release-fast]" + after)
 PY
@@ -70,8 +70,8 @@ PY
 target="$1-pc-windows-msvc"
 build=(corgi build --locked --release --no-incremental --target "$target")
 "${build[@]}" -p explorer_command --lib --no-default-features --features "$RELEASE_CHANNEL"
-"${build[@]}" -p zed -p cli -p auto_update_helper -p remote_server \
-    --bin zed --bin cli --bin auto-update-helper --bin remote-server
+"${build[@]}" -p codecraft -p cli -p auto_update_helper -p remote_server \
+    --bin codecraft --bin cli --bin auto-update-helper --bin remote-server
 
 cd "target/$target/release"
 # ARM Windows can emulate x64 binaries, so a successful launch isn't sufficient.
@@ -89,7 +89,7 @@ def debug_info(path):
     return variant["arch"], variant["debug_id"]
 
 expected = {"aarch64": 0xaa64, "x86_64": 0x8664}[sys.argv[1]]
-for name in ("zed.exe", "cli.exe", "auto-update-helper.exe", "remote-server.exe", "explorer_command.dll"):
+for name in ("codecraft.exe", "cli.exe", "auto-update-helper.exe", "remote-server.exe", "explorer_command.dll"):
     with open(name, "rb") as image:
         assert image.read(2) == b"MZ"
         image.seek(0x3c)

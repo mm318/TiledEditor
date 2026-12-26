@@ -263,7 +263,7 @@ mod tests {
     async fn npm_installer_preserves_permissions_and_version_rules(cx: &mut TestAppContext) {
         // Node discovery resets a cache beneath the global data directory.
         cx.executor().allow_parking();
-        if std::env::var_os("ZED_LSP_NPM_TEST_CHILD").is_none() {
+        if std::env::var_os("CODECRAFT_LSP_NPM_TEST_CHILD").is_none() {
             let output =
                 smol::process::Command::new(std::env::current_exe().expect("test executable"))
                     .args([
@@ -271,7 +271,7 @@ mod tests {
                         "npm::tests::npm_installer_preserves_permissions_and_version_rules",
                         "--nocapture",
                     ])
-                    .env("ZED_LSP_NPM_TEST_CHILD", "1")
+                    .env("CODECRAFT_LSP_NPM_TEST_CHILD", "1")
                     .env("ITERATIONS", "1")
                     .output()
                     .await

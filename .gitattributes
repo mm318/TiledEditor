@@ -2,6 +2,6 @@
 *.json linguist-language=JSON-with-Comments
 
 # Bash scripts run from Windows checkouts need LF line endings.
-crates/zed/resources/windows/zed.sh text eol=lf
+crates/codecraft/resources/windows/codecraft.sh text eol=lf
 script/upload-nightly text eol=lf
 script/lib/blob-store.sh text eol=lf

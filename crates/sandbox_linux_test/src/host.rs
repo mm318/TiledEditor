@@ -236,7 +236,7 @@ fn unix_socket_permissions() {
             python3 client.py unix-server "$TMPDIR/server.sock"
             python3 client.py unix-bind work/bound.sock
             python3 client.py unix-bind outside.sock EACCES EROFS
-            python3 client.py unix-server @zed-sandbox-test
+            python3 client.py unix-server @codecraft-sandbox-test
             python3 client.py socketpair SOCK_STREAM
             python3 client.py socketpair SOCK_SEQPACKET
             python3 client.py datagram-unix

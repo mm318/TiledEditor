@@ -154,7 +154,7 @@ async fn test_differently_cased_db_trusted_path_on_mapped_drive(cx: &mut TestApp
         )
     });
     let fs = RealFs::new(None, cx.executor());
-    // Zed opens a worktree by its canonical path, which keeps the mapped drive letter.
+    // CodeCraft opens a worktree by its canonical path, which keeps the mapped drive letter.
     let worktree_path = fs.canonicalize(&drive.0.join("project")).await.unwrap();
     assert_eq!(worktree_path, drive.0.join("Project"));
     let project = Project::test_with_worktree_trust(fs, [worktree_path.as_path()], cx).await;

@@ -149,7 +149,7 @@ impl Cursor {
         (self.entry_index + 1, 0)
     }
 
-    // Elicitations have a row in Zed but aren't entities in the ACP timeline.
+    // Elicitations have a row in CodeCraft but aren't entities in the ACP timeline.
     fn next_entry(&self, entries: &[AgentThreadEntry]) -> Option<usize> {
         let (mut index, 0) = self.boundary(entries) else {
             return None;

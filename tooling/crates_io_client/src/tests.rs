@@ -77,7 +77,7 @@ fn crate_json(name: &str) -> Value {
 }
 
 #[test]
-fn test_requests_identify_zed_and_authenticate_with_api_token() {
+fn test_requests_identify_codecraft_and_authenticate_with_api_token() {
     let (fake_http_client, requests) = recording_fake_http_client(|_| {
         let site_metadata = json!({
             "deployed_sha": "abc",
@@ -94,7 +94,7 @@ fn test_requests_identify_zed_and_authenticate_with_api_token() {
     let requests = requests.lock();
     assert_eq!(
         requests[0].headers[header::USER_AGENT],
-        "Zed GPUI releases (https://github.com/zed-industries/zed)"
+        "CodeCraft GPUI releases (https://github.com/zed-industries/zed)"
     );
     assert_eq!(requests[0].headers[header::AUTHORIZATION], "secret");
 }
@@ -343,7 +343,7 @@ fn github_config_json(id: i32) -> Value {
         "crate": "gpui",
         "repository_owner": "zed-industries",
         "repository_owner_id": 79345384,
-        "repository_name": "zed",
+        "repository_name": "codecraft",
         "workflow_filename": "release.yml",
         "environment": null,
         "created_at": "2026-01-01T00:00:00Z",
@@ -371,7 +371,7 @@ fn test_github_config_requests_match_crates_io_api() {
     smol::block_on(client().create_github_config(&NewGitHubConfig {
         crate_name: gpui,
         repository_owner: "zed-industries".to_owned(),
-        repository_name: "zed".to_owned(),
+        repository_name: "codecraft".to_owned(),
         workflow_filename: "release.yml".to_owned(),
         environment: None,
     }))
@@ -390,7 +390,7 @@ fn test_github_config_requests_match_crates_io_api() {
             "github_config": {
                 "crate": "gpui",
                 "repository_owner": "zed-industries",
-                "repository_name": "zed",
+                "repository_name": "codecraft",
                 "workflow_filename": "release.yml",
                 "environment": null,
             }

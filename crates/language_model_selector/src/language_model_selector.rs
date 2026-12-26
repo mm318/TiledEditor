@@ -1,6 +1,7 @@
 use std::{cmp::Reverse, sync::Arc};
 
 use agent_settings::AgentSettings;
+use codecraft_actions::agent::OpenSettings;
 use collections::{HashMap, HashSet, IndexMap};
 use fuzzy::{StringMatch, StringMatchCandidate, match_strings};
 use gpui::{
@@ -16,7 +17,6 @@ use picker::popover_menu::PickerPopoverMenu;
 use picker::{Picker, PickerDelegate};
 use settings::Settings;
 use ui::{PopoverMenuHandle, Tooltip, prelude::*};
-use zed_actions::agent::OpenSettings;
 
 mod favorite_models;
 mod model_selector_components;
@@ -707,7 +707,7 @@ mod tests {
                     .any(|(fav_provider, fav_name)| *fav_provider == provider && *fav_name == name);
                 ModelInfo {
                     model: test_language_model(name, provider),
-                    icon: IconOrSvg::Icon(IconName::ZedAgent),
+                    icon: IconOrSvg::Icon(IconName::CodecraftAgent),
                     is_favorite,
                 }
             })
@@ -734,10 +734,10 @@ mod tests {
     #[gpui::test]
     fn test_exact_match(cx: &mut TestAppContext) {
         let models = create_models(vec![
-            ("zed", "Claude 3.7 Sonnet"),
-            ("zed", "Claude 3.7 Sonnet Thinking"),
-            ("zed", "gpt-5"),
-            ("zed", "gpt-5-mini"),
+            ("codecraft", "Claude 3.7 Sonnet"),
+            ("codecraft", "Claude 3.7 Sonnet Thinking"),
+            ("codecraft", "gpt-5"),
+            ("codecraft", "gpt-5-mini"),
             ("openai", "gpt-3.5-turbo"),
             ("openai", "gpt-5"),
             ("openai", "gpt-5-mini"),
@@ -755,8 +755,8 @@ mod tests {
         assert_models_eq(
             results,
             vec![
-                "zed/gpt-5",
-                "zed/gpt-5-mini",
+                "codecraft/gpt-5",
+                "codecraft/gpt-5-mini",
                 "openai/gpt-5",
                 "openai/gpt-5-mini",
             ],
@@ -766,10 +766,10 @@ mod tests {
     #[gpui::test]
     fn test_fuzzy_match(cx: &mut TestAppContext) {
         let models = create_models(vec![
-            ("zed", "Claude 3.7 Sonnet"),
-            ("zed", "Claude 3.7 Sonnet Thinking"),
-            ("zed", "gpt-5"),
-            ("zed", "gpt-5-mini"),
+            ("codecraft", "Claude 3.7 Sonnet"),
+            ("codecraft", "Claude 3.7 Sonnet Thinking"),
+            ("codecraft", "gpt-5"),
+            ("codecraft", "gpt-5-mini"),
             ("openai", "gpt-3.5-turbo"),
             ("openai", "gpt-5"),
             ("openai", "gpt-5-mini"),
@@ -783,11 +783,11 @@ mod tests {
         );
 
         // Results should preserve models order whenever possible.
-        // In the case below, `zed/gpt-5-mini` and `openai/gpt-5-mini` have identical
-        // similarity scores, but `zed/gpt-5-mini` was higher in the models list,
+        // In the case below, `codecraft/gpt-5-mini` and `openai/gpt-5-mini` have identical
+        // similarity scores, but `codecraft/gpt-5-mini` was higher in the models list,
         // so it should appear first in the results.
         let results = matcher.fuzzy_search("mini");
-        assert_models_eq(results, vec!["zed/gpt-5-mini", "openai/gpt-5-mini"]);
+        assert_models_eq(results, vec!["codecraft/gpt-5-mini", "openai/gpt-5-mini"]);
 
         // Model provider should be searchable as well
         let results = matcher.fuzzy_search("ol"); // meaning "ollama"
@@ -795,15 +795,15 @@ mod tests {
 
         // Fuzzy search - search for Claude to get the Thinking variant
         let results = matcher.fuzzy_search("thinking");
-        assert_models_eq(results, vec!["zed/Claude 3.7 Sonnet Thinking"]);
+        assert_models_eq(results, vec!["codecraft/Claude 3.7 Sonnet Thinking"]);
     }
 
     #[gpui::test]
     fn test_recommended_models_also_appear_in_other(_cx: &mut TestAppContext) {
-        let recommended_models = create_models(vec![("zed", "claude")]);
+        let recommended_models = create_models(vec![("codecraft", "claude")]);
         let all_models = create_models(vec![
-            ("zed", "claude"), // Should also appear in "other"
-            ("zed", "gemini"),
+            ("codecraft", "claude"), // Should also appear in "other"
+            ("codecraft", "gemini"),
             ("copilot", "o3"),
         ]);
 
@@ -819,16 +819,16 @@ mod tests {
         // Recommended models should also appear in "all"
         assert_models_eq(
             actual_all_models,
-            vec!["zed/claude", "zed/gemini", "copilot/o3"],
+            vec!["codecraft/claude", "codecraft/gemini", "copilot/o3"],
         );
     }
 
     #[gpui::test]
     fn test_models_from_different_providers(_cx: &mut TestAppContext) {
-        let recommended_models = create_models(vec![("zed", "claude")]);
+        let recommended_models = create_models(vec![("codecraft", "claude")]);
         let all_models = create_models(vec![
-            ("zed", "claude"), // Should also appear in "other"
-            ("zed", "gemini"),
+            ("codecraft", "claude"), // Should also appear in "other"
+            ("codecraft", "gemini"),
             ("copilot", "claude"), // Different provider, should appear in "other"
         ]);
 
@@ -844,16 +844,20 @@ mod tests {
         // All models should appear in "all" regardless of recommended status
         assert_models_eq(
             actual_all_models,
-            vec!["zed/claude", "zed/gemini", "copilot/claude"],
+            vec!["codecraft/claude", "codecraft/gemini", "copilot/claude"],
         );
     }
 
     #[gpui::test]
     fn test_favorites_section_appears_when_favorites_exist(_cx: &mut TestAppContext) {
-        let recommended_models = create_models(vec![("zed", "claude")]);
+        let recommended_models = create_models(vec![("codecraft", "claude")]);
         let all_models = create_models_with_favorites(
-            vec![("zed", "claude"), ("zed", "gemini"), ("openai", "gpt-4")],
-            vec![("zed", "gemini")],
+            vec![
+                ("codecraft", "claude"),
+                ("codecraft", "gemini"),
+                ("openai", "gpt-4"),
+            ],
+            vec![("codecraft", "gemini")],
         );
 
         let grouped_models = GroupedModels::new(all_models, recommended_models);
@@ -864,13 +868,13 @@ mod tests {
             Some(LanguageModelPickerEntry::Separator(s)) if s == "Favorite"
         ));
 
-        assert_models_eq(grouped_models.favorites, vec!["zed/gemini"]);
+        assert_models_eq(grouped_models.favorites, vec!["codecraft/gemini"]);
     }
 
     #[gpui::test]
     fn test_no_favorites_section_when_no_favorites(_cx: &mut TestAppContext) {
-        let recommended_models = create_models(vec![("zed", "claude")]);
-        let all_models = create_models(vec![("zed", "claude"), ("zed", "gemini")]);
+        let recommended_models = create_models(vec![("codecraft", "claude")]);
+        let all_models = create_models(vec![("codecraft", "claude"), ("codecraft", "gemini")]);
 
         let grouped_models = GroupedModels::new(all_models, recommended_models);
         let entries = grouped_models.entries();
@@ -885,11 +889,17 @@ mod tests {
 
     #[gpui::test]
     fn test_models_have_correct_actions(_cx: &mut TestAppContext) {
-        let recommended_models =
-            create_models_with_favorites(vec![("zed", "claude")], vec![("zed", "claude")]);
+        let recommended_models = create_models_with_favorites(
+            vec![("codecraft", "claude")],
+            vec![("codecraft", "claude")],
+        );
         let all_models = create_models_with_favorites(
-            vec![("zed", "claude"), ("zed", "gemini"), ("openai", "gpt-4")],
-            vec![("zed", "claude")],
+            vec![
+                ("codecraft", "claude"),
+                ("codecraft", "gemini"),
+                ("openai", "gpt-4"),
+            ],
+            vec![("codecraft", "claude")],
         );
 
         let grouped_models = GroupedModels::new(all_models, recommended_models);
@@ -897,8 +907,8 @@ mod tests {
 
         for entry in &entries {
             if let LanguageModelPickerEntry::Model(info) = entry {
-                if info.model.telemetry_id() == "zed/claude" {
-                    assert!(info.is_favorite, "zed/claude should be a favorite");
+                if info.model.telemetry_id() == "codecraft/claude" {
+                    assert!(info.is_favorite, "codecraft/claude should be a favorite");
                 } else {
                     assert!(
                         !info.is_favorite,
@@ -912,15 +922,15 @@ mod tests {
 
     #[gpui::test]
     fn test_favorites_appear_in_other_sections(_cx: &mut TestAppContext) {
-        let favorites = vec![("zed", "gemini"), ("openai", "gpt-4")];
+        let favorites = vec![("codecraft", "gemini"), ("openai", "gpt-4")];
 
         let recommended_models =
-            create_models_with_favorites(vec![("zed", "claude")], favorites.clone());
+            create_models_with_favorites(vec![("codecraft", "claude")], favorites.clone());
 
         let all_models = create_models_with_favorites(
             vec![
-                ("zed", "claude"),
-                ("zed", "gemini"),
+                ("codecraft", "claude"),
+                ("codecraft", "gemini"),
                 ("openai", "gpt-4"),
                 ("openai", "gpt-3.5"),
             ],
@@ -929,11 +939,19 @@ mod tests {
 
         let grouped_models = GroupedModels::new(all_models, recommended_models);
 
-        assert_models_eq(grouped_models.favorites, vec!["zed/gemini", "openai/gpt-4"]);
-        assert_models_eq(grouped_models.recommended, vec!["zed/claude"]);
+        assert_models_eq(
+            grouped_models.favorites,
+            vec!["codecraft/gemini", "openai/gpt-4"],
+        );
+        assert_models_eq(grouped_models.recommended, vec!["codecraft/claude"]);
         assert_models_eq(
             grouped_models.all.values().flatten().cloned().collect(),
-            vec!["zed/claude", "zed/gemini", "openai/gpt-4", "openai/gpt-3.5"],
+            vec![
+                "codecraft/claude",
+                "codecraft/gemini",
+                "openai/gpt-4",
+                "openai/gpt-3.5",
+            ],
         );
     }
 }

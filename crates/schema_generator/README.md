@@ -1,6 +1,6 @@
-# Zed Schema Generator
+# CodeCraft Schema Generator
 
-Prints various Zed schemas to stdout.
+Prints various CodeCraft schemas to stdout.
 
 ## Usage
 

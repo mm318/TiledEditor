@@ -508,14 +508,14 @@ impl Vim {
             // below could be done.
             //
             // ```
-            // (< name:ˇ'Zed' >)
+            // (< name:ˇ'CodeCraft' >)
             // <[ name:ˇ'DeltaDB' ]>
             // ```
             //
             // After using `csb{`:
             //
             // ```
-            // (ˇ{ name:'Zed' })
+            // (ˇ{ name:'CodeCraft' })
             // <ˇ{ name:'DeltaDB' }>
             // ```
             if let Some(selection) = selections.first() {
@@ -1352,13 +1352,13 @@ mod test {
         cx.simulate_keystrokes("c s b [");
         cx.assert_state(indoc! {"ˇ[ bracketed ]"}, Mode::Normal);
 
-        cx.set_state(indoc! {"(< name: ˇ'Zed' >)"}, Mode::Normal);
+        cx.set_state(indoc! {"(< name: ˇ'CodeCraft' >)"}, Mode::Normal);
         cx.simulate_keystrokes("c s b }");
-        cx.assert_state(indoc! {"(ˇ{ name: 'Zed' })"}, Mode::Normal);
+        cx.assert_state(indoc! {"(ˇ{ name: 'CodeCraft' })"}, Mode::Normal);
 
         cx.set_state(
             indoc! {"
-            (< name: ˇ'Zed' >)
+            (< name: ˇ'CodeCraft' >)
             (< nˇame: 'DeltaDB' >)
         "},
             Mode::Normal,
@@ -1366,7 +1366,7 @@ mod test {
         cx.simulate_keystrokes("c s b {");
         cx.set_state(
             indoc! {"
-            (ˇ{ name: 'Zed' })
+            (ˇ{ name: 'CodeCraft' })
             (ˇ{ name: 'DeltaDB' })
         "},
             Mode::Normal,
@@ -1402,13 +1402,13 @@ mod test {
         cx.simulate_keystrokes("c s b [");
         cx.assert_state(indoc! {"ˇ[ bracketed ]"}, Mode::Normal);
 
-        cx.set_state(indoc! {"(<ˇZed>)"}, Mode::Normal);
+        cx.set_state(indoc! {"(<ˇCodecraft>)"}, Mode::Normal);
         cx.simulate_keystrokes("c s b )");
-        cx.assert_state(indoc! {"(ˇ(Zed))"}, Mode::Normal);
+        cx.assert_state(indoc! {"(ˇ(CodeCraft))"}, Mode::Normal);
 
         cx.set_state(
             indoc! {"
-                (<ˇZed>)
+                (<ˇCodecraft>)
                 (<ˇDeltaDB>)
             "},
             Mode::Normal,
@@ -1416,7 +1416,7 @@ mod test {
         cx.simulate_keystrokes("c s b (");
         cx.assert_state(
             indoc! {"
-                (ˇ( Zed ))
+                (ˇ( CodeCraft ))
                 (ˇ( DeltaDB ))
             "},
             Mode::Normal,

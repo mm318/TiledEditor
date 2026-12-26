@@ -665,11 +665,11 @@ impl Copilot {
 
             let editor_info = request::SetEditorInfoParams {
                 editor_info: request::EditorInfo {
-                    name: "zed".into(),
+                    name: "codecraft".into(),
                     version: env!("CARGO_PKG_VERSION").into(),
                 },
                 editor_plugin_info: request::EditorPluginInfo {
-                    name: "zed-copilot".into(),
+                    name: "codecraft-copilot".into(),
                     version: "0.0.1".into(),
                 },
             };
@@ -716,9 +716,9 @@ impl Copilot {
         this.update(cx, |this, cx| {
             cx.notify();
 
-            if env::var("ZED_FORCE_COPILOT_ERROR").is_ok() {
+            if env::var("CODECRAFT_FORCE_COPILOT_ERROR").is_ok() {
                 this.server = CopilotServer::Error(
-                    "Forced error for testing (ZED_FORCE_COPILOT_ERROR)".into(),
+                    "Forced error for testing (CODECRAFT_FORCE_COPILOT_ERROR)".into(),
                 );
                 return;
             }
@@ -1466,14 +1466,14 @@ mod tests {
 
         // Copilot and Node acquisition both use the process-global data directory.
         cx.executor().allow_parking();
-        if env::var_os("ZED_COPILOT_INSTALL_TEST_CHILD").is_none() {
+        if env::var_os("CODECRAFT_COPILOT_INSTALL_TEST_CHILD").is_none() {
             let output = util::command::new_command(env::current_exe().expect("test executable"))
                 .args([
                     "--exact",
                     "tests::up_to_date_copilot_uses_native_binary_without_installing",
                     "--nocapture",
                 ])
-                .env("ZED_COPILOT_INSTALL_TEST_CHILD", "1")
+                .env("CODECRAFT_COPILOT_INSTALL_TEST_CHILD", "1")
                 .env("ITERATIONS", "1")
                 .output()
                 .await

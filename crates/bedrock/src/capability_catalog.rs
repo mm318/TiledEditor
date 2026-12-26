@@ -29,7 +29,7 @@ const GEOGRAPHIES: &[&str] = &[
 ];
 
 /// Models that reject tools on `ConverseStream`, which is the only Converse
-/// operation Zed uses. The catalog records tool use for the model as a whole.
+/// operation CodeCraft uses. The catalog records tool use for the model as a whole.
 ///
 /// <https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-client-side.html>
 const STREAMING_TOOL_USE_UNSUPPORTED: &[&str] = &[
@@ -184,9 +184,9 @@ impl ModelCapabilities {
         Some((efforts, default_effort))
     }
 
-    /// How Zed drives the reasoning of `base_model_id`. The catalog says
+    /// How CodeCraft drives the reasoning of `base_model_id`. The catalog says
     /// which controls a model has. The request fields that carry them depend
-    /// on the vendor, and Zed sends only the two shapes it knows.
+    /// on the vendor, and CodeCraft sends only the two shapes it knows.
     fn thinking(&self, base_model_id: &str) -> Option<ConverseThinking> {
         if !self.reasoning {
             return None;

@@ -1,4 +1,4 @@
-# Zed Documentation Guidelines
+# CodeCraft Documentation Guidelines
 
 ## Publishing and backports
 
@@ -37,13 +37,13 @@ npx prettier --check AGENTS.md
 
 ### Keybindings and actions
 
-For Zed action shortcuts, use `docs_preprocessor` syntax without backticks:
-`{#kb zed::OpenSettings}`. It renders the default macOS and Linux/Windows
-bindings from the keymaps. Use `{#action zed::OpenSettings}` for a command
+For CodeCraft action shortcuts, use `docs_preprocessor` syntax without backticks:
+`{#kb codecraft::OpenSettings}`. It renders the default macOS and Linux/Windows
+bindings from the keymaps. Use `{#action codecraft::OpenSettings}` for a command
 reference. Verify action names against existing docs or code; namespaces use
 `snake_case` and actions use `PascalCase`.
 
-Use backticks for literal keys or shortcuts that are not Zed action references,
+Use backticks for literal keys or shortcuts that are not CodeCraft action references,
 such as another editor's shortcuts, modifier keys, or an explicit custom binding.
 In prose, join simultaneous keys with `+` and sequences with spaces
 (`Cmd+K Cmd+C`); identify macOS and Linux/Windows variants when they differ.
@@ -71,7 +71,7 @@ features, settings references, and guides.
 ### Code and settings
 
 - Use inline code for setting names, paths, and commands: `format_on_save`,
-  `.zed/settings.json`, `zed .`.
+  `.codecraft/settings.json`, `codecraft .`.
 - Use language-labelled fenced blocks for configuration, file contents, and
   multi-line commands. Terminal commands use `sh`; inline commands can use
   backticks.
@@ -136,9 +136,9 @@ with clear columns.
   announcements of honesty such as "to be frank."
 
 Good: "To format on save, open the Settings Editor
-({#kb zed::OpenSettings}), search for `format_on_save`, and set it to `on`."
+({#kb codecraft::OpenSettings}), search for `format_on_save`, and set it to `on`."
 
-Bad: "Zed provides a powerful and seamless formatting experience. Simply
+Bad: "CodeCraft provides a powerful and seamless formatting experience. Simply
 navigate to settings to unlock incredible auto-formatting capabilities."
 
 For more voice examples, see
@@ -149,7 +149,7 @@ For more voice examples, see
 | Use             | Instead of                                                     |
 | --------------- | -------------------------------------------------------------- |
 | folder          | directory in user-facing prose                                 |
-| project         | workspace when referring to the user's Zed project             |
+| project         | workspace when referring to the user's CodeCraft project             |
 | Settings Editor | settings UI, preferences                                       |
 | command palette | command bar, action search                                     |
 | language server | unexplained LSP (spell it out on first use)                    |

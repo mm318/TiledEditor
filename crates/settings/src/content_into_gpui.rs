@@ -95,8 +95,8 @@ impl IntoGpui for FontFamilyName {
 
     fn into_gpui(self) -> Self::Output {
         match &*self.0 {
-            ".ZedSans" | "Zed Plex Sans" => SharedString::new_static("IBM Plex Sans"),
-            ".ZedMono" | "Zed Plex Mono" => SharedString::new_static("Lilex"),
+            ".CodeCraftSans" | "CodeCraft Plex Sans" => SharedString::new_static("IBM Plex Sans"),
+            ".CodeCraftMono" | "CodeCraft Plex Mono" => SharedString::new_static("Lilex"),
             _ => SharedString::from(self.0),
         }
     }

@@ -16,7 +16,7 @@ use std::{
 };
 use task::{Shell, ShellBuilder, ShellKind, SpawnInTerminal};
 use terminal::{
-    Terminal, TerminalBuilder, TerminalMode, insert_zed_terminal_env,
+    Terminal, TerminalBuilder, TerminalMode, insert_codecraft_terminal_env,
     terminal_settings::TerminalSettings,
 };
 use util::{
@@ -279,14 +279,14 @@ impl Project {
     }
 
     /// Creates a local terminal even if the project is remote.
-    /// In remote projects: opens in Zed's launch directory (bypasses SSH).
+    /// In remote projects: opens in CodeCraft's launch directory (bypasses SSH).
     /// In local projects: opens in the project directory (same as regular terminals).
     pub fn create_local_terminal(
         &mut self,
         cx: &mut Context<Self>,
     ) -> Task<Result<Entity<Terminal>>> {
         let working_directory = if self.remote_client.is_some() {
-            // Remote project: don't use remote paths, let shell use Zed's cwd
+            // Remote project: don't use remote paths, let shell use CodeCraft's cwd
             None
         } else {
             // Local project: use project directory like normal terminals
@@ -752,7 +752,7 @@ fn create_remote_shell(
         working_directory,
         activation_script: _,
     } = launch;
-    insert_zed_terminal_env(&mut env, &release_channel::AppVersion::global(cx));
+    insert_codecraft_terminal_env(&mut env, &release_channel::AppVersion::global(cx));
 
     let host = remote_client.read(cx).connection_options().display_name();
     let command = remote_client.update(cx, |remote_client, cx| {
@@ -970,7 +970,7 @@ mod tests {
                 "Environment variable SECRET contains a NUL byte",
             ),
             (
-                "ZED_SELECTED_TEXT",
+                "CODECRAFT_SELECTED_TEXT",
                 "x".repeat(16 * 1024 * 1024 + 1),
                 "Remote command exceeds 16 MiB",
             ),
@@ -1044,7 +1044,7 @@ mod tests {
                 program: String::from("sh"),
                 args: vec![String::from("-l")],
                 env: [
-                    ("ZED_ENV_TEST", "zed-terminal-canary"),
+                    ("CODECRAFT_ENV_TEST", "codecraft-terminal-canary"),
                     ("ZED_TERM", "true"),
                     ("TERM_PROGRAM", "zed"),
                     ("TERM", "xterm-256color"),
@@ -1439,8 +1439,8 @@ mod tests {
             program: None,
             args: Vec::new(),
             env: HashMap::from_iter([(
-                String::from("ZED_ENV_TEST"),
-                String::from("zed-terminal-canary"),
+                String::from("CODECRAFT_ENV_TEST"),
+                String::from("codecraft-terminal-canary"),
             )]),
             working_directory: Some(Arc::from(Path::new(working_dir))),
             activation_script: Vec::new(),

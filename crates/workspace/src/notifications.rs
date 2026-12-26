@@ -388,7 +388,7 @@ impl Render for ResourceApprovalNotification {
                                         NpmCommandKind::Version => "bundled npm version checks (npm --version)",
                                         NpmCommandKind::Run => "other npm subcommands",
                                     };
-                                    format!("{label} all {operations} through Zed, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable.")
+                                    format!("{label} all {operations} through CodeCraft, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable.")
                                 }
                             };
                             button.tooltip(Tooltip::text(tooltip))
@@ -1744,10 +1744,13 @@ pub mod simple_message_notification {
             });
 
             let with_primary_action = cx.new(|cx| {
-                MessageNotification::new("A new version of Zed is available for download.", cx)
-                    .with_title("Update Available")
-                    .primary_message("Restart Now")
-                    .primary_icon(IconName::ArrowCircle)
+                MessageNotification::new(
+                    "A new version of CodeCraft is available for download.",
+                    cx,
+                )
+                .with_title("Update Available")
+                .primary_message("Restart Now")
+                .primary_icon(IconName::ArrowCircle)
             });
 
             let with_end_icon_action = cx.new(|cx| {
@@ -1847,7 +1850,10 @@ pub mod simple_message_notification {
                     "Linux desktop portal initialization failed.".into()
                 }
                 fn secondary_message(&self) -> Option<SharedString> {
-                    Some("Zed needs an xdg-desktop-portal implementation to open files.".into())
+                    Some(
+                        "CodeCraft needs an xdg-desktop-portal implementation to open files."
+                            .into(),
+                    )
                 }
                 fn severity(&self) -> ErrorSeverity {
                     ErrorSeverity::Critical
@@ -1865,13 +1871,13 @@ pub mod simple_message_notification {
             struct UpdateRequiredError;
             impl WorkspaceError for UpdateRequiredError {
                 fn primary_message(&self) -> SharedString {
-                    "An update is required to continue using Zed AI.".into()
+                    "An update is required to continue using CodeCraft AI.".into()
                 }
                 fn severity(&self) -> ErrorSeverity {
                     ErrorSeverity::Critical
                 }
                 fn primary_action(&self) -> ErrorAction {
-                    ErrorAction::link("Update Zed", "https://zed.dev/releases")
+                    ErrorAction::link("Update CodeCraft", "https://zed.dev/releases")
                 }
                 fn secondary_action(&self) -> Option<ErrorAction> {
                     Some(ErrorAction::dismiss())

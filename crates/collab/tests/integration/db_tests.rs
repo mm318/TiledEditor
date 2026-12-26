@@ -27,7 +27,7 @@ impl TestDb {
     pub fn sqlite(executor: BackgroundExecutor) -> Self {
         let mut rng = StdRng::from_os_rng();
         let test_id = rng.random::<u128>();
-        let url = format!("sqlite:file:zed-test-{test_id}?mode=memory&cache=shared");
+        let url = format!("sqlite:file:codecraft-test-{test_id}?mode=memory&cache=shared");
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_io()
             .enable_time()
@@ -73,7 +73,7 @@ impl TestDb {
         let _guard = LOCK.lock();
         let mut rng = StdRng::from_os_rng();
         let url = format!(
-            "postgres://postgres@localhost/zed-test-{}",
+            "postgres://postgres@localhost/codecraft-test-{}",
             rng.random::<u128>()
         );
         let runtime = tokio::runtime::Builder::new_current_thread()

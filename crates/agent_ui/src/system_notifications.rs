@@ -67,7 +67,7 @@ mod tests {
     async fn responses_are_routed_by_tag_and_dismissal_removes_handlers(cx: &mut TestAppContext) {
         let responses = Rc::new(RefCell::new(Vec::new()));
         cx.update(|cx| {
-            cx.set_app_identity("dev.zed.Zed", "Zed");
+            cx.set_app_identity("dev.codecraft.CodeCraft", "CodeCraft");
             for tag in ["thread", "terminal", "dismissed"] {
                 let responses = responses.clone();
                 show(

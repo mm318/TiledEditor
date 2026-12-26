@@ -6,14 +6,14 @@ use crate::{KnownOrUnknown, Timestamp};
 #[serde(rename_all = "snake_case")]
 pub enum Plan {
     #[default]
-    ZedFree,
-    ZedPro,
-    ZedProTrial,
-    ZedBusiness,
-    ZedVip,
-    ZedStudent,
-    ZedTrial,
-    ZedPayAsYouGo,
+    CodecraftFree,
+    CodecraftPro,
+    CodecraftProTrial,
+    CodecraftBusiness,
+    CodecraftVip,
+    CodecraftStudent,
+    CodecraftTrial,
+    CodecraftPayAsYouGo,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -34,7 +34,7 @@ impl PlanInfo {
             KnownOrUnknown::Known(plan) => *plan,
             KnownOrUnknown::Unknown(_) => {
                 // If we get a plan that we don't recognize, fall back to the Free plan.
-                Plan::ZedFree
+                Plan::CodecraftFree
             }
         }
     }
@@ -55,22 +55,22 @@ mod tests {
 
     #[test]
     fn test_plan_deserialize_snake_case() {
-        let plan = serde_json::from_value::<Plan>(json!("zed_free")).unwrap();
-        assert_eq!(plan, Plan::ZedFree);
+        let plan = serde_json::from_value::<Plan>(json!("codecraft_free")).unwrap();
+        assert_eq!(plan, Plan::CodecraftFree);
 
-        let plan = serde_json::from_value::<Plan>(json!("zed_pro")).unwrap();
-        assert_eq!(plan, Plan::ZedPro);
+        let plan = serde_json::from_value::<Plan>(json!("codecraft_pro")).unwrap();
+        assert_eq!(plan, Plan::CodecraftPro);
 
-        let plan = serde_json::from_value::<Plan>(json!("zed_pro_trial")).unwrap();
-        assert_eq!(plan, Plan::ZedProTrial);
+        let plan = serde_json::from_value::<Plan>(json!("codecraft_pro_trial")).unwrap();
+        assert_eq!(plan, Plan::CodecraftProTrial);
 
-        let plan = serde_json::from_value::<Plan>(json!("zed_student")).unwrap();
-        assert_eq!(plan, Plan::ZedStudent);
+        let plan = serde_json::from_value::<Plan>(json!("codecraft_student")).unwrap();
+        assert_eq!(plan, Plan::CodecraftStudent);
 
-        let plan = serde_json::from_value::<Plan>(json!("zed_trial")).unwrap();
-        assert_eq!(plan, Plan::ZedTrial);
+        let plan = serde_json::from_value::<Plan>(json!("codecraft_trial")).unwrap();
+        assert_eq!(plan, Plan::CodecraftTrial);
 
-        let plan = serde_json::from_value::<Plan>(json!("zed_pay_as_you_go")).unwrap();
-        assert_eq!(plan, Plan::ZedPayAsYouGo);
+        let plan = serde_json::from_value::<Plan>(json!("codecraft_pay_as_you_go")).unwrap();
+        assert_eq!(plan, Plan::CodecraftPayAsYouGo);
     }
 }

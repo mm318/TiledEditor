@@ -43,7 +43,7 @@ pub struct SystemPromptTemplate<'a> {
     pub available_tools: Vec<SharedString>,
     pub model_name: Option<String>,
     pub date: String,
-    /// Contents of the user-global `~/.config/zed/AGENTS.md` file (or the
+    /// Contents of the user-global `~/.config/codecraft/AGENTS.md` file (or the
     /// platform equivalent), if present and non-empty.
     pub user_agents_md: Option<SharedString>,
     /// Whether agent-run terminal commands are wrapped in an OS-level
@@ -114,7 +114,7 @@ mod tests {
         };
         let templates = Templates::new();
         let rendered = template.render(&templates).unwrap();
-        assert!(rendered.contains("You are the Zed coding agent"));
+        assert!(rendered.contains("You are the CodeCraft coding agent"));
         assert!(rendered.contains("Today's Date: 2026-01-01"));
         assert!(rendered.contains("## Fixing Diagnostics"));
         assert!(rendered.contains("test-model"));
@@ -235,7 +235,7 @@ mod tests {
         assert!(rendered.contains("allow_fs_write_all: true"));
         assert!(rendered.contains("unsandboxed: true"));
         assert!(rendered.contains(
-            "`.git` directories and project `.zed` and `.agents/skills` folders remain protected"
+            "`.git` directories and project `.codecraft` and `.agents/skills` folders remain protected"
         ));
         assert!(rendered.contains("Git metadata writes are never grantable inside the sandbox"));
         assert!(rendered.contains("request `unsandboxed: true` with a reason"));
@@ -277,7 +277,7 @@ mod tests {
         assert!(!rendered.contains("$TMPDIR"));
         assert!(rendered.contains("`/tmp` is writable"));
         assert!(rendered.contains("`/tmp/alpha`"));
-        assert!(rendered.contains("existing project `.zed` and `.agents/skills` folders"));
+        assert!(rendered.contains("existing project `.codecraft` and `.agents/skills` folders"));
         // Linux write grants must already exist (bwrap binds existing paths).
         assert!(rendered.contains("Each path must be an existing directory"));
         assert!(rendered.contains("first create it with the `create_directory` tool"));
@@ -308,7 +308,7 @@ mod tests {
         let rendered = template.render(&templates).unwrap();
 
         assert!(rendered.contains("inside a Windows AppContainer sandbox"));
-        assert!(rendered.contains("existing project `.zed` and `.agents/skills` folders"));
+        assert!(rendered.contains("existing project `.codecraft` and `.agents/skills` folders"));
         assert!(rendered.contains("Host-scoped network access works through an HTTP/HTTPS proxy"));
         assert!(rendered.contains("allow_all_hosts: true"));
         assert!(rendered.contains("git --no-optional-locks status"));
@@ -384,7 +384,7 @@ mod tests {
     }
 
     #[test]
-    fn test_system_prompt_does_not_render_legacy_zed_rules_section() {
+    fn test_system_prompt_does_not_render_legacy_codecraft_rules_section() {
         let project = prompt_store::ProjectContext::default();
         let template = SystemPromptTemplate {
             project: &project,

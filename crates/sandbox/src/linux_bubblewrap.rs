@@ -13,7 +13,7 @@
 //! - run a bridge process inside the sandbox that:
 //!   - listens on `localhost:<port>` and forwards reads/writes to the socket
 //!   - then, runs the untrusted command
-//! - on the zed side, we listen to the socket and forward reads/writes to the
+//! - on the codecraft side, we listen to the socket and forward reads/writes to the
 //!   internal HTTP proxy
 //!
 //! If networking is fully blocked or fully allowed, we don't bother with the
@@ -40,11 +40,11 @@ use std::thread;
 /// the real command to (a) validate that bwrap bound the writable grants to the
 /// inodes we captured (the bind-source TOCTOU backstop) and (b) run the
 /// restricted-network HTTP bridge. See `README.md` for the design.
-const LAUNCHER_FLAG: &str = "--zed-linux-sandbox-launcher";
+const LAUNCHER_FLAG: &str = "--codecraft-linux-sandbox-launcher";
 /// Sentinel argv token meaning "this optional field is absent".
 const LAUNCHER_NONE: &str = "-";
-const PROXY_SOCKET_SANDBOX_PATH_PREFIX: &str = "/tmp/zed-sandbox";
-const VALIDATION_SOCKET_SANDBOX_PATH_PREFIX: &str = "/tmp/zed-sandbox-validate";
+const PROXY_SOCKET_SANDBOX_PATH_PREFIX: &str = "/tmp/codecraft-sandbox";
+const VALIDATION_SOCKET_SANDBOX_PATH_PREFIX: &str = "/tmp/codecraft-sandbox-validate";
 const SANDBOX_SETUP_FAILED_EXIT_CODE: i32 = 126;
 const PUMP_BUFFER_SIZE: usize = 64 * 1024;
 /// Upper bound on writable binds validated in a single `SCM_RIGHTS` message,
@@ -97,7 +97,7 @@ impl LauncherStatus {
         match self {
             LauncherStatus::BwrapNotFound => "no usable `bwrap` binary was found on PATH",
             LauncherStatus::SetuidRejected => {
-                "the only available `bwrap` is setuid-root, which Zed refuses to run"
+                "the only available `bwrap` is setuid-root, which CodeCraft refuses to run"
             }
             LauncherStatus::SandboxProbeFailed => {
                 "`bwrap` is present but failed to create a sandbox (unprivileged user \
@@ -386,7 +386,7 @@ fn unique_validation_socket_host_path() -> std::io::Result<(PathBuf, PathBuf)> {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!(
-        "zed-sandbox-validate-{}-{counter}",
+        "codecraft-sandbox-validate-{}-{counter}",
         std::process::id()
     ));
     // Clear a stale directory left by a previous run that reused this pid; this
@@ -444,7 +444,7 @@ impl ValidationFdSender {
         let shutdown = Arc::new(AtomicBool::new(false));
 
         thread::Builder::new()
-            .name("zed-sandbox-validation".to_string())
+            .name("codecraft-sandbox-validation".to_string())
             .spawn({
                 let shutdown = shutdown.clone();
                 let host_socket_path = host_socket_path.clone();
@@ -553,7 +553,7 @@ pub fn check_can_create_sandbox(
     prepare_sandbox(permissions).map(|_| ())
 }
 
-/// The host (Zed-side) socket paths for the in-sandbox bind validator.
+/// The host (CodeCraft-side) socket paths for the in-sandbox bind validator.
 #[derive(Clone, Copy)]
 pub struct ValidationSocket<'a> {
     /// Host pathname of the listener the validator connects back to.
@@ -565,7 +565,7 @@ pub struct ValidationSocket<'a> {
 
 /// Build the final command line that runs `program` inside Bubblewrap.
 ///
-/// `bridge_program` should be the current Zed executable; it is re-exec'd inside
+/// `bridge_program` should be the current CodeCraft executable; it is re-exec'd inside
 /// the sandbox as the launcher whenever bind validation and/or the
 /// restricted-network bridge are needed, running before the real command.
 ///
@@ -700,14 +700,14 @@ pub fn run_launcher_if_invoked() {
     let invocation = match invocation {
         Ok(invocation) => invocation,
         Err(error) => {
-            eprintln!("zed: malformed sandbox launcher invocation: {error:#}");
+            eprintln!("codecraft: malformed sandbox launcher invocation: {error:#}");
             std::process::exit(127);
         }
     };
     run_launcher(invocation);
 }
 
-/// A decoded in-sandbox launcher invocation (the `--zed-linux-sandbox-launcher`
+/// A decoded in-sandbox launcher invocation (the `--codecraft-linux-sandbox-launcher`
 /// re-exec). All fields are produced by the trusted host side and parsed before
 /// any untrusted command runs.
 struct LauncherInvocation {
@@ -803,7 +803,7 @@ fn run_launcher(invocation: LauncherInvocation) -> ! {
         if let Err(error) = validate_binds(socket, &invocation.validation_paths) {
             // Fail closed: a redirected (or unverifiable) writable bind means the
             // command must not run at all.
-            eprintln!("zed: sandbox bind validation failed: {error:#}");
+            eprintln!("codecraft: sandbox bind validation failed: {error:#}");
             std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
         }
     }
@@ -970,11 +970,11 @@ fn exec_command(program: &OsStr, args: &[OsString]) -> ! {
     // Lock down socket/io_uring/ptrace syscalls right before handing control to
     // the untrusted command; the filter survives `exec`.
     if let Err(error) = install_command_seccomp_filter() {
-        eprintln!("zed: failed to install sandbox seccomp filter: {error:#}");
+        eprintln!("codecraft: failed to install sandbox seccomp filter: {error:#}");
         std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
     }
     let error = Command::new(program).args(args).exec();
-    eprintln!("zed: failed to exec sandboxed command: {error}");
+    eprintln!("codecraft: failed to exec sandboxed command: {error}");
     std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
 }
 
@@ -986,17 +986,17 @@ fn run_bridge(socket_path: PathBuf, port: u16, program: &OsStr, program_args: &[
     let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
         Ok(listener) => listener,
         Err(error) => {
-            eprintln!("zed: failed to bind sandbox proxy bridge: {error}");
+            eprintln!("codecraft: failed to bind sandbox proxy bridge: {error}");
             std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
         }
     };
 
     if let Err(error) = thread::Builder::new()
-        .name("zed-sandbox-bridge".to_string())
+        .name("codecraft-sandbox-bridge".to_string())
         .stack_size(128 * 1024)
         .spawn(move || run_bridge_listener(listener, socket_path))
     {
-        eprintln!("zed: failed to spawn sandbox proxy bridge: {error}");
+        eprintln!("codecraft: failed to spawn sandbox proxy bridge: {error}");
         std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
     }
 
@@ -1007,7 +1007,7 @@ fn run_bridge(socket_path: PathBuf, port: u16, program: &OsStr, program_args: &[
     let seccomp_program = match build_command_seccomp_program() {
         Ok(program) => program,
         Err(error) => {
-            eprintln!("zed: failed to build sandbox seccomp filter: {error:#}");
+            eprintln!("codecraft: failed to build sandbox seccomp filter: {error:#}");
             std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
         }
     };
@@ -1028,7 +1028,7 @@ fn run_bridge(socket_path: PathBuf, port: u16, program: &OsStr, program_args: &[
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => {
-            eprintln!("zed: failed to spawn sandboxed command: {error}");
+            eprintln!("codecraft: failed to spawn sandboxed command: {error}");
             std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
         }
     };
@@ -1042,7 +1042,7 @@ fn run_bridge(socket_path: PathBuf, port: u16, program: &OsStr, program_args: &[
             std::process::exit(128 + signal);
         }
         Err(error) => {
-            eprintln!("zed: failed to wait for sandboxed command: {error}");
+            eprintln!("codecraft: failed to wait for sandboxed command: {error}");
             std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
         }
     }
@@ -1128,14 +1128,16 @@ fn run_bridge_listener(listener: TcpListener, socket_path: PathBuf) {
             Ok(stream) => {
                 let socket_path = socket_path.clone();
                 if let Err(error) = thread::Builder::new()
-                    .name("zed-sandbox-bridge-conn".to_string())
+                    .name("codecraft-sandbox-bridge-conn".to_string())
                     .stack_size(128 * 1024)
                     .spawn(move || forward_bridge_connection(stream, socket_path))
                 {
-                    eprintln!("zed: failed to spawn sandbox bridge connection thread: {error}");
+                    eprintln!(
+                        "codecraft: failed to spawn sandbox bridge connection thread: {error}"
+                    );
                 }
             }
-            Err(error) => eprintln!("zed: sandbox bridge accept failed: {error}"),
+            Err(error) => eprintln!("codecraft: sandbox bridge accept failed: {error}"),
         }
     }
 }
@@ -1145,7 +1147,7 @@ fn forward_bridge_connection(tcp_stream: TcpStream, socket_path: PathBuf) {
         Ok(stream) => stream,
         Err(error) => {
             eprintln!(
-                "zed: sandbox bridge failed to connect to proxy socket {}: {error}",
+                "codecraft: sandbox bridge failed to connect to proxy socket {}: {error}",
                 socket_path.display()
             );
             return;
@@ -1158,14 +1160,14 @@ fn copy_bidirectional(tcp_stream: TcpStream, unix_stream: UnixStream) {
     let tcp_read = match tcp_stream.try_clone() {
         Ok(stream) => stream,
         Err(error) => {
-            eprintln!("zed: sandbox bridge failed to clone TCP stream: {error}");
+            eprintln!("codecraft: sandbox bridge failed to clone TCP stream: {error}");
             return;
         }
     };
     let unix_read = match unix_stream.try_clone() {
         Ok(stream) => stream,
         Err(error) => {
-            eprintln!("zed: sandbox bridge failed to clone Unix stream: {error}");
+            eprintln!("codecraft: sandbox bridge failed to clone Unix stream: {error}");
             return;
         }
     };
@@ -1173,19 +1175,19 @@ fn copy_bidirectional(tcp_stream: TcpStream, unix_stream: UnixStream) {
     let tcp_write = tcp_stream;
     let unix_write = unix_stream;
     let to_proxy = match thread::Builder::new()
-        .name("zed-sandbox-bridge-out".to_string())
+        .name("codecraft-sandbox-bridge-out".to_string())
         .stack_size(128 * 1024)
         .spawn(move || copy_one_way(tcp_read, unix_write))
     {
         Ok(handle) => handle,
         Err(error) => {
-            eprintln!("zed: failed to spawn sandbox bridge pump thread: {error}");
+            eprintln!("codecraft: failed to spawn sandbox bridge pump thread: {error}");
             return;
         }
     };
     copy_one_way(unix_read, tcp_write);
     if to_proxy.join().is_err() {
-        eprintln!("zed: sandbox bridge pump thread panicked");
+        eprintln!("codecraft: sandbox bridge pump thread panicked");
     }
 }
 
@@ -1301,7 +1303,7 @@ mod tests {
         );
         assert!(!allowed.iter().any(|arg| arg == "--unshare-net"));
 
-        let socket = PathBuf::from("/tmp/zed-proxy.sock");
+        let socket = PathBuf::from("/tmp/codecraft-proxy.sock");
         let restricted = build_bwrap_args(
             &[],
             &[],
@@ -1334,10 +1336,10 @@ mod tests {
 
     #[test]
     fn test_launcher_args_round_trip_bridge_and_validation() {
-        let bridge_socket = "/tmp/zed-sandbox-1234-0.sock";
-        let validate_socket = "/tmp/zed-sandbox-validate-1234-0.sock";
+        let bridge_socket = "/tmp/codecraft-sandbox-1234-0.sock";
+        let validate_socket = "/tmp/codecraft-sandbox-validate-1234-0.sock";
         let argv = launcher_argv(
-            "/path/to/zed",
+            "/path/to/codecraft",
             vec![
                 LAUNCHER_FLAG,
                 validate_socket,
@@ -1378,9 +1380,9 @@ mod tests {
 
     #[test]
     fn test_launcher_args_round_trip_no_bridge() {
-        let validate_socket = "/tmp/zed-sandbox-validate-1234-0.sock";
+        let validate_socket = "/tmp/codecraft-sandbox-validate-1234-0.sock";
         let argv = launcher_argv(
-            "/path/to/zed",
+            "/path/to/codecraft",
             vec![
                 LAUNCHER_FLAG,
                 validate_socket,
@@ -1409,13 +1411,13 @@ mod tests {
 
     #[test]
     fn test_wrap_invocation_uses_bridge_for_restricted_network() {
-        let socket = PathBuf::from("/tmp/zed-proxy.sock");
+        let socket = PathBuf::from("/tmp/codecraft-proxy.sock");
         let permissions = SandboxPermissions {
             network: NetworkAccess::LocalhostPort(8080),
             allow_fs_write: false,
         };
         let args = build_wrapped_args_for_test(
-            "/path/to/zed",
+            "/path/to/codecraft",
             permissions,
             "/bin/sh",
             &["-c".to_string(), "echo hi".to_string()],
@@ -1431,7 +1433,7 @@ mod tests {
         assert!(windows_contains(
             &args,
             &[
-                "/path/to/zed",
+                "/path/to/codecraft",
                 LAUNCHER_FLAG,
                 LAUNCHER_NONE,
                 &sandbox_destination,
@@ -1486,7 +1488,7 @@ mod tests {
     /// Returns the in-sandbox destination of the proxy socket `--bind`, if any.
     fn proxy_socket_bind_destination(args: &[String]) -> Option<String> {
         args.windows(3).find_map(|window| {
-            if window[0] == "--bind" && window[1] == "/tmp/zed-proxy.sock" {
+            if window[0] == "--bind" && window[1] == "/tmp/codecraft-proxy.sock" {
                 Some(window[2].clone())
             } else {
                 None

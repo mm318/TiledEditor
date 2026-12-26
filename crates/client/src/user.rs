@@ -712,15 +712,15 @@ impl UserStore {
 
     pub fn plan(&self) -> Option<Plan> {
         #[cfg(debug_assertions)]
-        if let Ok(plan) = std::env::var("ZED_SIMULATE_PLAN").as_ref() {
+        if let Ok(plan) = std::env::var("CODECRAFT_SIMULATE_PLAN").as_ref() {
             use cloud_api_client::Plan;
 
             return match plan.as_str() {
-                "free" => Some(Plan::ZedFree),
-                "trial" => Some(Plan::ZedProTrial),
-                "pro" => Some(Plan::ZedPro),
+                "free" => Some(Plan::CodecraftFree),
+                "trial" => Some(Plan::CodecraftProTrial),
+                "pro" => Some(Plan::CodecraftPro),
                 _ => {
-                    panic!("ZED_SIMULATE_PLAN must be one of 'free', 'trial', or 'pro'");
+                    panic!("CODECRAFT_SIMULATE_PLAN must be one of 'free', 'trial', or 'pro'");
                 }
             };
         }
@@ -791,7 +791,7 @@ impl UserStore {
         self.edit_prediction_usage
     }
 
-    /// Returns whether the current plan doesn't include Zed's hosted edit predictions. This is
+    /// Returns whether the current plan doesn't include CodeCraft's hosted edit predictions. This is
     /// decided by plan rather than by the usage limit Cloud reports, because Cloud may still
     /// report a nonzero Free allowance while it denies requests.
     pub fn edit_predictions_excluded_from_plan(&self) -> bool {
@@ -799,7 +799,7 @@ impl UserStore {
     }
 
     pub fn is_on_free_plan(&self) -> bool {
-        self.plan() == Some(Plan::ZedFree)
+        self.plan() == Some(Plan::CodecraftFree)
     }
 
     pub fn update_edit_prediction_usage(
@@ -826,7 +826,7 @@ impl UserStore {
         response: GetAuthenticatedUserResponse,
         cx: &mut Context<Self>,
     ) {
-        let staff = response.user.is_staff && !*feature_flags::ZED_DISABLE_STAFF;
+        let staff = response.user.is_staff && !*feature_flags::CODECRAFT_DISABLE_STAFF;
         cx.update_flags(staff, response.feature_flags);
         if let Some(client) = self.client.upgrade() {
             client
@@ -857,7 +857,7 @@ impl UserStore {
                     KnownOrUnknown::Known(plan) => plan,
                     KnownOrUnknown::Unknown(_) => {
                         // If we get a plan that we don't recognize, fall back to the Free plan.
-                        Plan::ZedFree
+                        Plan::CodecraftFree
                     }
                 };
 
@@ -1115,11 +1115,11 @@ mod tests {
             response.default_organization_id = Some(OrganizationId("unsubscribed".into()));
             response.plans_by_organization.insert(
                 OrganizationId("personal".into()),
-                KnownOrUnknown::Known(Plan::ZedPro),
+                KnownOrUnknown::Known(Plan::CodecraftPro),
             );
             response.plans_by_organization.insert(
                 OrganizationId("paid".into()),
-                KnownOrUnknown::Known(Plan::ZedBusiness),
+                KnownOrUnknown::Known(Plan::CodecraftBusiness),
             );
             store.update_authenticated_user(response, cx);
         });

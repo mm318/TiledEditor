@@ -697,7 +697,7 @@ impl fmt::Display for SandboxError {
             }
             SandboxError::BwrapSetuidRejected => write!(
                 formatter,
-                "the only available `bwrap` is setuid-root, which Zed refuses to run"
+                "the only available `bwrap` is setuid-root, which CodeCraft refuses to run"
             ),
             SandboxError::SandboxProbeFailed => {
                 write!(
@@ -1383,7 +1383,7 @@ impl Drop for Sandbox {
     }
 }
 
-/// Handle a possible re-exec of Zed as the Linux in-sandbox launcher (bind
+/// Handle a possible re-exec of CodeCraft as the Linux in-sandbox launcher (bind
 /// validator + restricted-network bridge), which bwrap runs before the real
 /// command. Does not return if it matches.
 ///
@@ -1396,7 +1396,7 @@ pub fn run_sandbox_launcher_if_invoked() {
     }
 }
 
-/// Handle a possible invocation of the Zed CLI as the Windows launcher, which
+/// Handle a possible invocation of the CodeCraft CLI as the Windows launcher, which
 /// starts the command in a Process Security Environment. Does not return if it
 /// matches.
 #[cfg(target_os = "windows")]
@@ -1951,7 +1951,7 @@ mod tests {
         // `/tmp` is a symlink, so this also checks that the grant names the
         // resolved path Seatbelt matches against.
         let socket_dir = tempfile::Builder::new()
-            .prefix("zed-sock-")
+            .prefix("codecraft-sock-")
             .tempdir_in("/tmp")
             .expect("create socket dir");
         let granted_socket = socket_dir.path().join("granted.sock");
@@ -2265,14 +2265,14 @@ mod tests {
 
     /// Whether this host can run commands under `policy`, which every platform
     /// supports. A Linux host without a usable Bubblewrap cannot; the test
-    /// then skips, unless `ZED_TEST_SANDBOX_REQUIRE_ENFORCED` is set, which
+    /// then skips, unless `CODECRAFT_TEST_SANDBOX_REQUIRE_ENFORCED` is set, which
     /// makes that a failure.
     fn host_can_run_sandbox(policy: &SandboxPolicy) -> bool {
         match Sandbox::can_create(policy) {
             Ok(()) => true,
             Err(error) => {
                 assert!(
-                    std::env::var_os("ZED_TEST_SANDBOX_REQUIRE_ENFORCED").is_none(),
+                    std::env::var_os("CODECRAFT_TEST_SANDBOX_REQUIRE_ENFORCED").is_none(),
                     "this host cannot run the sandbox: {error}"
                 );
                 eprintln!("skipping: this host cannot run the sandbox: {error}");

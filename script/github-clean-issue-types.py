@@ -5,7 +5,7 @@ GitHub issues.
 Requires `requests` library and a GitHub access token with "Issues (write)"
 permission passed as an environment variable.
 Was used as a quick-and-dirty one-off-bulk-operation script to clean up issue
-types in the `zed` repository. Leaving it here for reference only; there's no
+types in the `codecraft` repository. Leaving it here for reference only; there's no
 error handling, you've been warned.
 """
 
@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 
 GITHUB_API_BASE_URL = "https://api.github.com"
 REPO_OWNER = "zed-industries"
-REPO_NAME = "zed"
+REPO_NAME = "codecraft"
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 HEADERS = {
     "Authorization": f"token {GITHUB_TOKEN}",

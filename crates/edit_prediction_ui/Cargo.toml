@@ -42,7 +42,7 @@ theme_settings.workspace = true
 ui.workspace = true
 util.workspace = true
 workspace.workspace = true
-zed_actions.workspace = true
+codecraft_actions.workspace = true
 zeta_prompt.workspace = true
 
 [dev-dependencies]
@@ -54,6 +54,6 @@ indoc.workspace = true
 language_model.workspace = true
 project = { workspace = true, features = ["test-support"] }
 workspace = { workspace = true, features = ["test-support"] }
-zed_credentials_provider.workspace = true
+codecraft_credentials_provider.workspace = true
 
 

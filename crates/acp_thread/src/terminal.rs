@@ -81,7 +81,7 @@ pub enum SandboxNetworkAccess {
 pub enum SandboxCreationError {
     /// No usable `bwrap` binary was found on `PATH`.
     BwrapNotFound,
-    /// The only `bwrap` found is setuid-root, which Zed refuses to run.
+    /// The only `bwrap` found is setuid-root, which CodeCraft refuses to run.
     SetuidRejected,
     /// `bwrap` is present but couldn't set up the sandbox (typically because
     /// unprivileged user namespaces are disabled).
@@ -112,7 +112,7 @@ impl SandboxCreationError {
                     .to_string()
             }
             SandboxCreationError::SetuidRejected => {
-                "The only `bwrap` available is setuid-root, which Zed refuses to run. Install \
+                "The only `bwrap` available is setuid-root, which CodeCraft refuses to run. Install \
                  a non-setuid Bubblewrap to let the agent sandbox terminal commands."
                     .to_string()
             }
@@ -127,7 +127,7 @@ impl SandboxCreationError {
 
     /// The slug of the sandboxing docs section that best explains how to resolve
     /// this failure, for deep-linking from the UI. Pair with
-    /// `client::zed_urls::sandboxing_docs`.
+    /// `client::codecraft_urls::sandboxing_docs`.
     pub fn docs_section(&self) -> &'static str {
         match self {
             // Both "no bwrap" and "only a setuid-root bwrap" are resolved by
@@ -707,7 +707,7 @@ impl Terminal {
         }
     }
 
-    /// Whether Zed may stop this agent-run terminal with `terminal/cancel`: the agent
+    /// Whether CodeCraft may stop this agent-run terminal with `terminal/cancel`: the agent
     /// advertises it and hasn't reported an exit status.
     pub fn can_cancel(&self) -> bool {
         self.output.is_none() && self.display_state().is_some_and(|state| state.can_cancel)
@@ -1002,7 +1002,7 @@ mod linux_tests {
 
     /// Regression test for the bug where enforcement-policy construction
     /// *created* missing write grants — famously turning a granted
-    /// `~/.config/zed/AGENTS.md` file path into a directory. A grant whose
+    /// `~/.config/codecraft/AGENTS.md` file path into a directory. A grant whose
     /// target no longer exists must fail policy construction with an error
     /// naming it, and nothing may be created — a required safety grant that
     /// can't be honored must stop the command, not silently shrink its access.
@@ -1087,12 +1087,15 @@ mod linux_tests {
 mod macos_tests {
     use super::*;
 
-    /// Zed reads these folders outside the sandbox, so a sandboxed command must
+    /// CodeCraft reads these folders outside the sandbox, so a sandboxed command must
     /// not be able to create them, even when they don't exist yet.
     #[test]
     fn sandbox_blocks_creating_missing_protected_folders() -> Result<()> {
         let cases = [
-            (".zed", "mkdir -p .zed && echo '{}' > .zed/settings.json"),
+            (
+                ".codecraft",
+                "mkdir -p .codecraft && echo '{}' > .codecraft/settings.json",
+            ),
             (
                 ".agents/skills",
                 "mkdir -p .agents/skills/example && echo example > .agents/skills/example/SKILL.md",

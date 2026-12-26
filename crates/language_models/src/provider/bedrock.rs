@@ -213,12 +213,14 @@ fn mantle_protocol_from_settings(value: settings::BedrockMantleProtocolContent) 
 /// under in the keychain.
 const AMAZON_AWS_URL: &str = "https://amazonaws.com";
 
-// These environment variables all use a `ZED_` prefix because we don't want to overwrite the user's AWS credentials.
-static ZED_BEDROCK_ACCESS_KEY_ID_VAR: LazyLock<EnvVar> = env_var!("ZED_ACCESS_KEY_ID");
-static ZED_BEDROCK_SECRET_ACCESS_KEY_VAR: LazyLock<EnvVar> = env_var!("ZED_SECRET_ACCESS_KEY");
-static ZED_BEDROCK_SESSION_TOKEN_VAR: LazyLock<EnvVar> = env_var!("ZED_SESSION_TOKEN");
-static ZED_BEDROCK_REGION_VAR: LazyLock<EnvVar> = env_var!("ZED_AWS_REGION");
-static ZED_BEDROCK_BEARER_TOKEN_VAR: LazyLock<EnvVar> = env_var!("ZED_BEDROCK_BEARER_TOKEN");
+// These environment variables all use a `CODECRAFT_` prefix because we don't want to overwrite the user's AWS credentials.
+static CODECRAFT_BEDROCK_ACCESS_KEY_ID_VAR: LazyLock<EnvVar> = env_var!("CODECRAFT_ACCESS_KEY_ID");
+static CODECRAFT_BEDROCK_SECRET_ACCESS_KEY_VAR: LazyLock<EnvVar> =
+    env_var!("CODECRAFT_SECRET_ACCESS_KEY");
+static CODECRAFT_BEDROCK_SESSION_TOKEN_VAR: LazyLock<EnvVar> = env_var!("CODECRAFT_SESSION_TOKEN");
+static CODECRAFT_BEDROCK_REGION_VAR: LazyLock<EnvVar> = env_var!("CODECRAFT_AWS_REGION");
+static CODECRAFT_BEDROCK_BEARER_TOKEN_VAR: LazyLock<EnvVar> =
+    env_var!("CODECRAFT_BEDROCK_BEARER_TOKEN");
 
 /// AWS Regions where the `bedrock-mantle` endpoint is available.
 /// See <https://docs.aws.amazon.com/bedrock/latest/userguide/bedrock-mantle.html#regions>.
@@ -727,7 +729,9 @@ impl State {
         let generation = self.auth_generation;
         self.queue_credential_operation(cx, async move |this, cx| {
             // Try environment variables first
-            let (auth, from_env) = if let Some(bearer_token) = &ZED_BEDROCK_BEARER_TOKEN_VAR.value {
+            let (auth, from_env) = if let Some(bearer_token) =
+                &CODECRAFT_BEDROCK_BEARER_TOKEN_VAR.value
+            {
                 if !bearer_token.is_empty() {
                     (
                         Some(BedrockAuth::ApiKey {
@@ -738,10 +742,10 @@ impl State {
                 } else {
                     (None, false)
                 }
-            } else if let Some(access_key_id) = &ZED_BEDROCK_ACCESS_KEY_ID_VAR.value {
-                if let Some(secret_access_key) = &ZED_BEDROCK_SECRET_ACCESS_KEY_VAR.value {
+            } else if let Some(access_key_id) = &CODECRAFT_BEDROCK_ACCESS_KEY_ID_VAR.value {
+                if let Some(secret_access_key) = &CODECRAFT_BEDROCK_SECRET_ACCESS_KEY_VAR.value {
                     if !access_key_id.is_empty() && !secret_access_key.is_empty() {
-                        let session_token = ZED_BEDROCK_SESSION_TOKEN_VAR
+                        let session_token = CODECRAFT_BEDROCK_SESSION_TOKEN_VAR
                             .value
                             .as_deref()
                             .filter(|s| !s.is_empty())
@@ -828,13 +832,17 @@ impl State {
         if self.model_catalog.is_some() {
             let error = error?;
             Some((
-                format!("Zed keeps the earlier account list, which may be out of date. {error}"),
+                format!(
+                    "CodeCraft keeps the earlier account list, which may be out of date. {error}"
+                ),
                 true,
             ))
         } else if self.uses_public_catalog() {
             let reason = error.unwrap_or("A custom endpoint is configured.");
             Some((
-                format!("Zed shows the models that models.dev lists for your Region. {reason}"),
+                format!(
+                    "CodeCraft shows the models that models.dev lists for your Region. {reason}"
+                ),
                 error.is_some(),
             ))
         } else {
@@ -844,7 +852,7 @@ impl State {
 }
 
 fn bedrock_region(settings: &AmazonBedrockSettings) -> String {
-    ZED_BEDROCK_REGION_VAR
+    CODECRAFT_BEDROCK_REGION_VAR
         .value
         .as_deref()
         .filter(|region| !region.is_empty())
@@ -1177,7 +1185,7 @@ impl LanguageModelProvider for BedrockLanguageModelProvider {
                     .into()
             })
             .description(InlineDescription::Text(
-                "Configure authentication in settings or enter static credentials. Zed lists inference profiles in your Region. If AWS listing is unavailable, Zed keeps earlier results or offers models from models.dev. A custom endpoint uses the models.dev list and your settings.".into(),
+                "Configure authentication in settings or enter static credentials. CodeCraft lists inference profiles in your Region. If AWS listing is unavailable, CodeCraft keeps earlier results or offers models from models.dev. A custom endpoint uses the models.dev list and your settings.".into(),
             )),
         ))
     }
@@ -1358,7 +1366,7 @@ async fn fetch_capability_catalog(
     Ok(capability_catalog)
 }
 
-/// How long listing models may take. Zed's HTTP client applies no timeout of
+/// How long listing models may take. CodeCraft's HTTP client applies no timeout of
 /// its own to AWS SDK requests.
 const LIST_MODELS_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -1731,7 +1739,7 @@ async fn resolve_request_auth(
                     secret_access_key,
                     session_token,
                     None,
-                    "zed-bedrock-provider",
+                    "codecraft-bedrock-provider",
                 ),
             });
         }
@@ -3397,14 +3405,15 @@ impl Render for ConfigurationView {
             Some(BedrockAuth::IamCredentials { .. }) if env_var_set => {
                 format!(
                     "Using IAM credentials from {} and {} environment variables",
-                    ZED_BEDROCK_ACCESS_KEY_ID_VAR.name, ZED_BEDROCK_SECRET_ACCESS_KEY_VAR.name
+                    CODECRAFT_BEDROCK_ACCESS_KEY_ID_VAR.name,
+                    CODECRAFT_BEDROCK_SECRET_ACCESS_KEY_VAR.name
                 )
             }
             Some(BedrockAuth::IamCredentials { .. }) => "Using IAM credentials".into(),
             Some(BedrockAuth::ApiKey { .. }) if env_var_set => {
                 format!(
                     "Using Bedrock API Key from {} environment variable",
-                    ZED_BEDROCK_BEARER_TOKEN_VAR.name
+                    CODECRAFT_BEDROCK_BEARER_TOKEN_VAR.name
                 )
             }
             Some(BedrockAuth::ApiKey { .. }) => "Using Bedrock API Key".into(),
@@ -3423,10 +3432,10 @@ impl Render for ConfigurationView {
         let tooltip_label = if env_var_set {
             Some(format!(
                 "To reset your credentials, unset the {}, {}, and {} or {} environment variables.",
-                ZED_BEDROCK_ACCESS_KEY_ID_VAR.name,
-                ZED_BEDROCK_SECRET_ACCESS_KEY_VAR.name,
-                ZED_BEDROCK_SESSION_TOKEN_VAR.name,
-                ZED_BEDROCK_BEARER_TOKEN_VAR.name
+                CODECRAFT_BEDROCK_ACCESS_KEY_ID_VAR.name,
+                CODECRAFT_BEDROCK_SECRET_ACCESS_KEY_VAR.name,
+                CODECRAFT_BEDROCK_SESSION_TOKEN_VAR.name,
+                CODECRAFT_BEDROCK_BEARER_TOKEN_VAR.name
             ))
         } else if is_settings_derived {
             Some(
@@ -3458,7 +3467,7 @@ impl Render for ConfigurationView {
             .child(Headline::new("Amazon Bedrock").size(HeadlineSize::Small))
             .child(
                 Label::new(
-                    "To use Zed's agent with Bedrock, you can set a custom authentication strategy through your settings file or use static credentials.",
+                    "To use CodeCraft's agent with Bedrock, you can set a custom authentication strategy through your settings file or use static credentials.",
                 )
                 .color(Color::Muted),
             )
@@ -3585,11 +3594,11 @@ impl ConfigurationView {
             )
             .child(
                 Label::new(format!(
-                    "You can also set the {}, {} and {} environment variables (or {} for Bedrock API Key authentication) and restart Zed.",
-                    ZED_BEDROCK_ACCESS_KEY_ID_VAR.name,
-                    ZED_BEDROCK_SECRET_ACCESS_KEY_VAR.name,
-                    ZED_BEDROCK_REGION_VAR.name,
-                    ZED_BEDROCK_BEARER_TOKEN_VAR.name
+                    "You can also set the {}, {} and {} environment variables (or {} for Bedrock API Key authentication) and restart CodeCraft.",
+                    CODECRAFT_BEDROCK_ACCESS_KEY_ID_VAR.name,
+                    CODECRAFT_BEDROCK_SECRET_ACCESS_KEY_VAR.name,
+                    CODECRAFT_BEDROCK_REGION_VAR.name,
+                    CODECRAFT_BEDROCK_BEARER_TOKEN_VAR.name
                 ))
                 .size(LabelSize::Small)
                 .color(Color::Muted),
@@ -3597,7 +3606,7 @@ impl ConfigurationView {
             .child(
                 Label::new(format!(
                     "Set profile and endpoint_url in settings.json for an AWS profile or custom Converse endpoint. For temporary credentials, set {}.",
-                    ZED_BEDROCK_SESSION_TOKEN_VAR.name
+                    CODECRAFT_BEDROCK_SESSION_TOKEN_VAR.name
                 ))
                 .size(LabelSize::Small)
                 .color(Color::Muted)
@@ -3610,7 +3619,7 @@ impl ConfigurationView {
             .child(
                 Label::new(format!(
                     "Region is configured via {} environment variable or settings.json (defaults to us-east-1).",
-                    ZED_BEDROCK_REGION_VAR.name
+                    CODECRAFT_BEDROCK_REGION_VAR.name
                 ))
                 .size(LabelSize::Small)
                 .color(Color::Muted)
@@ -5174,7 +5183,7 @@ mod tests {
             BedrockRequestAuth::ApiKey { api_key } if api_key == "token"
         ));
 
-        // An API key configured in Zed takes precedence over the environment.
+        // An API key configured in CodeCraft takes precedence over the environment.
         provider.state.update(cx, |state, _| {
             state.set_auth(Some(BedrockAuth::ApiKey {
                 api_key: "configured".into(),

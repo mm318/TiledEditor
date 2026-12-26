@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 from github_helpers import add_github_project_item, github_graphql, github_rest_api
 
 REPO_OWNER = "zed-industries"
-REPO_NAME = "zed"
+REPO_NAME = "codecraft"
 TRIAGE_TZ = ZoneInfo("Europe/Berlin")
 HANDOFF_HOUR = 14
 

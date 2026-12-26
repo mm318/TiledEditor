@@ -100,7 +100,7 @@ class PythonKernelEnvironmentTests(unittest.TestCase):
             timeout=15,
         )
         self.assertIn(
-            b'\nZED_KERNEL_ENV:{"MARKER": "configured"}\n',
+            b'\nCODECRAFT_KERNEL_ENV:{"MARKER": "configured"}\n',
             result.stdout,
         )
 
@@ -152,14 +152,14 @@ class PythonKernelEnvironmentTests(unittest.TestCase):
         startup_dir.mkdir()
         (startup_dir / "sitecustomize.py").write_text(
             "import io, os, sys\n"
-            "os.environ['ZED_TEST_STARTUP_RAN'] = '1'\n"
-            "if os.environ.get('ZED_TEST_REDIRECT') == '1':\n"
+            "os.environ['CODECRAFT_TEST_STARTUP_RAN'] = '1'\n"
+            "if os.environ.get('CODECRAFT_TEST_REDIRECT') == '1':\n"
             "    sys.stdout = io.StringIO()\n"
-            "if os.environ.get('ZED_TEST_MUTATE') == '1':\n"
+            "if os.environ.get('CODECRAFT_TEST_MUTATE') == '1':\n"
             "    os.environ['MARKER'] = 'startup'\n"
-            "if os.environ.get('ZED_TEST_CONSUME') == '1':\n"
+            "if os.environ.get('CODECRAFT_TEST_CONSUME') == '1':\n"
             "    if not sys.stdin.isatty():\n"
-            "        os.environ['ZED_TEST_STDIN_READ'] = sys.stdin.readline()\n",
+            "        os.environ['CODECRAFT_TEST_STDIN_READ'] = sys.stdin.readline()\n",
             encoding="utf-8",
         )
         for redirect, mutate, consume in (
@@ -172,26 +172,26 @@ class PythonKernelEnvironmentTests(unittest.TestCase):
                 env = os.environ.copy()
                 env.pop("PYTHONEXECUTABLE", None)
                 env.pop("__PYVENV_LAUNCHER__", None)
-                env.pop("ZED_TEST_STARTUP_RAN", None)
-                env.pop("ZED_TEST_STDIN_READ", None)
+                env.pop("CODECRAFT_TEST_STARTUP_RAN", None)
+                env.pop("CODECRAFT_TEST_STDIN_READ", None)
                 env.pop("PYTHONOPTIMIZE", None)
                 env["MARKER"] = "parent"
-                env["ZED_TEST_REDIRECT"] = redirect
-                env["ZED_TEST_MUTATE"] = mutate
-                env["ZED_TEST_CONSUME"] = consume
+                env["CODECRAFT_TEST_REDIRECT"] = redirect
+                env["CODECRAFT_TEST_MUTATE"] = mutate
+                env["CODECRAFT_TEST_CONSUME"] = consume
                 env["PYTHONPATH"] = str(startup_dir)
                 result = subprocess.run(
                     [
                         sys.executable,
                         "-c",
                         "import os, runpy, sys; "
-                        "assert os.environ.get('ZED_TEST_STARTUP_RAN') == '1'; "
+                        "assert os.environ.get('CODECRAFT_TEST_STARTUP_RAN') == '1'; "
                         "assert (sys.stdout is not sys.__stdout__) == "
-                        "(os.environ['ZED_TEST_REDIRECT'] == '1'); "
+                        "(os.environ['CODECRAFT_TEST_REDIRECT'] == '1'); "
                         "assert os.environ['MARKER'] == "
-                        "('startup' if os.environ['ZED_TEST_MUTATE'] == '1' else 'parent'); "
-                        "assert os.environ.get('ZED_TEST_STDIN_READ') == "
-                        "('' if os.environ['ZED_TEST_CONSUME'] == '1' else None); "
+                        "('startup' if os.environ['CODECRAFT_TEST_MUTATE'] == '1' else 'parent'); "
+                        "assert os.environ.get('CODECRAFT_TEST_STDIN_READ') == "
+                        "('' if os.environ['CODECRAFT_TEST_CONSUME'] == '1' else None); "
                         "prefix, script = sys.argv[1:]; "
                         "sys.prefix = prefix; "
                         "sys.argv = [script]; "
@@ -206,6 +206,6 @@ class PythonKernelEnvironmentTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, repr(result.stderr))
                 self.assertIn(
-                    b'\nZED_KERNEL_ENV:{"COPY": "${MARKER}", "LITERAL": "bar"}\n',
+                    b'\nCODECRAFT_KERNEL_ENV:{"COPY": "${MARKER}", "LITERAL": "bar"}\n',
                     result.stdout,
                 )

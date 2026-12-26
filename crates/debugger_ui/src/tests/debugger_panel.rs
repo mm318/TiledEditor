@@ -1541,7 +1541,7 @@ async fn test_send_breakpoints_when_editor_has_been_saved(
     });
 
     editor.update_in(cx, |editor, window, cx| {
-        editor.move_down(&zed_actions::editor::MoveDown, window, cx);
+        editor.move_down(&codecraft_actions::editor::MoveDown, window, cx);
         editor.toggle_breakpoint(&actions::ToggleBreakpoint, window, cx);
     });
 
@@ -1579,7 +1579,7 @@ async fn test_send_breakpoints_when_editor_has_been_saved(
     });
 
     editor.update_in(cx, |editor, window, cx| {
-        editor.move_up(&zed_actions::editor::MoveUp, window, cx);
+        editor.move_up(&codecraft_actions::editor::MoveUp, window, cx);
         editor.insert("new text\n", window, cx);
     });
 
@@ -1674,18 +1674,18 @@ async fn test_unsetting_breakpoints_on_clear_breakpoint_action(
     });
 
     first_editor.update_in(cx, |editor, window, cx| {
-        editor.move_down(&zed_actions::editor::MoveDown, window, cx);
+        editor.move_down(&codecraft_actions::editor::MoveDown, window, cx);
         editor.toggle_breakpoint(&actions::ToggleBreakpoint, window, cx);
-        editor.move_down(&zed_actions::editor::MoveDown, window, cx);
-        editor.move_down(&zed_actions::editor::MoveDown, window, cx);
+        editor.move_down(&codecraft_actions::editor::MoveDown, window, cx);
+        editor.move_down(&codecraft_actions::editor::MoveDown, window, cx);
         editor.toggle_breakpoint(&actions::ToggleBreakpoint, window, cx);
     });
 
     second_editor.update_in(cx, |editor, window, cx| {
         editor.toggle_breakpoint(&actions::ToggleBreakpoint, window, cx);
-        editor.move_down(&zed_actions::editor::MoveDown, window, cx);
-        editor.move_down(&zed_actions::editor::MoveDown, window, cx);
-        editor.move_down(&zed_actions::editor::MoveDown, window, cx);
+        editor.move_down(&codecraft_actions::editor::MoveDown, window, cx);
+        editor.move_down(&codecraft_actions::editor::MoveDown, window, cx);
+        editor.move_down(&codecraft_actions::editor::MoveDown, window, cx);
         editor.toggle_breakpoint(&actions::ToggleBreakpoint, window, cx);
     });
 

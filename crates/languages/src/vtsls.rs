@@ -458,7 +458,7 @@ mod tests {
 
         // Node discovery uses a process-global data directory.
         cx.executor().allow_parking();
-        if std::env::var_os("ZED_VTSLS_TEST_CHILD").is_none() {
+        if std::env::var_os("CODECRAFT_VTSLS_TEST_CHILD").is_none() {
             let output =
                 smol::process::Command::new(std::env::current_exe().expect("test executable"))
                     .args([
@@ -466,7 +466,7 @@ mod tests {
                         "vtsls::tests::cached_vtsls_starts_when_update_lookup_is_denied",
                         "--nocapture",
                     ])
-                    .env("ZED_VTSLS_TEST_CHILD", "1")
+                    .env("CODECRAFT_VTSLS_TEST_CHILD", "1")
                     .env("ITERATIONS", "1")
                     .output()
                     .await

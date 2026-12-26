@@ -714,7 +714,7 @@ pub struct StdioTransport {
 }
 
 impl StdioTransport {
-    // #[allow(dead_code, reason = "This is used in non test builds of Zed")]
+    // #[allow(dead_code, reason = "This is used in non test builds of CodeCraft")]
     async fn start(
         binary: &DebugAdapterBinary,
         log_handlers: LogHandlers,
@@ -722,7 +722,7 @@ impl StdioTransport {
     ) -> Result<Self> {
         let Some(binary_command) = &binary.command else {
             bail!(
-                "When using the `stdio` transport, the path to a debug adapter binary must be set by Zed."
+                "When using the `stdio` transport, the path to a debug adapter binary must be set by CodeCraft."
             );
         };
         let mut command = util::command::new_std_command(&binary_command);
@@ -1160,7 +1160,7 @@ mod tests {
             ("".into(), json!("wrong")),
             ("{name".into(), json!("wrong")),
             ("msg".into(), json!("boom")),
-            ("name".into(), json!("zed")),
+            ("name".into(), json!("codecraft")),
             ("number".into(), json!(42)),
             ("enabled".into(), json!(true)),
         ]);
@@ -1168,7 +1168,7 @@ mod tests {
         assert_eq!(interpolate_message("{msg}".into(), &variables), "boom");
         assert_eq!(
             interpolate_message("{name} says {msg}, {name}".into(), &variables),
-            "zed says boom, zed"
+            "codecraft says boom, codecraft"
         );
         assert_eq!(
             interpolate_message("{number} {enabled}".into(), &variables),
@@ -1186,7 +1186,7 @@ mod tests {
         );
         assert_eq!(
             interpolate_message("stray } {name}".into(), &variables),
-            "stray } zed"
+            "stray } codecraft"
         );
         assert_eq!(
             interpolate_message("nested {{name}}".into(), &variables),

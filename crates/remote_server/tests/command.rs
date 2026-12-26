@@ -622,11 +622,15 @@ fn test_remote_command_launcher_expands_home_in_shell() -> Result<()> {
         };
         let exec = format!(
             "cd && {}",
-            home_stdio_launcher_command(ShellKind::Posix, None, ".local/share/zed/remote server")?
+            home_stdio_launcher_command(
+                ShellKind::Posix,
+                None,
+                ".local/share/codecraft/remote server"
+            )?
         );
         assert_eq!(
             exec,
-            "cd && exec \"$HOME\"/'.local/share/zed/remote server' exec"
+            "cd && exec \"$HOME\"/'.local/share/codecraft/remote server' exec"
         );
         let mut child = shell_launcher(home.path(), &exec).spawn()?;
         child
@@ -759,7 +763,7 @@ fn test_remote_command_launcher_expands_home_in_nushell() -> Result<()> {
                 home_stdio_launcher_command(
                     ShellKind::Nushell,
                     home_dir.as_deref(),
-                    ".local/share/zed/remote server"
+                    ".local/share/codecraft/remote server"
                 )?
             );
             let mut child = Command::new(nu)
@@ -817,7 +821,7 @@ fn test_remote_command_launcher_survives_local_nushell() -> Result<()> {
                 home_stdio_launcher_command(
                     ShellKind::Posix,
                     home_dir.as_deref(),
-                    ".local/share/zed/remote server"
+                    ".local/share/codecraft/remote server"
                 )?
             );
             let remote_shell = [String::from("-c"), exec.clone()];
@@ -880,7 +884,7 @@ fn test_staged_remote_command() -> Result<()> {
                 home_staged_launcher_command(
                     ShellKind::Posix,
                     None,
-                    ".local/share/zed/remote server",
+                    ".local/share/codecraft/remote server",
                     &hex_path(socket),
                     token,
                 )?
@@ -890,11 +894,11 @@ fn test_staged_remote_command() -> Result<()> {
             program: String::from("/bin/sh"),
             args: vec![
                 String::from("-c"),
-                String::from(r#"printf '%s|%s|' "$ZED_ENV_TEST" "$PWD"; exec cat"#),
+                String::from(r#"printf '%s|%s|' "$CODECRAFT_ENV_TEST" "$PWD"; exec cat"#),
             ],
             env: HashMap::from_iter([(
-                String::from("ZED_ENV_TEST"),
-                String::from("zed-terminal-canary"),
+                String::from("CODECRAFT_ENV_TEST"),
+                String::from("codecraft-terminal-canary"),
             )]),
             working_dir: None,
         };
@@ -911,7 +915,7 @@ fn test_staged_remote_command() -> Result<()> {
             (
                 Some(0),
                 format!(
-                    "zed-terminal-canary|{}|terminal input",
+                    "codecraft-terminal-canary|{}|terminal input",
                     working_dir.display()
                 ),
             ),
@@ -934,7 +938,7 @@ fn test_staged_remote_command() -> Result<()> {
         staged_commands.stage(
             "missing",
             &RemoteCommand {
-                program: String::from("/nonexistent/zed-shell"),
+                program: String::from("/nonexistent/codecraft-shell"),
                 args: Vec::new(),
                 env: HashMap::default(),
                 working_dir: None,
@@ -1031,7 +1035,7 @@ fn launcher() -> Command {
 }
 
 fn install_helper(home: &std::path::Path) -> Result<String> {
-    let helper_directory = home.join(".local/share/zed");
+    let helper_directory = home.join(".local/share/codecraft");
     std::fs::create_dir_all(&helper_directory)?;
     let helper = helper_directory.join("remote server");
     std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_remote-server"), &helper)?;

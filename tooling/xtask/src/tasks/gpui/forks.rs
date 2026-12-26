@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result, ensure};
 use guppy::graph::{DependencyDirection, ExternalSource, PackageSet};
 use serde::Deserialize;
 
-use super::{crate_graph::is_zed_fork, publish_plan::Repository};
+use super::{crate_graph::is_codecraft_fork, publish_plan::Repository};
 
 pub(super) type Forks = BTreeMap<String, String>;
 
@@ -54,7 +54,7 @@ pub(super) fn discover(dependencies: &PackageSet<'_>) -> Result<Forks> {
         .packages(DependencyDirection::Forward)
         .filter_map(|package| {
             let source = package.source();
-            if is_zed_fork(source) {
+            if is_codecraft_fork(source) {
                 return None;
             }
             match source.parse_external()? {
@@ -119,7 +119,7 @@ pub(super) fn discover(dependencies: &PackageSet<'_>) -> Result<Forks> {
             }
             [] => {}
             _ => anyhow::bail!(
-                "multiple Zed Zippy-accessible forks match {source}: {}",
+                "multiple CodeCraft Zippy-accessible forks match {source}: {}",
                 candidates.join(", ")
             ),
         }

@@ -1241,7 +1241,7 @@ impl RatePredictionsModal {
                         (IconName::Code, "LSP Completion Accepted")
                     }
                     PredictEditsRequestTrigger::PredictionAccepted => {
-                        (IconName::ZedPredict, "Prediction Accepted")
+                        (IconName::CodecraftPredict, "Prediction Accepted")
                     }
                     PredictEditsRequestTrigger::PredictionPartiallyAccepted => {
                         (IconName::CheckDouble, "Prediction Partially Accepted")

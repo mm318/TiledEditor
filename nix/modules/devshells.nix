@@ -5,8 +5,8 @@
     let
       # NOTE: Duplicated because this is in a separate flake-parts partition
       # than ./packages.nix
-      mkZed = import ../toolchain.nix { inherit inputs; };
-      zed-editor = mkZed pkgs;
+      mkCodecraft = import ../toolchain.nix { inherit inputs; };
+      codecraft-editor = mkCodecraft pkgs;
 
       # mdBook pinned to 0.4.40 via a dedicated nixpkgs input, because the docs
       # rely on behavior that newer mdBook releases break (see
@@ -19,18 +19,18 @@
       # the `MDBOOK_*` env vars below so `mdbook build docs` doesn't have to
       # compile the preprocessor on every run.
       #
-      # We reuse `zed-editor`'s crane builder and shared arguments (exposed via
+      # We reuse `codecraft-editor`'s crane builder and shared arguments (exposed via
       # `passthru`) rather than `overrideAttrs`, because crane bakes
       # `cargoExtraArgs` into the build command at evaluation time.
-      docs-preprocessor = zed-editor.passthru.craneLib.buildPackage (
-        zed-editor.passthru.commonArgs
+      docs-preprocessor = codecraft-editor.passthru.craneLib.buildPackage (
+        codecraft-editor.passthru.commonArgs
         // {
-          inherit (zed-editor.passthru) cargoArtifacts;
-          pname = "zed-docs-preprocessor";
+          inherit (codecraft-editor.passthru) cargoArtifacts;
+          pname = "codecraft-docs-preprocessor";
           cargoExtraArgs = "-p docs_preprocessor --locked";
           dontUseCmakeConfigure = true;
           meta = {
-            description = "mdBook preprocessor and postprocessor for the Zed docs";
+            description = "mdBook preprocessor and postprocessor for the CodeCraft docs";
             mainProgram = "docs-preprocessor";
           };
         }
@@ -42,7 +42,7 @@
       corgi = (import "${inputs.corgi-src}/nix/toolchain.nix" { inherit inputs; }) pkgs;
 
       baseEnv =
-        (zed-editor.overrideAttrs (attrs: {
+        (codecraft-editor.overrideAttrs (attrs: {
           passthru.env = attrs.env;
         })).env; # exfil `env`; it's not in drvAttrs
 
@@ -62,9 +62,9 @@
           '';
       };
 
-      defaultShell = (pkgs.mkShell.override { inherit (zed-editor) stdenv; }) {
-        name = "zed-editor-dev";
-        inputsFrom = [ zed-editor ];
+      defaultShell = (pkgs.mkShell.override { inherit (codecraft-editor) stdenv; }) {
+        name = "codecraft-editor-dev";
+        inputsFrom = [ codecraft-editor ];
 
         shellHook = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
           # The pkg-config setup hook replaces PKG_CONFIG with a relative command,
@@ -81,10 +81,10 @@
             cargo-hakari
             cargo-shear
             cargo-zigbuild
-            # TODO: package protobuf-language-server for editing zed.proto
+            # TODO: package protobuf-language-server for editing codecraft.proto
             # TODO: add other tools used in our scripts
 
-            # `build.nix` adds this to the `zed-editor` wrapper (see `postFixup`)
+            # `build.nix` adds this to the `codecraft-editor` wrapper (see `postFixup`)
             # we'll just put it on `$PATH`:
             nodejs_22
             zig
@@ -109,7 +109,7 @@
         env =
           (removeAttrs baseEnv [
             "LK_CUSTOM_WEBRTC" # download the staticlib during the build as usual
-            "ZED_UPDATE_EXPLANATION" # allow auto-updates
+            "CODECRAFT_UPDATE_EXPLANATION" # allow auto-updates
             "CARGO_PROFILE" # let you specify the profile
             "TARGET_DIR"
           ])
@@ -126,12 +126,12 @@
 
             # Point mdBook at the prebuilt preprocessor/postprocessor binary
             # instead of `cargo run`. mdBook lowercases these keys and turns `_`
-            # into `-`, so they map to `preprocessor.zed-docs-preprocessor.command`
-            # and `output.zed-html.command` in `docs/book.toml`.
-            MDBOOK_PREPROCESSOR__ZED_DOCS_PREPROCESSOR__COMMAND = "${docs-preprocessor}/bin/docs-preprocessor";
-            MDBOOK_OUTPUT__ZED_HTML__COMMAND = "${docs-preprocessor}/bin/docs-preprocessor postprocess";
+            # into `-`, so they map to `preprocessor.codecraft-docs-preprocessor.command`
+            # and `output.codecraft-html.command` in `docs/book.toml`.
+            MDBOOK_PREPROCESSOR__CODECRAFT_DOCS_PREPROCESSOR__COMMAND = "${docs-preprocessor}/bin/docs-preprocessor";
+            MDBOOK_OUTPUT__CODECRAFT_HTML__COMMAND = "${docs-preprocessor}/bin/docs-preprocessor postprocess";
 
-            ZED_ZSTD_MUSL_LIB = "${pkgs.pkgsCross.musl64.pkgsStatic.zstd.out}/lib";
+            CODECRAFT_ZSTD_MUSL_LIB = "${pkgs.pkgsCross.musl64.pkgsStatic.zstd.out}/lib";
             # For aws-lc-sys musl cross-compilation
             CC_x86_64_unknown_linux_musl = "${muslCross.stdenv.cc}/bin/x86_64-unknown-linux-musl-gcc";
           }
@@ -140,7 +140,7 @@
             # dynamic loader, which NixOS does not have.
             CMAKE = "${pkgs.cmake}/bin/cmake";
             CORGI_RUST_TOOLCHAIN = "${rustToolchain}";
-            CORGI_CC = "${zed-editor.stdenv.cc}/bin/clang";
+            CORGI_CC = "${codecraft-editor.stdenv.cc}/bin/clang";
             CORGI_NATIVE_RUNTIME_ROOTS = pkgs.lib.concatStringsSep ":" [
               "${pkgs.pkg-config}"
               "${pkgs.cmake}"

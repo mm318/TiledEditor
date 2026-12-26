@@ -261,6 +261,7 @@ dependencies = [
  "clock",
  "cloud_api_types",
  "cloud_llm_client",
+ "codecraft_env_vars",
  "collections",
  "const_format",
  "context_server",
@@ -322,7 +323,6 @@ dependencies = [
  "uuid",
  "watch",
  "web_search",
- "zed_env_vars",
  "zlog",
  "zstd",
 ]
@@ -385,6 +385,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "client",
+ "codecraft_credentials_provider",
  "collections",
  "env_logger 0.11.8",
  "feature_flags",
@@ -411,7 +412,6 @@ dependencies = [
  "util",
  "uuid",
  "watch",
- "zed_credentials_provider",
 ]
 
 [[package]]
@@ -478,6 +478,7 @@ dependencies = [
  "client",
  "clock",
  "cloud_api_types",
+ "codecraft_actions",
  "collections",
  "command_palette_hooks",
  "component",
@@ -556,7 +557,6 @@ dependencies = [
  "vim",
  "watch",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -602,13 +602,13 @@ version = "0.1.0"
 dependencies = [
  "client",
  "cloud_api_types",
+ "codecraft_actions",
  "component",
  "gpui",
  "language_model",
  "smallvec",
  "telemetry",
  "ui",
- "zed_actions",
 ]
 
 [[package]]
@@ -1398,6 +1398,7 @@ dependencies = [
  "anyhow",
  "client",
  "clock",
+ "codecraft_actions",
  "ctor",
  "db",
  "futures 0.3.34",
@@ -1417,7 +1418,6 @@ dependencies = [
  "util",
  "which",
  "workspace",
- "zed_actions",
  "zlog",
 ]
 
@@ -1441,6 +1441,7 @@ dependencies = [
  "anyhow",
  "auto_update",
  "client",
+ "codecraft_actions",
  "db",
  "editor",
  "gpui",
@@ -1456,7 +1457,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -2195,6 +2195,7 @@ dependencies = [
  "agent",
  "agent_settings",
  "assets",
+ "codecraft_actions",
  "criterion",
  "editor",
  "futures 0.3.34",
@@ -2218,7 +2219,6 @@ dependencies = [
  "theme_settings",
  "ui",
  "util",
- "zed_actions",
 ]
 
 [[package]]
@@ -2690,6 +2690,7 @@ dependencies = [
 name = "call_hierarchy"
 version = "0.1.0"
 dependencies = [
+ "codecraft_actions",
  "editor",
  "futures 0.3.34",
  "fuzzy",
@@ -2709,7 +2710,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -3097,6 +3097,7 @@ dependencies = [
  "cloud_api_client",
  "cloud_api_types",
  "cloud_llm_client",
+ "codecraft_credentials_provider",
  "collections",
  "credentials_provider",
  "derive_more",
@@ -3138,7 +3139,6 @@ dependencies = [
  "util",
  "windows 0.62.2",
  "worktree",
- "zed_credentials_provider",
 ]
 
 [[package]]
@@ -3224,6 +3224,214 @@ dependencies = [
 ]
 
 [[package]]
+name = "codecraft"
+version = "1.36.0"
+dependencies = [
+ "acp_thread",
+ "acp_tools",
+ "action_log",
+ "activity_indicator",
+ "agent",
+ "agent-client-protocol",
+ "agent_servers",
+ "agent_settings",
+ "agent_skills",
+ "agent_ui",
+ "anyhow",
+ "ashpd 0.13.5",
+ "askpass",
+ "assets",
+ "audio",
+ "auto_update",
+ "auto_update_ui",
+ "breadcrumbs",
+ "call",
+ "call_hierarchy",
+ "channel",
+ "chrono",
+ "clap",
+ "cli",
+ "client",
+ "clock",
+ "codecraft_actions",
+ "codecraft_credentials_provider",
+ "codecraft_env_vars",
+ "codestral",
+ "collab_ui",
+ "collections",
+ "command_palette",
+ "component_preview",
+ "copilot",
+ "copilot_chat",
+ "copilot_ui",
+ "crashes",
+ "dap_adapters",
+ "db",
+ "debug_adapter_extension",
+ "debugger_tools",
+ "debugger_ui",
+ "dev_container",
+ "diagnostics",
+ "edit_prediction",
+ "edit_prediction_ui",
+ "editor",
+ "encoding_selector",
+ "env_logger 0.11.8",
+ "etw_tracing",
+ "extension",
+ "extension_host",
+ "extensions_ui",
+ "feature_flags",
+ "feedback",
+ "file_finder",
+ "fs",
+ "futures 0.3.34",
+ "git",
+ "git_hosting_providers",
+ "git_ui",
+ "git_ui_core",
+ "go_to_line",
+ "gpui",
+ "gpui_http_client",
+ "gpui_platform",
+ "gpui_tokio",
+ "hang_telemetry",
+ "image",
+ "image_viewer",
+ "input_latency_ui",
+ "inspector_ui",
+ "install_cli",
+ "itertools 0.14.0",
+ "journal",
+ "json_schema_store",
+ "keymap_editor",
+ "language",
+ "language_extension",
+ "language_model",
+ "language_models",
+ "language_onboarding",
+ "language_selector",
+ "language_tools",
+ "languages",
+ "line_ending_selector",
+ "log",
+ "lsp_command_selector",
+ "lsp_locations",
+ "managed_resources",
+ "markdown",
+ "markdown_preview",
+ "menu",
+ "migrator",
+ "mimalloc",
+ "miniprofiler_ui",
+ "nix 0.30.1",
+ "notifications",
+ "onboarding",
+ "outline",
+ "outline_panel",
+ "parking_lot",
+ "paths",
+ "picker",
+ "pkg-config",
+ "pretty_assertions",
+ "profiling",
+ "project",
+ "project_bookmarks",
+ "project_panel",
+ "project_symbols",
+ "proto",
+ "rayon",
+ "recent_projects",
+ "release_channel",
+ "remote",
+ "remote_server",
+ "repl",
+ "reqwest_client",
+ "rope",
+ "sandbox",
+ "sandbox_linux",
+ "search",
+ "semver",
+ "serde",
+ "serde_json",
+ "session",
+ "settings",
+ "settings_profile_selector",
+ "settings_ui",
+ "sidebar",
+ "smol",
+ "snippet_provider",
+ "snippets_ui",
+ "svg_preview",
+ "sysinfo 0.39.6",
+ "system_specs",
+ "tab_switcher",
+ "tabular_data_preview",
+ "tasks_ui",
+ "telemetry",
+ "telemetry_events",
+ "tempfile",
+ "terminal_view",
+ "theme",
+ "theme_extension",
+ "theme_selector",
+ "theme_settings",
+ "time",
+ "time_format",
+ "title_bar",
+ "toolchain_selector",
+ "tracing",
+ "ui",
+ "ui_prompt",
+ "url",
+ "urlencoding",
+ "util",
+ "uuid",
+ "vim",
+ "vim_mode_setting",
+ "web_search",
+ "web_search_providers",
+ "which_key",
+ "windows 0.62.2",
+ "windows_resources",
+ "workspace",
+ "zed-reqwest",
+ "zlog",
+ "zlog_settings",
+ "ztracing",
+]
+
+[[package]]
+name = "codecraft_actions"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "schemars 1.0.4",
+ "serde",
+ "util",
+]
+
+[[package]]
+name = "codecraft_credentials_provider"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "credentials_provider",
+ "futures 0.3.34",
+ "gpui",
+ "paths",
+ "release_channel",
+ "serde_json",
+]
+
+[[package]]
+name = "codecraft_env_vars"
+version = "0.1.0"
+dependencies = [
+ "env_var",
+]
+
+[[package]]
 name = "codespan-reporting"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3239,6 +3447,7 @@ name = "codestral"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "codecraft_credentials_provider",
  "edit_prediction",
  "edit_prediction_types",
  "futures 0.3.34",
@@ -3252,7 +3461,6 @@ dependencies = [
  "serde",
  "serde_json",
  "text",
- "zed_credentials_provider",
  "zeta_prompt",
 ]
 
@@ -3275,6 +3483,7 @@ dependencies = [
  "client",
  "clock",
  "cloud_api_types",
+ "codecraft_actions",
  "collab",
  "collab_ui",
  "collections",
@@ -3350,7 +3559,6 @@ dependencies = [
  "uuid",
  "workspace",
  "worktree",
- "zed_actions",
  "zlog",
 ]
 
@@ -3362,6 +3570,7 @@ dependencies = [
  "call",
  "channel",
  "client",
+ "codecraft_actions",
  "collections",
  "db",
  "editor",
@@ -3388,7 +3597,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -3438,6 +3646,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "client",
+ "codecraft_actions",
  "command_palette_hooks",
  "db",
  "editor",
@@ -3459,7 +3668,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -4715,6 +4923,7 @@ name = "db"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "codecraft_env_vars",
  "gpui",
  "indoc",
  "inventory",
@@ -4726,7 +4935,6 @@ dependencies = [
  "tempfile",
  "util",
  "uuid",
- "zed_env_vars",
 ]
 
 [[package]]
@@ -4784,6 +4992,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
+ "codecraft_actions",
  "collections",
  "command_palette_hooks",
  "ctor",
@@ -4831,7 +5040,6 @@ dependencies = [
  "unindent",
  "util",
  "workspace",
- "zed_actions",
  "zlog",
 ]
 
@@ -4968,6 +5176,7 @@ name = "diagnostics"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "codecraft_actions",
  "collections",
  "ctor",
  "editor",
@@ -4991,7 +5200,6 @@ dependencies = [
  "unindent",
  "util",
  "workspace",
- "zed_actions",
  "zlog",
 ]
 
@@ -5270,6 +5478,8 @@ dependencies = [
  "cloud_api_client",
  "cloud_api_types",
  "cloud_llm_client",
+ "codecraft_actions",
+ "codecraft_credentials_provider",
  "collections",
  "copilot",
  "copilot_ui",
@@ -5318,8 +5528,6 @@ dependencies = [
  "uuid",
  "workspace",
  "worktree",
- "zed_actions",
- "zed_credentials_provider",
  "zeta_prompt",
  "zlog",
  "zstd",
@@ -5444,6 +5652,8 @@ dependencies = [
  "buffer_diff",
  "client",
  "cloud_llm_client",
+ "codecraft_actions",
+ "codecraft_credentials_provider",
  "codestral",
  "command_palette_hooks",
  "copilot",
@@ -5471,8 +5681,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
- "zed_credentials_provider",
  "zeta_prompt",
 ]
 
@@ -5488,6 +5696,7 @@ dependencies = [
  "buffer_diff",
  "client",
  "clock",
+ "codecraft_actions",
  "collections",
  "convert_case 0.11.0",
  "ctor",
@@ -5558,7 +5767,6 @@ dependencies = [
  "uuid",
  "vim_mode_setting",
  "workspace",
- "zed_actions",
  "zlog",
  "ztracing",
 ]
@@ -6160,6 +6368,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "cloud_api_types",
+ "codecraft_actions",
  "collections",
  "command_palette_hooks",
  "component",
@@ -6192,7 +6401,6 @@ dependencies = [
  "util",
  "vim_mode_setting",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -6302,13 +6510,13 @@ name = "feedback"
 version = "0.1.0"
 dependencies = [
  "client",
+ "codecraft_actions",
  "extension_host",
  "gpui",
  "system_specs",
  "urlencoding",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -6338,6 +6546,7 @@ dependencies = [
  "anyhow",
  "channel",
  "client",
+ "codecraft_actions",
  "collections",
  "ctor",
  "editor",
@@ -6363,7 +6572,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
  "zlog",
 ]
 
@@ -7146,6 +7354,7 @@ dependencies = [
  "buffer_diff",
  "call",
  "client",
+ "codecraft_actions",
  "collections",
  "component",
  "ctor",
@@ -7202,7 +7411,6 @@ dependencies = [
  "util",
  "watch",
  "workspace",
- "zed_actions",
  "zlog",
  "ztracing",
 ]
@@ -7214,6 +7422,7 @@ dependencies = [
  "anyhow",
  "askpass",
  "buffer_diff",
+ "codecraft_actions",
  "collections",
  "ctor",
  "db",
@@ -7245,7 +7454,6 @@ dependencies = [
  "util",
  "watch",
  "workspace",
- "zed_actions",
  "zeroize",
  "zlog",
  "ztracing",
@@ -9022,6 +9230,7 @@ name = "inspector_ui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "codecraft_actions",
  "command_palette_hooks",
  "editor",
  "fs",
@@ -9040,7 +9249,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -9594,6 +9802,7 @@ name = "keymap_editor"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "codecraft_actions",
  "collections",
  "command_palette",
  "db",
@@ -9622,7 +9831,6 @@ dependencies = [
  "ui_input",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -9851,6 +10059,7 @@ name = "language_model_selector"
 version = "0.1.0"
 dependencies = [
  "agent_settings",
+ "codecraft_actions",
  "collections",
  "fs",
  "fuzzy",
@@ -9860,7 +10069,6 @@ dependencies = [
  "picker",
  "settings",
  "ui",
- "zed_actions",
 ]
 
 [[package]]
@@ -9986,6 +10194,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "client",
+ "codecraft_actions",
  "collections",
  "command_palette_hooks",
  "ctor",
@@ -10012,7 +10221,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
  "zlog",
 ]
 
@@ -10826,6 +11034,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "buffer_diff",
+ "codecraft_actions",
  "db",
  "editor",
  "fs",
@@ -10842,7 +11051,6 @@ dependencies = [
  "urlencoding",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -11598,6 +11806,7 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 name = "miniprofiler_ui"
 version = "0.1.0"
 dependencies = [
+ "codecraft_actions",
  "command_palette_hooks",
  "gpui",
  "rpc",
@@ -11607,7 +11816,6 @@ dependencies = [
  "theme_settings",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -11964,6 +12172,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "client",
+ "codecraft_actions",
  "component",
  "futures-lite 2.6.1",
  "gpui",
@@ -11973,7 +12182,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -12693,6 +12901,7 @@ dependencies = [
  "anyhow",
  "client",
  "cloud_api_types",
+ "codecraft_actions",
  "collections",
  "component",
  "db",
@@ -12714,7 +12923,6 @@ dependencies = [
  "util",
  "vim_mode_setting",
  "workspace",
- "zed_actions",
  "zlog",
 ]
 
@@ -13007,6 +13215,7 @@ dependencies = [
 name = "outline"
 version = "0.1.0"
 dependencies = [
+ "codecraft_actions",
  "editor",
  "futures 0.3.34",
  "fuzzy_nucleo",
@@ -13025,7 +13234,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -13035,6 +13243,7 @@ dependencies = [
  "anyhow",
  "async-channel 2.5.0",
  "buffer_diff",
+ "codecraft_actions",
  "collections",
  "db",
  "editor",
@@ -13061,7 +13270,6 @@ dependencies = [
  "util",
  "workspace",
  "worktree",
- "zed_actions",
 ]
 
 [[package]]
@@ -14027,6 +14235,7 @@ name = "picker"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "codecraft_actions",
  "db",
  "editor",
  "gpui",
@@ -14043,7 +14252,6 @@ dependencies = [
  "ui_input",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -14171,6 +14379,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 name = "platform_title_bar"
 version = "0.1.0"
 dependencies = [
+ "codecraft_actions",
  "gpui",
  "project",
  "settings",
@@ -14180,7 +14389,6 @@ dependencies = [
  "ui",
  "windows 0.62.2",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -14579,6 +14787,7 @@ dependencies = [
  "buffer_diff",
  "client",
  "clock",
+ "codecraft_credentials_provider",
  "collections",
  "context_server",
  "credentials_provider",
@@ -14647,7 +14856,6 @@ dependencies = [
  "wax",
  "which",
  "worktree",
- "zed_credentials_provider",
  "zeroize",
  "zlog",
  "ztracing",
@@ -14705,6 +14913,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "client",
+ "codecraft_actions",
  "collections",
  "criterion",
  "editor",
@@ -14739,7 +14948,6 @@ dependencies = [
  "util",
  "workspace",
  "worktree",
- "zed_actions",
 ]
 
 [[package]]
@@ -15516,6 +15724,7 @@ dependencies = [
  "anyhow",
  "askpass",
  "chrono",
+ "codecraft_actions",
  "db",
  "dev_container",
  "editor",
@@ -15549,7 +15758,6 @@ dependencies = [
  "windows-registry 0.6.1",
  "workspace",
  "worktree",
- "zed_actions",
 ]
 
 [[package]]
@@ -15826,6 +16034,7 @@ dependencies = [
  "async-tungstenite",
  "base64 0.22.1",
  "client",
+ "codecraft_actions",
  "collections",
  "command_palette_hooks",
  "editor",
@@ -15870,7 +16079,6 @@ dependencies = [
  "util",
  "uuid",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -16732,6 +16940,7 @@ dependencies = [
  "any_vec",
  "anyhow",
  "bitflags 2.13.2",
+ "codecraft_actions",
  "collections",
  "db",
  "editor",
@@ -16763,7 +16972,6 @@ dependencies = [
  "util",
  "util_macros",
  "workspace",
- "zed_actions",
  "ztracing",
 ]
 
@@ -17142,6 +17350,7 @@ dependencies = [
 name = "settings_profile_selector"
 version = "0.1.0"
 dependencies = [
+ "codecraft_actions",
  "editor",
  "fuzzy",
  "gpui",
@@ -17154,7 +17363,6 @@ dependencies = [
  "theme_settings",
  "ui",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -17168,6 +17376,8 @@ dependencies = [
  "audio",
  "client",
  "cloud_api_types",
+ "codecraft_actions",
+ "codecraft_credentials_provider",
  "codestral",
  "collections",
  "component",
@@ -17218,8 +17428,6 @@ dependencies = [
  "url",
  "util",
  "workspace",
- "zed_actions",
- "zed_credentials_provider",
 ]
 
 [[package]]
@@ -17347,6 +17555,7 @@ dependencies = [
  "chrono",
  "client",
  "clock",
+ "codecraft_actions",
  "db",
  "editor",
  "extension",
@@ -17381,7 +17590,6 @@ dependencies = [
  "unicode-segmentation",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -18245,6 +18453,7 @@ dependencies = [
 name = "svg_preview"
 version = "0.1.0"
 dependencies = [
+ "codecraft_actions",
  "file_icons",
  "gpui",
  "language",
@@ -18252,7 +18461,6 @@ dependencies = [
  "project",
  "ui",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -18616,6 +18824,7 @@ name = "task"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "codecraft_actions",
  "collections",
  "gpui",
  "hex",
@@ -18629,7 +18838,6 @@ dependencies = [
  "sha2 0.10.9",
  "shellexpand",
  "util",
- "zed_actions",
 ]
 
 [[package]]
@@ -18637,6 +18845,7 @@ name = "tasks_ui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "codecraft_actions",
  "collections",
  "editor",
  "file_icons",
@@ -18659,7 +18868,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -18775,6 +18983,7 @@ dependencies = [
  "anyhow",
  "async-recursion",
  "breadcrumbs",
+ "codecraft_actions",
  "collections",
  "db",
  "dirs",
@@ -18805,7 +19014,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -18887,6 +19095,7 @@ dependencies = [
 name = "theme_selector"
 version = "0.1.0"
 dependencies = [
+ "codecraft_actions",
  "editor",
  "fs",
  "fuzzy",
@@ -18902,7 +19111,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -19128,6 +19336,7 @@ dependencies = [
  "chrono",
  "client",
  "cloud_api_types",
+ "codecraft_actions",
  "command_palette_hooks",
  "db",
  "fs",
@@ -19154,7 +19363,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -20353,6 +20561,7 @@ dependencies = [
  "anyhow",
  "async-compat",
  "async-trait",
+ "codecraft_actions",
  "collections",
  "command_palette",
  "command_palette_hooks",
@@ -20397,7 +20606,6 @@ dependencies = [
  "util_macros",
  "vim_mode_setting",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -21487,6 +21695,7 @@ dependencies = [
 name = "which_key"
 version = "0.1.0"
 dependencies = [
+ "codecraft_actions",
  "collections",
  "command_palette",
  "gpui",
@@ -21498,7 +21707,6 @@ dependencies = [
  "util",
  "vim_mode_setting",
  "workspace",
- "zed_actions",
 ]
 
 [[package]]
@@ -22630,6 +22838,7 @@ dependencies = [
  "chrono",
  "client",
  "clock",
+ "codecraft_actions",
  "collections",
  "component",
  "ctor",
@@ -22675,7 +22884,6 @@ dependencies = [
  "url",
  "util",
  "uuid",
- "zed_actions",
  "zlog",
 ]
 
@@ -23194,184 +23402,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "zed"
-version = "1.36.0"
-dependencies = [
- "acp_thread",
- "acp_tools",
- "action_log",
- "activity_indicator",
- "agent",
- "agent-client-protocol",
- "agent_servers",
- "agent_settings",
- "agent_skills",
- "agent_ui",
- "anyhow",
- "ashpd 0.13.5",
- "askpass",
- "assets",
- "audio",
- "auto_update",
- "auto_update_ui",
- "breadcrumbs",
- "call",
- "call_hierarchy",
- "channel",
- "chrono",
- "clap",
- "cli",
- "client",
- "clock",
- "codestral",
- "collab_ui",
- "collections",
- "command_palette",
- "component_preview",
- "copilot",
- "copilot_chat",
- "copilot_ui",
- "crashes",
- "dap_adapters",
- "db",
- "debug_adapter_extension",
- "debugger_tools",
- "debugger_ui",
- "dev_container",
- "diagnostics",
- "edit_prediction",
- "edit_prediction_ui",
- "editor",
- "encoding_selector",
- "env_logger 0.11.8",
- "etw_tracing",
- "extension",
- "extension_host",
- "extensions_ui",
- "feature_flags",
- "feedback",
- "file_finder",
- "fs",
- "futures 0.3.34",
- "git",
- "git_hosting_providers",
- "git_ui",
- "git_ui_core",
- "go_to_line",
- "gpui",
- "gpui_http_client",
- "gpui_platform",
- "gpui_tokio",
- "hang_telemetry",
- "image",
- "image_viewer",
- "input_latency_ui",
- "inspector_ui",
- "install_cli",
- "itertools 0.14.0",
- "journal",
- "json_schema_store",
- "keymap_editor",
- "language",
- "language_extension",
- "language_model",
- "language_models",
- "language_onboarding",
- "language_selector",
- "language_tools",
- "languages",
- "line_ending_selector",
- "log",
- "lsp_command_selector",
- "lsp_locations",
- "managed_resources",
- "markdown",
- "markdown_preview",
- "menu",
- "migrator",
- "mimalloc",
- "miniprofiler_ui",
- "nix 0.30.1",
- "notifications",
- "onboarding",
- "outline",
- "outline_panel",
- "parking_lot",
- "paths",
- "picker",
- "pkg-config",
- "pretty_assertions",
- "profiling",
- "project",
- "project_bookmarks",
- "project_panel",
- "project_symbols",
- "proto",
- "rayon",
- "recent_projects",
- "release_channel",
- "remote",
- "remote_server",
- "repl",
- "reqwest_client",
- "rope",
- "sandbox",
- "sandbox_linux",
- "search",
- "semver",
- "serde",
- "serde_json",
- "session",
- "settings",
- "settings_profile_selector",
- "settings_ui",
- "sidebar",
- "smol",
- "snippet_provider",
- "snippets_ui",
- "svg_preview",
- "sysinfo 0.39.6",
- "system_specs",
- "tab_switcher",
- "tabular_data_preview",
- "tasks_ui",
- "telemetry",
- "telemetry_events",
- "tempfile",
- "terminal_view",
- "theme",
- "theme_extension",
- "theme_selector",
- "theme_settings",
- "time",
- "time_format",
- "title_bar",
- "toolchain_selector",
- "tracing",
- "ui",
- "ui_prompt",
- "url",
- "urlencoding",
- "util",
- "uuid",
- "vim",
- "vim_mode_setting",
- "web_search",
- "web_search_providers",
- "which_key",
- "windows 0.62.2",
- "windows_resources",
- "workspace",
- "zed-reqwest",
- "zed_actions",
- "zed_credentials_provider",
- "zed_env_vars",
- "zlog",
- "zlog_settings",
- "ztracing",
-]
-
-[[package]]
 name = "zed-font-kit"
 version = "0.14.1-zed"
 source = "git+https://github.com/zed-industries/font-kit?rev=94b0f28166665e8fd2f53ff6d268a14955c82269#94b0f28166665e8fd2f53ff6d268a14955c82269"
@@ -23470,36 +23500,6 @@ dependencies = [
  "x11rb",
  "xim-ctext",
  "xim-parser",
-]
-
-[[package]]
-name = "zed_actions"
-version = "0.1.0"
-dependencies = [
- "gpui",
- "schemars 1.0.4",
- "serde",
- "util",
-]
-
-[[package]]
-name = "zed_credentials_provider"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "credentials_provider",
- "futures 0.3.34",
- "gpui",
- "paths",
- "release_channel",
- "serde_json",
-]
-
-[[package]]
-name = "zed_env_vars"
-version = "0.1.0"
-dependencies = [
- "env_var",
 ]
 
 [[package]]

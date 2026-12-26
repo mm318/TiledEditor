@@ -128,11 +128,11 @@ pub fn meta_with_tool_name(tool_name: &str) -> acp_v2::Meta {
 pub const COMMAND_CATEGORY_META_KEY: &str = "command_category";
 
 /// The source category of a slash command, used to group commands in the
-/// completion popup. Only the native Zed agent annotates its commands; commands
+/// completion popup. Only the native CodeCraft agent annotates its commands; commands
 /// from external ACP agents carry no category and are grouped on their own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommandCategory {
-    /// Built-in Zed agent commands (e.g. `/compact`).
+    /// Built-in CodeCraft agent commands (e.g. `/compact`).
     Native,
     /// Commands sourced from MCP server prompts.
     Mcp,
@@ -1608,7 +1608,7 @@ impl ToolCall {
         self.authorization
     }
 
-    /// Whether Zed may stop this tool call with `tool_call/cancel`: the agent advertises it
+    /// Whether CodeCraft may stop this tool call with `tool_call/cancel`: the agent advertises it
     /// and the tool call hasn't finished.
     pub fn can_cancel(&self) -> bool {
         self.advertises_cancel
@@ -2149,7 +2149,7 @@ impl From<acp_v1::ToolCallStatus> for ToolCallStatus {
     }
 }
 
-/// Whether Zed can render a form property. Unknown property types and multi-select items
+/// Whether CodeCraft can render a form property. Unknown property types and multi-select items
 /// can't be rendered.
 pub fn is_renderable_elicitation_property(property: &acp_v2::ElicitationPropertySchema) -> bool {
     match property {
@@ -2165,8 +2165,8 @@ pub fn is_renderable_elicitation_property(property: &acp_v2::ElicitationProperty
     }
 }
 
-/// A form Zed can't render is rejected with `-32602` rather than answered with `decline` or
-/// `cancel`, which would report a choice the user never made. Optional properties Zed can't
+/// A form CodeCraft can't render is rejected with `-32602` rather than answered with `decline` or
+/// `cancel`, which would report a choice the user never made. Optional properties CodeCraft can't
 /// render are left out of the form instead.
 fn validate_form_schema(schema: &acp_v2::ElicitationSchema) -> Result<(), acp_v2::Error> {
     let unrenderable = |reason: String| Err(acp_v2::Error::invalid_params().data(reason));
@@ -3846,7 +3846,7 @@ impl TokenUsage {
             return TokenUsageRatio::Normal;
         };
         #[cfg(debug_assertions)]
-        let warning_threshold: f32 = std::env::var("ZED_THREAD_WARNING_THRESHOLD")
+        let warning_threshold: f32 = std::env::var("CODECRAFT_THREAD_WARNING_THRESHOLD")
             .unwrap_or(TOKEN_USAGE_WARNING_THRESHOLD.to_string())
             .parse()
             .unwrap();
@@ -4340,7 +4340,7 @@ impl AcpThread {
         }
     }
 
-    /// Marks an ACP subagent session, whose work its parent agent owns. Zed cannot
+    /// Marks an ACP subagent session, whose work its parent agent owns. CodeCraft cannot
     /// submit prompts to it, and its foreground state is unconfirmed until the agent
     /// reports one.
     pub fn agent_owned(mut self) -> Self {
@@ -4350,8 +4350,8 @@ impl AcpThread {
         self
     }
 
-    /// Marks a subagent session whose parent runs in Zed, such as a native subagent. Unlike
-    /// `agent_owned`, Zed still submits its prompts.
+    /// Marks a subagent session whose parent runs in CodeCraft, such as a native subagent. Unlike
+    /// `agent_owned`, CodeCraft still submits its prompts.
     pub fn set_subagent_association(&mut self, association: subagents::SubagentAssociation) {
         self.subagent_association = Some(association);
     }
@@ -4651,7 +4651,7 @@ impl AcpThread {
         }
     }
 
-    /// Whether the agent reports this session's foreground state, rather than Zed
+    /// Whether the agent reports this session's foreground state, rather than CodeCraft
     /// deriving it from its own prompt turns.
     pub fn uses_reported_activity(&self) -> bool {
         !matches!(
@@ -4688,7 +4688,7 @@ impl AcpThread {
 
     /// Restores the outcomes a subagent reported before it was saved, each with the entry
     /// count when it was reported, after its entries have been replayed. The last one is
-    /// also its current state, unless entries followed it, as when Zed quit mid-run.
+    /// also its current state, unless entries followed it, as when CodeCraft quit mid-run.
     pub fn restore_subagent_outcomes(
         &mut self,
         outcomes: Vec<(usize, acp_v2::StateUpdate)>,
@@ -12906,7 +12906,7 @@ mod tests {
             thread.update_session_state(running(), cx).expect("running");
         });
 
-        // Zed did not cancel this subagent: its work stopped with an ancestor's.
+        // CodeCraft did not cancel this subagent: its work stopped with an ancestor's.
         thread.update(cx, |thread, cx| {
             thread
                 .update_session_state(idle_with(acp_v2::StopReason::Cancelled), cx)
@@ -16371,7 +16371,9 @@ mod tests {
             .unwrap();
 
         thread
-            .update(cx, |thread, cx| thread.send_raw("Hello from Zed!", cx))
+            .update(cx, |thread, cx| {
+                thread.send_raw("Hello from CodeCraft!", cx)
+            })
             .await
             .unwrap();
 
@@ -16381,7 +16383,7 @@ mod tests {
             indoc! {r#"
             ## User
 
-            Hello from Zed!
+            Hello from CodeCraft!
 
             ## Assistant
 
@@ -16511,12 +16513,14 @@ mod tests {
             .unwrap();
 
         thread
-            .update(cx, |thread, cx| thread.send_raw("Hello from Zed!", cx))
+            .update(cx, |thread, cx| {
+                thread.send_raw("Hello from CodeCraft!", cx)
+            })
             .await
             .unwrap();
 
         let output = thread.read_with(cx, |thread, cx| thread.to_markdown(cx));
-        assert_eq!(output.matches("Hello from Zed!").count(), 1);
+        assert_eq!(output.matches("Hello from CodeCraft!").count(), 1);
         thread.read_with(cx, |thread, _cx| {
             let Some(AgentThreadEntry::UserMessage(message)) = thread.entries.first() else {
                 panic!("expected optimistic user message");
@@ -17569,15 +17573,18 @@ mod tests {
         let terminal = thread
             .update(cx, |thread, cx| {
                 thread.create_terminal(
-                    r#"[ "$ZED_ACP_PAIR" = 'quote "$literal" héllo' ] &&
-                       [ "${ZED_ACP_EMPTY+x}" = x ] && [ -z "$ZED_ACP_EMPTY" ] &&
+                    r#"[ "$CODECRAFT_ACP_PAIR" = 'quote "$literal" héllo' ] &&
+                       [ "${CODECRAFT_ACP_EMPTY+x}" = x ] && [ -z "$CODECRAFT_ACP_EMPTY" ] &&
                        [ "$PAGER" = caller-pager ] && [ "$GIT_PAGER" = cat ]"#
                         .into(),
                     Vec::new(),
                     vec![
-                        ("ZED_ACP_PAIR".into(), "overridden".into()),
-                        ("ZED_ACP_PAIR".into(), r#"quote "$literal" héllo"#.into()),
-                        ("ZED_ACP_EMPTY".into(), String::new()),
+                        ("CODECRAFT_ACP_PAIR".into(), "overridden".into()),
+                        (
+                            "CODECRAFT_ACP_PAIR".into(),
+                            r#"quote "$literal" héllo"#.into(),
+                        ),
+                        ("CODECRAFT_ACP_EMPTY".into(), String::new()),
                         ("PAGER".into(), "caller-pager".into()),
                     ],
                     None,
@@ -22221,7 +22228,7 @@ mod tests {
             "file:///tmp/authorize",
             "data:text/plain,authorize",
             "mailto:user@example.com",
-            "zed://settings",
+            "codecraft://settings",
         ] {
             let result = thread.update(cx, |thread, cx| {
                 thread.request_elicitation(
@@ -24042,7 +24049,7 @@ mod tests {
     /// the outer task observes `rx.await` returning `Err(Cancelled)` and
     /// must still clear `running_turn` so the panel transitions out of
     /// `Generating`. Without this, the agent thread is wedged in the
-    /// loading state until Zed restarts.
+    /// loading state until CodeCraft restarts.
     #[gpui::test]
     async fn test_running_turn_cleared_when_send_task_dropped(cx: &mut TestAppContext) {
         init_test(cx);

@@ -12,13 +12,13 @@ use std::{
 };
 pub use typed_envelope::*;
 
-include!(concat!(env!("OUT_DIR"), "/zed.messages.rs"));
+include!(concat!(env!("OUT_DIR"), "/codecraft.messages.rs"));
 
 pub const REMOTE_SERVER_PEER_ID: PeerId = PeerId { owner_id: 0, id: 0 };
 pub const REMOTE_SERVER_PROJECT_ID: u64 = 0;
 
 // The TCP proxy reports startup on stderr so stdout remains a DAP stream.
-pub const DAP_TCP_PROXY_STARTUP_PREFIX: &str = "\0zed-dap-proxy-startup:";
+pub const DAP_TCP_PROXY_STARTUP_PREFIX: &str = "\0codecraft-dap-proxy-startup:";
 
 impl Envelope {
     #[inline(never)]

@@ -18,8 +18,8 @@ foreach ($tool in $tools.Keys) {
 }
 
 # The crash handler runs as a separate process using the default logs directory.
-# Do not restart Zed after the panic: it processes previous dumps at startup.
-$logs = "$env:LOCALAPPDATA\Zed\logs"
+# Do not restart CodeCraft after the panic: it processes previous dumps at startup.
+$logs = "$env:LOCALAPPDATA\CodeCraft\logs"
 $dumps = @(Get-ChildItem $logs -Filter '*.dmp')
 if ($dumps.Count -ne 1) { throw "Expected one minidump, got $($dumps.Count)" }
 $metadata = Get-Content "$logs\$($dumps[0].BaseName).json" -Raw | ConvertFrom-Json
@@ -30,13 +30,13 @@ if ($metadata.minidump_error -or $metadata.panic.message -ne 'Windows symbolicat
 $dump = "$env:RUNNER_TEMP\rehearsal.dmp"
 $symbols = "$env:RUNNER_TEMP\local-symbols"
 zstd -d $dumps[0].FullName -o $dump
-& "$env:RUNNER_TEMP\symsorter.exe" -o $symbols $Editor "$env:GITHUB_WORKSPACE\symbols\zed.pdb"
+& "$env:RUNNER_TEMP\symsorter.exe" -o $symbols $Editor "$env:GITHUB_WORKSPACE\symbols\codecraft.pdb"
 $report = & "$env:RUNNER_TEMP\symbolicli.exe" --offline --symbols $symbols $dump | ConvertFrom-Json
 $thread = $report.stacktraces | Where-Object is_requesting
 $source = "$env:GITHUB_WORKSPACE\crates\crashes\src\crashes.rs"
 $line = (Select-String -Path $source -SimpleMatch 'panic!("Windows symbolication rehearsal")').LineNumber
 $frame = $thread.frames | Where-Object {
-    $_.status -eq 'symbolicated' -and $_.package -like '*\Zed.exe' -and
+    $_.status -eq 'symbolicated' -and $_.package -like '*\CodeCraft.exe' -and
     $_.function -match 'crashes::panic_for_windows_rehearsal' -and
     $_.abs_path -match 'crates[\\/]crashes[\\/]src[\\/]crashes\.rs$' -and $_.lineno -eq $line
 }

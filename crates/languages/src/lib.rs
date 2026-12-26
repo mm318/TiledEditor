@@ -208,7 +208,7 @@ pub fn init(
             ..Default::default()
         },
         LanguageInfo {
-            name: "zed-keybind-context",
+            name: "codecraft-keybind-context",
             ..Default::default()
         },
     ];
@@ -408,7 +408,7 @@ mod tests {
         let language_of = |path: &str, cx: &App| {
             let file: Arc<dyn File> = Arc::new(TestFile {
                 path: Arc::from(rel_path(path)),
-                root_name: "zed".into(),
+                root_name: "codecraft".into(),
                 local_root: None,
             });
 

@@ -1,7 +1,7 @@
 use crate::{
-    AuthenticateError, LanguageModel, LanguageModelCompletionError, LanguageModelId,
-    LanguageModelProvider, LanguageModelProviderId, LanguageModelProviderState,
-    ZED_CLOUD_PROVIDER_ID, unavailable_error,
+    AuthenticateError, CODECRAFT_CLOUD_PROVIDER_ID, LanguageModel, LanguageModelCompletionError,
+    LanguageModelId, LanguageModelProvider, LanguageModelProviderId, LanguageModelProviderState,
+    unavailable_error,
 };
 use collections::BTreeMap;
 use gpui::{App, Context, Entity, EventEmitter, Global, Task, prelude::*};
@@ -90,8 +90,8 @@ impl LanguageModel {
         self.id == other.id && self.provider_id == other.provider_id
     }
 
-    pub fn is_provided_by_zed(&self) -> bool {
-        self.provider_id == ZED_CLOUD_PROVIDER_ID
+    pub fn is_provided_by_codecraft(&self) -> bool {
+        self.provider_id == CODECRAFT_CLOUD_PROVIDER_ID
     }
 }
 
@@ -180,13 +180,13 @@ impl LanguageModelRegistry {
     }
 
     pub fn providers(&self) -> Vec<Arc<dyn LanguageModelProvider>> {
-        let zed_provider_id = LanguageModelProviderId("zed.dev".into());
+        let codecraft_provider_id = LanguageModelProviderId("zed.dev".into());
         let mut providers = Vec::with_capacity(self.providers.len());
-        if let Some(provider) = self.providers.get(&zed_provider_id) {
+        if let Some(provider) = self.providers.get(&codecraft_provider_id) {
             providers.push(provider.clone());
         }
         providers.extend(self.providers.values().filter_map(|p| {
-            if p.id() != zed_provider_id {
+            if p.id() != codecraft_provider_id {
                 Some(p.clone())
             } else {
                 None
@@ -366,7 +366,7 @@ impl LanguageModelRegistry {
 
     pub fn default_model(&self) -> Option<LanguageModel> {
         #[cfg(debug_assertions)]
-        if std::env::var("ZED_SIMULATE_NO_LLM_PROVIDER").is_ok() {
+        if std::env::var("CODECRAFT_SIMULATE_NO_LLM_PROVIDER").is_ok() {
             return None;
         }
 
@@ -394,7 +394,7 @@ impl LanguageModelRegistry {
 
     pub fn commit_message_model(&self, cx: &App) -> Option<LanguageModel> {
         #[cfg(debug_assertions)]
-        if std::env::var("ZED_SIMULATE_NO_LLM_PROVIDER").is_ok() {
+        if std::env::var("CODECRAFT_SIMULATE_NO_LLM_PROVIDER").is_ok() {
             return None;
         }
 
@@ -406,7 +406,7 @@ impl LanguageModelRegistry {
 
     pub fn thread_summary_model(&self, cx: &App) -> Option<LanguageModel> {
         #[cfg(debug_assertions)]
-        if std::env::var("ZED_SIMULATE_NO_LLM_PROVIDER").is_ok() {
+        if std::env::var("CODECRAFT_SIMULATE_NO_LLM_PROVIDER").is_ok() {
             return None;
         }
 
@@ -421,7 +421,7 @@ impl LanguageModelRegistry {
     /// the thread's primary model should handle `None` themselves.
     pub fn compaction_model(&self) -> Option<LanguageModel> {
         #[cfg(debug_assertions)]
-        if std::env::var("ZED_SIMULATE_NO_LLM_PROVIDER").is_ok() {
+        if std::env::var("CODECRAFT_SIMULATE_NO_LLM_PROVIDER").is_ok() {
             return None;
         }
 

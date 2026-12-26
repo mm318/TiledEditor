@@ -229,7 +229,10 @@ pub fn init(cx: &mut App) {
             cx.notify();
         });
         workspace.register_action(
-            move |workspace, action: &zed_actions::search::NewSearchInDirectory, window, cx| {
+            move |workspace,
+                  action: &codecraft_actions::search::NewSearchInDirectory,
+                  window,
+                  cx| {
                 ProjectSearchView::new_search_with_filter(
                     workspace,
                     action.directory.clone(),
@@ -5088,7 +5091,7 @@ pub mod tests {
         window
             .update(cx, |_, window, cx| {
                 window.dispatch_action(
-                    Box::new(zed_actions::search::NewSearchInDirectory { directory }),
+                    Box::new(codecraft_actions::search::NewSearchInDirectory { directory }),
                     cx,
                 );
             })
@@ -6026,7 +6029,7 @@ pub mod tests {
         fs.insert_tree(
             path!("/dir"),
             json!({
-                "one.rs": "z.d\nzed\n",
+                "one.rs": "z.d\ncodecraft\n",
             }),
         )
         .await;

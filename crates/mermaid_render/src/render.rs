@@ -44,7 +44,10 @@ pub fn render_to_svg(
         move |text, style| label_measurer.width(text, style)
     });
     let measurement_profile = TextMeasurementProfile::new(
-        TextMeasurementProfileIdentity::new(MeasurementProfileId::new("zed.svg-renderer")?, "1")?,
+        TextMeasurementProfileIdentity::new(
+            MeasurementProfileId::new("codecraft.svg-renderer")?,
+            "1",
+        )?,
         text_measurer,
     );
     let request = merman::SvgRequest {

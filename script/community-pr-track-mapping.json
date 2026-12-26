@@ -77,7 +77,7 @@
         "area:auth",
         "area:billing",
         "area:permissions",
-        "area:zed account",
+        "area:codecraft account",
         "area:zed.dev",
         "area:zed.dev/theme builder"
       ]

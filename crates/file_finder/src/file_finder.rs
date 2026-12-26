@@ -27,6 +27,7 @@ use project::{
     worktree_store::WorktreeStore,
 };
 
+use codecraft_actions::search::ToggleIncludeIgnored;
 use settings::{ModalWidthContent, SeedQuerySetting, Settings, SettingsLocation, SettingsStore};
 use std::{
     borrow::Cow,
@@ -50,7 +51,6 @@ use workspace::{
     MAX_RECENT_SELECTIONS, ModalView, OpenChannelNotesById, SplitDirection, Workspace,
     item::PreviewTabsSettings, notifications::NotifyResultExt, pane,
 };
-use zed_actions::search::ToggleIncludeIgnored;
 
 actions!(
     file_finder,

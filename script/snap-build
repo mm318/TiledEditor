@@ -5,9 +5,9 @@ set -euxo pipefail
 help_info() {
   echo "
 Usage: ${0##*/} [options]
-Build zed.snap from the tarball produced by script/bundle-linux
-(target/release/zed-linux-<arch>.tar.gz), for the channel in
-crates/zed/RELEASE_CHANNEL.
+Build codecraft.snap from the tarball produced by script/bundle-linux
+(target/release/codecraft-linux-<arch>.tar.gz), for the channel in
+crates/codecraft/RELEASE_CHANNEL.
 
 Options:
   -h, --help  Display this help and exit.
@@ -35,14 +35,14 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-channel=$(<crates/zed/RELEASE_CHANNEL)
-version="$(script/get-crate-version zed)"
+channel=$(<crates/codecraft/RELEASE_CHANNEL)
+version="$(script/get-crate-version codecraft)"
 
 arch="$(uname -m)"
 export ARCH_TRIPLET="$arch-linux-gnu"
-export ZED_TARBALL="target/release/zed-linux-$arch.tar.gz"
-if [[ ! -f "$ZED_TARBALL" ]]; then
-  echo "Missing $ZED_TARBALL, run script/bundle-linux first"
+export CODECRAFT_TARBALL="target/release/codecraft-linux-$arch.tar.gz"
+if [[ ! -f "$CODECRAFT_TARBALL" ]]; then
+  echo "Missing $CODECRAFT_TARBALL, run script/bundle-linux first"
   exit 1
 fi
 
@@ -50,17 +50,17 @@ export SNAP_GRADE="stable"
 store_channel=""
 case "$channel" in
   stable)
-    export APP_ID="dev.zed.Zed"
+    export APP_ID="dev.codecraft.CodeCraft"
     export RELEASE_VERSION="$version"
     store_channel="latest/stable"
     ;;
   preview)
-    export APP_ID="dev.zed.Zed-Preview"
+    export APP_ID="dev.codecraft.CodeCraft-Preview"
     export RELEASE_VERSION="$version-pre"
     store_channel="latest/beta"
     ;;
   nightly)
-    export APP_ID="dev.zed.Zed-Nightly"
+    export APP_ID="dev.codecraft.CodeCraft-Nightly"
     # Snap versions are limited to 32 characters, so this uses a short sha
     # rather than the full one in the version script/upload-nightly publishes.
     export RELEASE_VERSION="$version+nightly.$(git rev-parse --short=7 HEAD)"
@@ -69,7 +69,7 @@ case "$channel" in
     store_channel="latest/edge"
     ;;
   dev)
-    export APP_ID="dev.zed.Zed-Dev"
+    export APP_ID="dev.codecraft.CodeCraft-Dev"
     export RELEASE_VERSION="$version+dev.$(git rev-parse --short=7 HEAD)"
     export SNAP_GRADE="devel"
     ;;
@@ -89,15 +89,15 @@ mkdir -p snap
 # Only these variables are substituted, so that references the snap resolves at
 # runtime (such as $SNAP) survive.
 # shellcheck disable=SC2016
-envsubst '$RELEASE_VERSION $SNAP_GRADE $ZED_TARBALL $APP_ID $ARCH_TRIPLET' < crates/zed/resources/snap/snapcraft.yaml.in > snap/snapcraft.yaml
+envsubst '$RELEASE_VERSION $SNAP_GRADE $CODECRAFT_TARBALL $APP_ID $ARCH_TRIPLET' < crates/codecraft/resources/snap/snapcraft.yaml.in > snap/snapcraft.yaml
 
 # Clean seems to be needed to actually check that the snapcraft.yaml
 # works.  For example, when a `stage-package` is removed, it will
 # still remain on rebuild.
 snapcraft clean
 
-snapcraft pack --output zed.snap
+snapcraft pack --output codecraft.snap
 
 if [[ "$publish" == "true" ]]; then
-  snapcraft upload --release="$store_channel" zed.snap
+  snapcraft upload --release="$store_channel" codecraft.snap
 fi

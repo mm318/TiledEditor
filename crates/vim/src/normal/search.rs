@@ -369,7 +369,7 @@ impl Vim {
             self.push_operator(operator, window, cx);
         };
         self.search_motion(
-            Motion::ZedSearchResult {
+            Motion::CodecraftSearchResult {
                 prior_selections,
                 new_selections,
             },
@@ -418,7 +418,7 @@ impl Vim {
 
         let new_selections = self.editor_selections(window, cx);
         self.search_motion(
-            Motion::ZedSearchResult {
+            Motion::CodecraftSearchResult {
                 prior_selections,
                 new_selections,
             },
@@ -573,7 +573,7 @@ impl Vim {
                         vim.update(cx, |vim, cx| {
                             let new_selections = vim.editor_selections(window, cx);
                             vim.search_motion(
-                                Motion::ZedSearchResult {
+                                Motion::CodecraftSearchResult {
                                     prior_selections,
                                     new_selections,
                                 },
@@ -763,7 +763,7 @@ impl Vim {
 }
 
 impl Replacement {
-    // convert a vim query into something more usable by zed.
+    // convert a vim query into something more usable by codecraft.
     // we don't attempt to fully convert between the two regex syntaxes,
     // but we do flip \( and \) to ( and ) (and vice-versa) in the pattern,
     // convert \+, \{ and \} to +, { and } in the pattern,
@@ -796,7 +796,7 @@ impl Replacement {
                     // Second '$' escapes by fallthrough
                     buffer.push('$')
                 // Vim's default regex syntax escapes grouping and repetition operators,
-                // while Zed's regex syntax uses them unescaped.
+                // while CodeCraft's regex syntax uses them unescaped.
                 } else if phase == 0 && matches!(c, '(' | ')' | '+' | '{' | '}') {
                 } else if c != delimiter {
                     buffer.push('\\')
@@ -1189,7 +1189,7 @@ mod test {
             workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
             editor
         });
-        cx.dispatch_action(zed_actions::buffer_search::Deploy::find());
+        cx.dispatch_action(codecraft_actions::buffer_search::Deploy::find());
         cx.simulate_keystrokes("o n e");
         cx.run_until_parked();
         cx.simulate_keystrokes("enter");
@@ -1567,7 +1567,7 @@ mod test {
     async fn test_replace_gdefault(cx: &mut gpui::TestAppContext) {
         let mut cx = NeovimBackedTestContext::new(cx).await;
 
-        // Set the `gdefault` option in both Zed and Neovim.
+        // Set the `gdefault` option in both CodeCraft and Neovim.
         cx.simulate_shared_keystrokes(": s e t space g d e f a u l t")
             .await;
         cx.simulate_shared_keystrokes("enter").await;

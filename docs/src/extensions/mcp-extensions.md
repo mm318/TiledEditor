@@ -1,11 +1,11 @@
 ---
 title: MCP Server Extensions
-description: "MCP Server Extensions for Zed extensions."
+description: "MCP Server Extensions for CodeCraft extensions."
 ---
 
 # MCP Server Extensions
 
-> We plan to deprecate MCP server extensions in favor of the [official MCP registry](https://registry.modelcontextprotocol.io/). To keep your MCP server available in Zed, publish it to the official registry as well. Follow our deprecation progress in the [tracking issue](https://github.com/zed-industries/zed/issues/59351).
+> We plan to deprecate MCP server extensions in favor of the [official MCP registry](https://registry.modelcontextprotocol.io/). To keep your MCP server available in CodeCraft, publish it to the official registry as well. Follow our deprecation progress in the [tracking issue](https://github.com/zed-industries/zed/issues/59351).
 
 [Model Context Protocol servers](../ai/mcp.md) can be exposed as extensions for use in the Agent Panel.
 
@@ -21,13 +21,13 @@ Each MCP server must be registered in the `extension.toml`:
 Then, in the Rust code for your extension, implement the `context_server_command` method on your extension:
 
 ```rust
-impl zed::Extension for MyExtension {
+impl codecraft::Extension for MyExtension {
     fn context_server_command(
         &mut self,
         context_server_id: &ContextServerId,
-        project: &zed::Project,
-    ) -> Result<zed::Command> {
-        Ok(zed::Command {
+        project: &codecraft::Project,
+    ) -> Result<codecraft::Command> {
+        Ok(codecraft::Command {
             command: get_path_to_context_server_executable()?,
             args: get_args_for_context_server()?,
             env: get_env_for_context_server()?,
@@ -44,7 +44,7 @@ If you need to download the MCP server from an external source (GitHub Releases,
 
 ## Available Extensions
 
-See MCP servers published as extensions [on Zed's site](https://zed.dev/extensions?filter=context-servers).
+See MCP servers published as extensions [on CodeCraft's site](https://zed.dev/extensions?filter=context-servers).
 
 Review their repositories to see common implementation patterns and structure.
 

@@ -232,10 +232,10 @@ members = [
     "crates/worktree_benchmarks",
     "crates/x_ai",
     "crates/x_ai_subscribed",
-    "crates/zed",
-    "crates/zed_actions",
-    "crates/zed_credentials_provider",
-    "crates/zed_env_vars",
+    "crates/codecraft",
+    "crates/codecraft_actions",
+    "crates/codecraft_credentials_provider",
+    "crates/codecraft_env_vars",
     "crates/zeta_prompt",
     "crates/zlog",
     "crates/zlog_settings",
@@ -261,7 +261,7 @@ members = [
     "tooling/xtask",
 ]
 exclude = ["vendor/gpui"]
-default-members = ["crates/zed"]
+default-members = ["crates/codecraft"]
 
 [workspace.package]
 publish = false
@@ -493,9 +493,9 @@ workspace = { path = "crates/workspace" }
 worktree = { path = "crates/worktree" }
 x_ai = { path = "crates/x_ai" }
 x_ai_subscribed = { path = "crates/x_ai_subscribed" }
-zed_actions = { path = "crates/zed_actions" }
-zed_credentials_provider = { path = "crates/zed_credentials_provider" }
-zed_env_vars = { path = "crates/zed_env_vars" }
+codecraft_actions = { path = "crates/codecraft_actions" }
+codecraft_credentials_provider = { path = "crates/codecraft_credentials_provider" }
+codecraft_env_vars = { path = "crates/codecraft_env_vars" }
 zeta_prompt = { path = "crates/zeta_prompt" }
 zlog = { path = "crates/zlog" }
 zlog_settings = { path = "crates/zlog_settings" }
@@ -994,7 +994,7 @@ telemetry_events = { codegen-units = 1 }
 theme_selector = { codegen-units = 1 }
 time_format = { codegen-units = 1 }
 ui_input = { codegen-units = 1 }
-zed_actions = { codegen-units = 1 }
+codecraft_actions = { codegen-units = 1 }
 
 [profile.release]
 debug = "limited"
@@ -1002,7 +1002,7 @@ lto = "thin"
 codegen-units = 1
 
 [profile.release.package]
-zed = { codegen-units = 16 }
+codecraft = { codegen-units = 16 }
 
 [profile.release-fast]
 inherits = "release"
@@ -1028,7 +1028,7 @@ redundant_clone = "deny"
 disallowed_methods = "deny"
 
 # We currently do not restrict any style rules
-# as it slows down shipping code to Zed.
+# as it slows down shipping code to CodeCraft.
 #
 # Running ./script/clippy can take several minutes, and so it's
 # common to skip that step and let CI do it. Any unexpected failures
@@ -1036,7 +1036,7 @@ disallowed_methods = "deny"
 # to an old branch, manual fixing, and re-pushing.
 #
 # In the future we could improve this by either making sure
-# Zed can surface clippy errors in diagnostics (in addition to the
+# CodeCraft can surface clippy errors in diagnostics (in addition to the
 # rust-analyzer errors), or by having CI fix style nits automatically.
 style = { level = "allow", priority = -1 }
 

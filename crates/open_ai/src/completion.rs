@@ -2299,8 +2299,8 @@ mod tests {
         let loaded_tool_use = LanguageModelToolUse {
             id: LanguageModelToolUseId::from("call_web"),
             name: Arc::from("web_search"),
-            raw_input: r#"{"query":"zed"}"#.to_string(),
-            input: LanguageModelToolUseInput::Json(json!({"query": "zed"})),
+            raw_input: r#"{"query":"codecraft"}"#.to_string(),
+            input: LanguageModelToolUseInput::Json(json!({"query": "codecraft"})),
             is_input_complete: true,
             thought_signature: None,
         };
@@ -2395,7 +2395,7 @@ mod tests {
                     "type": "function_call",
                     "call_id": "call_web",
                     "name": "web_search",
-                    "arguments": "{\"query\":\"zed\"}",
+                    "arguments": "{\"query\":\"codecraft\"}",
                     "namespace": "web_search"
                 }
             ])

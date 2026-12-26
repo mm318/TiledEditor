@@ -948,8 +948,8 @@ async fn test_tail_proximity_bonus_prefers_later_match(cx: &mut TestAppContext) 
         .insert_tree(
             path!("/root"),
             json!({
-                "zzz": { "zed": { "Cargo.toml": "" } },
-                "zed": { "zzz": { "Cargo.toml": "" } },
+                "zzz": { "codecraft": { "Cargo.toml": "" } },
+                "codecraft": { "zzz": { "Cargo.toml": "" } },
             }),
         )
         .await;
@@ -961,7 +961,7 @@ async fn test_tail_proximity_bonus_prefers_later_match(cx: &mut TestAppContext) 
         .update_in(cx, |picker, window, cx| {
             picker
                 .delegate
-                .update_matches("zed cargo".to_string(), window, cx)
+                .update_matches("codecraft cargo".to_string(), window, cx)
         })
         .await;
 
@@ -969,8 +969,8 @@ async fn test_tail_proximity_bonus_prefers_later_match(cx: &mut TestAppContext) 
         assert_eq!(
             collect_search_matches(picker).search_paths_only(),
             vec![
-                rel_path("zzz/zed/Cargo.toml").into(),
-                rel_path("zed/zzz/Cargo.toml").into(),
+                rel_path("zzz/codecraft/Cargo.toml").into(),
+                rel_path("codecraft/zzz/Cargo.toml").into(),
             ],
         );
     });
@@ -4074,7 +4074,7 @@ async fn test_remote_diff_prefix_avoids_unnecessary_metadata(
             path!("/remote"),
             json!({
                 "first": {
-                    ".zed": {
+                    ".codecraft": {
                         "settings.json": r#"{"file_scan_exclusions": ["**/a"]}"#,
                     },
                     "a": { "file.rs": "" },
@@ -4187,7 +4187,7 @@ async fn test_remote_diff_prefix_avoids_unnecessary_metadata(
         .unwrap();
     cx.run_until_parked();
     server_fs
-        .touch_path(path!("/remote/first/.zed/settings.json"))
+        .touch_path(path!("/remote/first/.codecraft/settings.json"))
         .await;
     advance_worktree_update_refresh(cx);
     project.read_with(cx, |project, cx| {
@@ -6487,7 +6487,7 @@ async fn test_exact_filename_stem_preferred(cx: &mut TestAppContext) {
                     }
                 },
                 "crates": {
-                    "zed": {
+                    "codecraft": {
                         "resources": {
                             "app-icon-nightly@2x.png": "",
                             "app-icon-preview@2x.png": "",

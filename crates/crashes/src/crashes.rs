@@ -145,7 +145,7 @@ where
         &client,
         "sentry[tags][build_pipeline]",
         Some(
-            option_env!("ZED_WINDOWS_BUILD_PIPELINE")
+            option_env!("CODECRAFT_WINDOWS_BUILD_PIPELINE")
                 .unwrap_or("native")
                 .to_owned(),
         ),
@@ -173,8 +173,8 @@ where
             // MiniDumpWriteDump can fail with ERROR_BAD_LENGTH while startup DLLs
             // are loading. Let the rehearsal signal us once the editor is responsive.
             #[cfg(target_os = "windows")]
-            if option_env!("ZED_WINDOWS_CRASH_REHEARSAL") == Some("1")
-                && let Some(trigger) = env::var_os("ZED_WINDOWS_CRASH_TRIGGER")
+            if option_env!("CODECRAFT_WINDOWS_CRASH_REHEARSAL") == Some("1")
+                && let Some(trigger) = env::var_os("CODECRAFT_WINDOWS_CRASH_TRIGGER")
             {
                 while !Path::new(&trigger).is_file() {
                     wait_timer(Duration::from_millis(250)).await;
@@ -250,7 +250,7 @@ pub struct AbortMessageLocation {
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct InitCrashHandler {
     pub session_id: String,
-    pub zed_version: String,
+    pub codecraft_version: String,
     pub binary: String,
     pub release_channel: String,
     pub commit_sha: String,
@@ -827,8 +827,8 @@ mod tests {
             r#"{
                 "init": {
                     "session_id": "session-1",
-                    "zed_version": "1.2.3",
-                    "binary": "zed",
+                    "codecraft_version": "1.2.3",
+                    "binary": "codecraft",
                     "release_channel": "stable",
                     "commit_sha": "abc123"
                 },

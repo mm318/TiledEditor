@@ -1244,7 +1244,8 @@ mod git_worktrees {
 
         // Valid: subdirectory
         assert!(
-            worktrees_directory_for_repo(work_dir, ".git/zed-worktrees", PathStyle::Unix).is_ok()
+            worktrees_directory_for_repo(work_dir, ".git/codecraft-worktrees", PathStyle::Unix)
+                .is_ok()
         );
         assert!(worktrees_directory_for_repo(work_dir, "my-worktrees", PathStyle::Unix).is_ok());
 
@@ -1300,9 +1301,9 @@ mod git_worktrees {
         );
 
         assert_eq!(
-            worktrees_directory_for_repo(anchor, ".git\\zed-worktrees", PathStyle::Windows)
+            worktrees_directory_for_repo(anchor, ".git\\codecraft-worktrees", PathStyle::Windows)
                 .unwrap(),
-            PathBuf::from(r"C:\Users\user\dev\lsp-tests\.git\zed-worktrees")
+            PathBuf::from(r"C:\Users\user\dev\lsp-tests\.git\codecraft-worktrees")
         );
     }
 
@@ -1311,7 +1312,7 @@ mod git_worktrees {
         init_test(cx);
         let fs = FakeFs::new(cx.background_executor.clone());
         fs.insert_tree(
-            path!("/zed"),
+            path!("/codecraft"),
             json!({
                 ".bare": {
                     "worktrees": {
@@ -1321,14 +1322,14 @@ mod git_worktrees {
                     },
                 },
                 "main": {
-                    ".git": "gitdir: /zed/.bare/worktrees/main",
+                    ".git": "gitdir: /codecraft/.bare/worktrees/main",
                     "file.txt": "content",
                 },
             }),
         )
         .await;
 
-        let project = Project::test(fs, [path!("/zed/main").as_ref()], cx).await;
+        let project = Project::test(fs, [path!("/codecraft/main").as_ref()], cx).await;
         cx.executor().run_until_parked();
 
         let repository = project.read_with(cx, |project, cx| {
@@ -1347,11 +1348,11 @@ mod git_worktrees {
 
         assert_eq!(
             default_path,
-            PathBuf::from(path!("/worktrees/zed/plum-warbler/zed"))
+            PathBuf::from(path!("/worktrees/codecraft/plum-warbler/codecraft"))
         );
         assert_eq!(
             repository_relative_path,
-            PathBuf::from(path!("/zed/worktrees/plum-warbler/zed"))
+            PathBuf::from(path!("/codecraft/worktrees/plum-warbler/codecraft"))
         );
     }
 
@@ -1525,7 +1526,7 @@ mod git_worktrees {
         init_test(cx);
         let fs = FakeFs::new(cx.background_executor.clone());
         fs.insert_tree(
-            path!("/zed"),
+            path!("/codecraft"),
             json!({
                 ".bare": {
                     "worktrees": {
@@ -1535,14 +1536,14 @@ mod git_worktrees {
                     },
                 },
                 "main": {
-                    ".git": "gitdir: /zed/.bare/worktrees/main",
+                    ".git": "gitdir: /codecraft/.bare/worktrees/main",
                     "file.txt": "content",
                 },
             }),
         )
         .await;
 
-        let project = Project::test(fs.clone(), [path!("/zed/main").as_ref()], cx).await;
+        let project = Project::test(fs.clone(), [path!("/codecraft/main").as_ref()], cx).await;
         cx.executor().run_until_parked();
 
         let repository = project.read_with(cx, |project, cx| {
@@ -1553,13 +1554,13 @@ mod git_worktrees {
                 .path_for_new_linked_worktree("feature/nested", "../worktrees")
                 .unwrap()
         });
-        let worktree_parent = PathBuf::from(path!("/worktrees/zed/feature/nested"));
-        let worktree_intermediate_parent = PathBuf::from(path!("/worktrees/zed/feature"));
-        let worktree_base = PathBuf::from(path!("/worktrees/zed"));
+        let worktree_parent = PathBuf::from(path!("/worktrees/codecraft/feature/nested"));
+        let worktree_intermediate_parent = PathBuf::from(path!("/worktrees/codecraft/feature"));
+        let worktree_base = PathBuf::from(path!("/worktrees/codecraft"));
 
         assert_eq!(
             worktree_path,
-            PathBuf::from(path!("/worktrees/zed/feature/nested/zed"))
+            PathBuf::from(path!("/worktrees/codecraft/feature/nested/codecraft"))
         );
 
         cx.update(|cx| {
@@ -1923,11 +1924,11 @@ mod resolve_worktree_tests {
     fn test_repo_identity_path() {
         let examples = [
             // Normal checkout: `.git` starts with `.`, so parent is the worktree
-            ("/home/bob/zed/.git", "/home/bob/zed"),
+            ("/home/bob/codecraft/.git", "/home/bob/codecraft"),
             // Bare clone named `.bare`: starts with `.`, so parent is the project dir
             ("/repos/project/.bare", "/repos/project"),
             // Bare clone with `.git` extension: does not start with `.`, kept as-is
-            ("/repos/zed.git", "/repos/zed.git"),
+            ("/repos/codecraft.git", "/repos/codecraft.git"),
             // Bare clone with arbitrary plain name: kept as-is
             ("/repos/project", "/repos/project"),
         ];
@@ -1943,10 +1944,10 @@ mod resolve_worktree_tests {
     #[test]
     fn test_windows_remote_identity_path() {
         let examples = [
-            (r"C:\Users\zed\.git", r"C:\Users\zed"),
+            (r"C:\Users\codecraft\.git", r"C:\Users\codecraft"),
             (r"C:\Users\project\.bare", r"C:\Users\project"),
-            (r"C:\Users\zed.git", r"C:\Users\zed.git"),
-            (r"C:\Users\zed", r"C:\Users\zed"),
+            (r"C:\Users\codecraft.git", r"C:\Users\codecraft.git"),
+            (r"C:\Users\codecraft", r"C:\Users\codecraft"),
         ];
         for (common_dir, expected) in examples {
             assert_eq!(
@@ -1961,35 +1962,40 @@ mod resolve_worktree_tests {
     fn test_linked_worktree_short_name() {
         let examples = [
             (
-                "/home/bob/zed",
-                "/home/bob/worktrees/olivetti/zed",
+                "/home/bob/codecraft",
+                "/home/bob/worktrees/olivetti/codecraft",
                 PathStyle::Unix,
                 Some("olivetti".into()),
             ),
             (
-                "/home/bob/zed",
-                "/home/bob/zed2",
+                "/home/bob/codecraft",
+                "/home/bob/codecraft2",
                 PathStyle::Unix,
-                Some("zed2".into()),
+                Some("codecraft2".into()),
             ),
             (
-                "/home/bob/zed",
-                "/home/bob/worktrees/zed/selectric",
+                "/home/bob/codecraft",
+                "/home/bob/worktrees/codecraft/selectric",
                 PathStyle::Unix,
                 Some("selectric".into()),
             ),
-            ("/home/bob/zed", "/home/bob/zed", PathStyle::Unix, None),
             (
-                r"C:\Users\bob\dev\zed",
-                r"C:\Users\bob\dev\worktrees\zed\olivetti\zed",
+                "/home/bob/codecraft",
+                "/home/bob/codecraft",
+                PathStyle::Unix,
+                None,
+            ),
+            (
+                r"C:\Users\bob\dev\codecraft",
+                r"C:\Users\bob\dev\worktrees\codecraft\olivetti\codecraft",
                 PathStyle::Windows,
                 Some("olivetti".into()),
             ),
             (
-                r"C:\Users\bob\dev\zed",
-                r"C:\Users\bob\dev\zed2",
+                r"C:\Users\bob\dev\codecraft",
+                r"C:\Users\bob\dev\codecraft2",
                 PathStyle::Windows,
-                Some("zed2".into()),
+                Some("codecraft2".into()),
             ),
         ];
         for (main_worktree_path, linked_worktree_path, path_style, expected) in examples {
@@ -2009,15 +2015,15 @@ mod resolve_worktree_tests {
     fn test_delta_checkout_short_name() {
         let examples = [
             (
-                "/home/bob/zed/.delta/clones/olivetti/zed.git",
+                "/home/bob/codecraft/.delta/clones/olivetti/codecraft.git",
                 false,
-                "/home/bob/zed/.delta/worktrees/olivetti/zed",
+                "/home/bob/codecraft/.delta/worktrees/olivetti/codecraft",
                 "olivetti",
             ),
             (
-                "/data/repositories/1/clones/olivetti/zed.git",
+                "/data/repositories/1/clones/olivetti/codecraft.git",
                 false,
-                "/data/repositories/1/worktrees/olivetti/zed",
+                "/data/repositories/1/worktrees/olivetti/codecraft",
                 "olivetti",
             ),
             (
@@ -2027,70 +2033,70 @@ mod resolve_worktree_tests {
                 "olivetti",
             ),
             (
-                "/home/runner/.delta/clones/zed.git",
+                "/home/runner/.delta/clones/codecraft.git",
                 false,
-                "/home/runner/zed",
-                "clones/zed",
+                "/home/runner/codecraft",
+                "clones/codecraft",
             ),
             (
-                "/home/runner/.delta/clones/zed-2.git",
+                "/home/runner/.delta/clones/codecraft-2.git",
                 false,
-                "/home/runner/zed-2",
-                "clones/zed-2",
+                "/home/runner/codecraft-2",
+                "clones/codecraft-2",
             ),
             (
-                "/mounts/olivetti/zed.git",
+                "/mounts/olivetti/codecraft.git",
                 false,
-                "/mounts/olivetti/zed",
+                "/mounts/olivetti/codecraft",
                 "olivetti",
             ),
             (
-                "/storage/clones/olivetti/zed.git",
+                "/storage/clones/olivetti/codecraft.git",
                 false,
-                "/storage/worktrees/olivetti/zed/crates/gpui",
+                "/storage/worktrees/olivetti/codecraft/crates/gpui",
                 "olivetti",
             ),
             (
-                "/home/bob/zed/.delta/clones/olivetti/zed.git",
+                "/home/bob/codecraft/.delta/clones/olivetti/codecraft.git",
                 false,
-                "/home/bob/zed/.delta/worktrees/review-olivetti/zed",
-                "olivetti/zed",
+                "/home/bob/codecraft/.delta/worktrees/review-olivetti/codecraft",
+                "olivetti/codecraft",
             ),
             (
-                "/home/bob/zed/.delta/clones/lettera/zed.git",
+                "/home/bob/codecraft/.delta/clones/lettera/codecraft.git",
                 false,
-                "/home/bob/zed/.delta/worktrees/review-lettera/zed",
-                "lettera/zed",
+                "/home/bob/codecraft/.delta/worktrees/review-lettera/codecraft",
+                "lettera/codecraft",
             ),
             (
-                "/home/bob/zed/.delta/clones/olivetti/zed.git",
+                "/home/bob/codecraft/.delta/clones/olivetti/codecraft.git",
                 true,
-                "/tmp/review/zed",
-                "olivetti/zed/review/zed",
+                "/tmp/review/codecraft",
+                "olivetti/codecraft/review/codecraft",
             ),
             (
-                "/home/bob/zed/.delta/clones/olivetti/zed.git",
+                "/home/bob/codecraft/.delta/clones/olivetti/codecraft.git",
                 true,
-                "/tmp/other/zed",
-                "olivetti/zed/other/zed",
+                "/tmp/other/codecraft",
+                "olivetti/codecraft/other/codecraft",
             ),
             (
-                "/home/bob/zed/.delta/clones/olivetti/zed.git",
+                "/home/bob/codecraft/.delta/clones/olivetti/codecraft.git",
                 true,
                 "/tmp/feature",
-                "olivetti/zed/feature",
+                "olivetti/codecraft/feature",
             ),
             (
-                "/home/bob/zed/.delta/clones/lettera/zed.git",
+                "/home/bob/codecraft/.delta/clones/lettera/codecraft.git",
                 true,
-                "/tmp/review/zed",
-                "lettera/zed/review/zed",
+                "/tmp/review/codecraft",
+                "lettera/codecraft/review/codecraft",
             ),
             (
-                "/home/bob/zed/.delta/clones/olivetti/zed.git",
+                "/home/bob/codecraft/.delta/clones/olivetti/codecraft.git",
                 true,
-                "/checkouts/olivetti/zed.git",
-                "olivetti/zed/olivetti/zed.git",
+                "/checkouts/olivetti/codecraft.git",
+                "olivetti/codecraft/olivetti/codecraft.git",
             ),
             (
                 "/storage/clones/olivetti/repo.git",

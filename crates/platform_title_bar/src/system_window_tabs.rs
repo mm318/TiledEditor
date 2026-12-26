@@ -64,7 +64,7 @@ impl SystemWindowTabs {
             was_use_system_window_tabs = use_system_window_tabs;
 
             let tabbing_identifier = if use_system_window_tabs {
-                Some(String::from("zed"))
+                Some(String::from("codecraft"))
             } else {
                 None
             };
@@ -484,7 +484,7 @@ impl Render for SystemWindowTabs {
                             .icon_color(Color::Muted)
                             .on_click(|_event, window, cx| {
                                 window.dispatch_action(
-                                    Box::new(zed_actions::OpenRecent {
+                                    Box::new(codecraft_actions::OpenRecent {
                                         create_new_window: Some(true),
                                     }),
                                     cx,

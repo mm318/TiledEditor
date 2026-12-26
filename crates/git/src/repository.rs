@@ -1364,16 +1364,17 @@ pub async fn get_git_committer(cx: &AsyncApp) -> GitCommitter {
         };
     }
 
-    let git_binary_path =
-        if cfg!(target_os = "macos") && option_env!("ZED_BUNDLE").as_deref() == Some("true") {
-            cx.update(|cx| {
-                cx.path_for_auxiliary_executable("git")
-                    .context("could not find git binary path")
-                    .log_err()
-            })
-        } else {
-            None
-        };
+    let git_binary_path = if cfg!(target_os = "macos")
+        && option_env!("CODECRAFT_BUNDLE").as_deref() == Some("true")
+    {
+        cx.update(|cx| {
+            cx.path_for_auxiliary_executable("git")
+                .context("could not find git binary path")
+                .log_err()
+        })
+    } else {
+        None
+    };
 
     let git = GitBinary::new(
         git_binary_path.unwrap_or(PathBuf::from("git")),
@@ -3938,7 +3939,7 @@ impl GitBinary {
     }
 
     /// Git, credential helpers, and SSH have separate prompting mechanisms, so
-    /// omitting an askpass delegate must configure more than Zed's prompt path.
+    /// omitting an askpass delegate must configure more than CodeCraft's prompt path.
     async fn run_remote_command<S>(
         &self,
         askpass: Option<AskPassDelegate>,
@@ -3982,7 +3983,7 @@ impl GitBinary {
                     command.env("GIT_SSH_COMMAND", ssh_command);
                 }
                 // Neither of these should be able to route back to a prompt via a
-                // value inherited from the environment Zed was launched with.
+                // value inherited from the environment CodeCraft was launched with.
                 command.env_remove("GIT_ASKPASS");
                 command.env_remove("SSH_ASKPASS");
                 remote_command_output(command.output().await?)
@@ -3995,7 +3996,7 @@ impl GitBinary {
     async fn batch_mode_ssh_command(&self, env: &HashMap<String, String>) -> Option<String> {
         // Same precedence the spawned command ends up with: the project
         // environment is applied over `self.envs`, and both over the environment
-        // Zed itself was launched with, which the child inherits.
+        // CodeCraft itself was launched with, which the child inherits.
         let inherited = |key: &str| {
             env.get(key)
                 .or_else(|| self.envs.get(key))
@@ -4048,7 +4049,7 @@ impl GitBinary {
         }
 
         #[cfg(target_os = "windows")]
-        command.env("ZED_ASKPASS_SOCKET", ask_pass.socket_path());
+        command.env("CODECRAFT_ASKPASS_SOCKET", ask_pass.socket_path());
         let git_process = command.spawn()?;
 
         run_askpass_command(ask_pass, git_process).await
@@ -4338,9 +4339,9 @@ fn parse_upstream_track(upstream_track: &str) -> Result<UpstreamTracking> {
 
 fn checkpoint_author_envs() -> HashMap<String, String> {
     HashMap::from_iter([
-        ("GIT_AUTHOR_NAME".to_string(), "Zed".to_string()),
+        ("GIT_AUTHOR_NAME".to_string(), "CodeCraft".to_string()),
         ("GIT_AUTHOR_EMAIL".to_string(), "hi@zed.dev".to_string()),
-        ("GIT_COMMITTER_NAME".to_string(), "Zed".to_string()),
+        ("GIT_COMMITTER_NAME".to_string(), "CodeCraft".to_string()),
         ("GIT_COMMITTER_EMAIL".to_string(), "hi@zed.dev".to_string()),
     ])
 }
@@ -6625,14 +6626,14 @@ mod tests {
     fn test_branches_parsing() {
         // suppress "help: octal escapes are not supported, `\0` is always null"
         #[allow(clippy::octal_escapes)]
-        let input = "*\0060964da10574cd9bf06463a53bf6e0769c5c45e\0\0refs/heads/zed-patches\0refs/remotes/origin/zed-patches\0\01733187470\0John Doe\0generated protobuf\n";
+        let input = "*\0060964da10574cd9bf06463a53bf6e0769c5c45e\0\0refs/heads/codecraft-patches\0refs/remotes/origin/codecraft-patches\0\01733187470\0John Doe\0generated protobuf\n";
         assert_eq!(
             parse_branch_input(input).unwrap(),
             vec![Branch {
                 is_head: true,
-                ref_name: "refs/heads/zed-patches".into(),
+                ref_name: "refs/heads/codecraft-patches".into(),
                 upstream: Some(Upstream {
-                    ref_name: "refs/remotes/origin/zed-patches".into(),
+                    ref_name: "refs/remotes/origin/codecraft-patches".into(),
                     tracking: UpstreamTracking::Tracked(UpstreamTrackingStatus {
                         ahead: 0,
                         behind: 0
@@ -6652,7 +6653,7 @@ mod tests {
     #[test]
     fn test_branches_parsing_containing_refs_with_missing_fields() {
         #[allow(clippy::octal_escapes)]
-        let input = " \090012116c03db04344ab10d50348553aa94f1ea0\0refs/heads/broken\n \0eb0cae33272689bd11030822939dd2701c52f81e\0895951d681e5561478c0acdd6905e8aacdfd2249\0refs/heads/dev\0\0\01762948725\0Zed\0Add feature\n*\0895951d681e5561478c0acdd6905e8aacdfd2249\0\0refs/heads/main\0\0\01762948695\0Zed\0Initial commit\n";
+        let input = " \090012116c03db04344ab10d50348553aa94f1ea0\0refs/heads/broken\n \0eb0cae33272689bd11030822939dd2701c52f81e\0895951d681e5561478c0acdd6905e8aacdfd2249\0refs/heads/dev\0\0\01762948725\0Codecraft\0Add feature\n*\0895951d681e5561478c0acdd6905e8aacdfd2249\0\0refs/heads/main\0\0\01762948695\0Codecraft\0Initial commit\n";
 
         let branches = parse_branch_input(input).unwrap();
         assert_eq!(branches.len(), 2);
@@ -6667,7 +6668,7 @@ mod tests {
                         sha: "eb0cae33272689bd11030822939dd2701c52f81e".into(),
                         subject: "Add feature".into(),
                         commit_timestamp: 1762948725,
-                        author_name: SharedString::new_static("Zed"),
+                        author_name: SharedString::new_static("CodeCraft"),
                         has_parent: true,
                     })
                 },
@@ -6679,7 +6680,7 @@ mod tests {
                         sha: "895951d681e5561478c0acdd6905e8aacdfd2249".into(),
                         subject: "Initial commit".into(),
                         commit_timestamp: 1762948695,
-                        author_name: SharedString::new_static("Zed"),
+                        author_name: SharedString::new_static("CodeCraft"),
                         has_parent: false,
                     })
                 }
@@ -6731,27 +6732,27 @@ mod tests {
     fn test_directory_name_uses_path_style() {
         let cases = [
             (
-                "/worktrees/zed/plum-warbler/zed",
-                Some("/repos/zed"),
+                "/worktrees/codecraft/plum-warbler/codecraft",
+                Some("/repos/codecraft"),
                 PathStyle::Unix,
                 "plum-warbler",
             ),
             (
                 "/worktrees/feature-1",
-                Some("/repos/zed"),
+                Some("/repos/codecraft"),
                 PathStyle::Unix,
                 "feature-1",
             ),
             ("/worktrees/feature-1", None, PathStyle::Unix, "feature-1"),
             (
-                r"C:\worktrees\zed\plum-warbler\zed",
-                Some(r"C:\repos\zed"),
+                r"C:\worktrees\codecraft\plum-warbler\codecraft",
+                Some(r"C:\repos\codecraft"),
                 PathStyle::Windows,
                 "plum-warbler",
             ),
             (
                 r"C:\worktrees\feature-1",
-                Some(r"C:\repos\zed"),
+                Some(r"C:\repos\codecraft"),
                 PathStyle::Windows,
                 "feature-1",
             ),
@@ -6762,8 +6763,8 @@ mod tests {
                 "feature-1",
             ),
             (
-                "C:/worktrees/zed/plum-warbler/zed",
-                Some("C:/repos/zed"),
+                "C:/worktrees/codecraft/plum-warbler/codecraft",
+                Some("C:/repos/codecraft"),
                 PathStyle::Windows,
                 "plum-warbler",
             ),
@@ -7445,20 +7446,20 @@ mod tests {
     fn test_original_repo_path_from_common_dir() {
         // Normal repo: common_dir is <work_dir>/.git
         assert_eq!(
-            original_repo_path_from_common_dir(Path::new("/code/zed5/.git")),
-            Some(PathBuf::from("/code/zed5"))
+            original_repo_path_from_common_dir(Path::new("/code/codecraft5/.git")),
+            Some(PathBuf::from("/code/codecraft5"))
         );
 
         // Worktree: common_dir is the main repo's .git
         // (same result — that's the point, it always traces back to the original)
         assert_eq!(
-            original_repo_path_from_common_dir(Path::new("/code/zed5/.git")),
-            Some(PathBuf::from("/code/zed5"))
+            original_repo_path_from_common_dir(Path::new("/code/codecraft5/.git")),
+            Some(PathBuf::from("/code/codecraft5"))
         );
 
         // Bare repo: no .git suffix, returns None (no working-tree root)
         assert_eq!(
-            original_repo_path_from_common_dir(Path::new("/code/zed5.git")),
+            original_repo_path_from_common_dir(Path::new("/code/codecraft5.git")),
             None
         );
 

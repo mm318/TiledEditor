@@ -17,7 +17,7 @@ use anyhow::{Context as _, Result, anyhow};
 #[cfg(feature = "audio")]
 use audio::{Audio, Sound};
 use buffer_diff::BufferDiff;
-use client::zed_urls;
+use client::codecraft_urls;
 use collections::{HashMap, HashSet, IndexMap};
 use editor::scroll::Autoscroll;
 use editor::{
@@ -33,7 +33,7 @@ use gpui::{
 };
 use language::{Buffer, Language};
 use language_model::{
-    LanguageModelCompletionError, ProviderErrorCategory, ZED_CLOUD_PROVIDER_NAME,
+    CODECRAFT_CLOUD_PROVIDER_NAME, LanguageModelCompletionError, ProviderErrorCategory,
 };
 use markdown::{
     CodeBlockRenderer, CopyButtonVisibility, Markdown, MarkdownElement, MarkdownFont, MarkdownStyle,
@@ -47,6 +47,7 @@ use crate::conversation_view::elicitation::{
 use crate::message_editor::SessionCapabilities;
 use crate::system_notifications::NotificationTag;
 use crate::{AgentThreadSource, DEFAULT_THREAD_TITLE, resolve_agent_image};
+use codecraft_actions::agent::{Chat, ToggleModelSelector};
 use lru::LruCache;
 use rope::Point;
 use settings::{NotifyWhenAgentWaiting, Settings as _, SettingsStore};
@@ -75,7 +76,6 @@ use util::{
 use workspace::{
     CollaboratorId, MultiWorkspace, NewTerminal, PathList, Workspace, path_link::sanitize_path_text,
 };
-use zed_actions::agent::{Chat, ToggleModelSelector};
 
 use super::config_options::ConfigOptionsView;
 use super::entry_view_state::EntryViewState;
@@ -124,7 +124,7 @@ enum ThreadFeedback {
 
 #[derive(Debug)]
 pub(crate) enum ThreadError {
-    ZedPaymentRequired,
+    CodecraftPaymentRequired,
     DataRetentionConsentRequired,
     Refusal,
     AuthenticationRequired(SharedString),
@@ -214,9 +214,9 @@ impl From<&anyhow::Error> for ThreadError {
                     },
                     ProviderErrorCategory::PromptTooLarge { .. } => Self::PromptTooLarge,
                     ProviderErrorCategory::PaymentRequired
-                        if provider == &ZED_CLOUD_PROVIDER_NAME =>
+                        if provider == &CODECRAFT_CLOUD_PROVIDER_NAME =>
                     {
-                        Self::ZedPaymentRequired
+                        Self::CodecraftPaymentRequired
                     }
                     ProviderErrorCategory::Authentication => Self::AuthenticationFailed {
                         provider: provider.to_string().into(),
@@ -3491,7 +3491,7 @@ impl ConversationView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (heading_label, description_label) = (
-            format!("Upgrade {} to work with Zed", self.agent.agent_id()),
+            format!("Upgrade {} to work with CodeCraft", self.agent.agent_id()),
             if version.is_empty() {
                 format!(
                     "Currently using {}, which does not report a valid --version",
@@ -3916,7 +3916,7 @@ impl ConversationView {
     }
 
     fn current_model_name(&self, cx: &App) -> SharedString {
-        // For native agent (Zed Agent), use the specific model name (e.g., "Claude 3.5 Sonnet")
+        // For native agent (CodeCraft Agent), use the specific model name (e.g., "Claude 3.5 Sonnet")
         // For ACP agents, use the agent name (e.g., "Claude Agent", "Gemini CLI")
         // This provides better clarity about what refused the request
         if self.as_native_connection(cx).is_some() {
@@ -4031,7 +4031,7 @@ fn native_available_skills(
 }
 
 fn placeholder_text(agent_name: &str, has_commands: bool) -> String {
-    if agent_name == agent::ZED_AGENT_ID.as_ref() {
+    if agent_name == agent::CODECRAFT_AGENT_ID.as_ref() {
         format!(
             "Message the {}, @ to include context, / for commands",
             agent_name
@@ -4171,7 +4171,7 @@ impl Render for ConversationView {
                         .flex_wrap()
                         .when(unconfirmed, |this| this.child(
                             div().debug_selector(|| "saved-input-outcome-unknown".into())
-                                .child(Label::new("Some messages were not confirmed. The agent may already have acted on them. Zed has not sent them again.").size(LabelSize::Small))
+                                .child(Label::new("Some messages were not confirmed. The agent may already have acted on them. CodeCraft has not sent them again.").size(LabelSize::Small))
                         ))
                         .child(self.copy_saved_input_button(cx))
                         .when(
@@ -4644,7 +4644,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn test_payment_required_preserves_non_zed_provider_message() {
+    fn test_payment_required_preserves_non_codecraft_provider_message() {
         for provider in [
             language_model::LanguageModelProviderName::new("OpenRouter"),
             language_model::OPEN_AI_PROVIDER_NAME,
@@ -4675,9 +4675,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn test_payment_required_from_zed_uses_upgrade_prompt() {
+    fn test_payment_required_from_codecraft_uses_upgrade_prompt() {
         let provider_error = LanguageModelCompletionError::from_provider_response(
-            ZED_CLOUD_PROVIDER_NAME,
+            CODECRAFT_CLOUD_PROVIDER_NAME,
             Some(http_client::StatusCode::PAYMENT_REQUIRED),
             None,
             "Payment required".to_string(),
@@ -4688,8 +4688,8 @@ pub(crate) mod tests {
         let error = ThreadError::from(anyhow!(provider_error));
 
         assert!(
-            matches!(error, ThreadError::ZedPaymentRequired),
-            "expected Zed upgrade prompt, got: {error:?}"
+            matches!(error, ThreadError::CodecraftPaymentRequired),
+            "expected CodeCraft upgrade prompt, got: {error:?}"
         );
     }
 
@@ -7407,7 +7407,7 @@ pub(crate) mod tests {
             thread
                 .report_local_execution_error(
                     Arc::new(anyhow!(LanguageModelCompletionError::NoApiKey {
-                        provider: ZED_CLOUD_PROVIDER_NAME,
+                        provider: CODECRAFT_CLOUD_PROVIDER_NAME,
                     })),
                     cx,
                 )
@@ -7418,7 +7418,10 @@ pub(crate) mod tests {
             let Some(ThreadError::NoCredentials { provider }) = &view.thread_error else {
                 panic!("local provider error classification should be retained");
             };
-            assert_eq!(provider.to_string(), ZED_CLOUD_PROVIDER_NAME.to_string());
+            assert_eq!(
+                provider.to_string(),
+                CODECRAFT_CLOUD_PROVIDER_NAME.to_string()
+            );
             assert_eq!(view.message_queue.len(), 1);
             assert!(view.message_queue.auto_send_candidate(false).is_none());
         });
@@ -9658,7 +9661,7 @@ pub(crate) mod tests {
         cx: &mut TestAppContext,
     ) {
         init_test(cx);
-        for sign_in_in_zed in [false, true] {
+        for sign_in_in_codecraft in [false, true] {
             let mut connection = AuthGatedAgentConnection::new();
             let signed_out = acp_v2::AuthStatusResponse::new(acp_v2::AuthState::Unauthenticated);
             let (mut reports, receiver) = watch::channel(Some(signed_out.clone()));
@@ -9676,7 +9679,7 @@ pub(crate) mod tests {
             assert_eq!(*connection.new_session_calls.lock(), 0);
             assert!(view.read_with(cx, |view, _| view.has_auth_methods()));
 
-            if sign_in_in_zed {
+            if sign_in_in_codecraft {
                 // A terminal login need not result in a notification.
                 view.update_in(cx, |view, window, cx| {
                     view.authenticate(AuthGatedAgentConnection::AUTH_METHOD_ID.into(), window, cx)
@@ -11586,7 +11589,7 @@ pub(crate) mod tests {
         C: 'static + AgentConnection + Send + Clone,
     {
         fn logo(&self) -> ui::IconName {
-            ui::IconName::ZedAgent
+            ui::IconName::CodecraftAgent
         }
 
         fn agent_id(&self) -> AgentId {
@@ -11662,7 +11665,7 @@ pub(crate) mod tests {
 
     impl AgentServer for FlakyAgentServer {
         fn logo(&self) -> ui::IconName {
-            ui::IconName::ZedAgent
+            ui::IconName::CodecraftAgent
         }
 
         fn agent_id(&self) -> AgentId {
@@ -11809,7 +11812,7 @@ pub(crate) mod tests {
 
     impl AgentServer for SessionCreationRequestElicitationServer {
         fn logo(&self) -> ui::IconName {
-            ui::IconName::ZedAgent
+            ui::IconName::CodecraftAgent
         }
 
         fn agent_id(&self) -> AgentId {
@@ -11941,7 +11944,7 @@ pub(crate) mod tests {
 
     impl AgentServer for ReleaseRequestElicitationServer {
         fn logo(&self) -> ui::IconName {
-            ui::IconName::ZedAgent
+            ui::IconName::CodecraftAgent
         }
 
         fn agent_id(&self) -> AgentId {
@@ -12519,7 +12522,7 @@ pub(crate) mod tests {
             editor::init(cx);
             agent_panel::init(cx);
             release_channel::init(semver::Version::new(0, 0, 0), cx);
-            cx.set_app_identity("dev.zed.Zed", "Zed");
+            cx.set_app_identity("dev.codecraft.CodeCraft", "CodeCraft");
         });
     }
 
@@ -22194,7 +22197,7 @@ pub(crate) mod tests {
         cx.focus(&editor);
 
         editor.update_in(cx, |_editor, window, cx| {
-            window.dispatch_action(Box::new(zed_actions::editor::MoveUp), cx);
+            window.dispatch_action(Box::new(codecraft_actions::editor::MoveUp), cx);
         });
         cx.run_until_parked();
 
@@ -22212,7 +22215,7 @@ pub(crate) mod tests {
 
         // With a non-empty editor, another MoveUp must not consume the queue.
         editor.update_in(cx, |_editor, window, cx| {
-            window.dispatch_action(Box::new(zed_actions::editor::MoveUp), cx);
+            window.dispatch_action(Box::new(codecraft_actions::editor::MoveUp), cx);
         });
         cx.run_until_parked();
 

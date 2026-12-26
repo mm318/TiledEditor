@@ -121,37 +121,39 @@ pub fn init(cx: &mut App) {
         git_picker::register(workspace);
 
         workspace.register_action(
-            |workspace, action: &zed_actions::CreateWorktree, window, cx| {
+            |workspace, action: &codecraft_actions::CreateWorktree, window, cx| {
                 git_ui_core::worktree_service::handle_create_worktree(
                     workspace, action, window, None, cx,
                 );
             },
         );
         workspace.register_action(
-            |workspace, action: &zed_actions::SwitchWorktree, window, cx| {
+            |workspace, action: &codecraft_actions::SwitchWorktree, window, cx| {
                 git_ui_core::worktree_service::handle_switch_worktree(
                     workspace, action, window, None, cx,
                 );
             },
         );
 
-        workspace.register_action(|workspace, _: &zed_actions::git::Worktree, window, cx| {
-            let focused_dock = workspace.focused_dock_position(window, cx);
-            let project = workspace.project().clone();
-            let workspace_handle = workspace.weak_handle();
-            workspace.toggle_modal(window, cx, |window, cx| {
-                git_ui_core::worktree_picker::WorktreePicker::new_modal(
-                    project,
-                    workspace_handle,
-                    focused_dock,
-                    window,
-                    cx,
-                )
-            });
-        });
+        workspace.register_action(
+            |workspace, _: &codecraft_actions::git::Worktree, window, cx| {
+                let focused_dock = workspace.focused_dock_position(window, cx);
+                let project = workspace.project().clone();
+                let workspace_handle = workspace.weak_handle();
+                workspace.toggle_modal(window, cx, |window, cx| {
+                    git_ui_core::worktree_picker::WorktreePicker::new_modal(
+                        project,
+                        workspace_handle,
+                        focused_dock,
+                        window,
+                        cx,
+                    )
+                });
+            },
+        );
 
         workspace.register_action(
-            |workspace, action: &zed_actions::OpenWorktreeInNewWindow, window, cx| {
+            |workspace, action: &codecraft_actions::OpenWorktreeInNewWindow, window, cx| {
                 git_ui_core::worktree_picker::open_worktree_paths_in_new_window(
                     workspace,
                     vec![action.path.clone()],
@@ -167,7 +169,7 @@ pub fn init(cx: &mut App) {
         }
         if !project.is_via_collab() {
             workspace.register_action(
-                |workspace, _: &zed_actions::git::CreatePullRequest, window, cx| {
+                |workspace, _: &codecraft_actions::git::CreatePullRequest, window, cx| {
                     if let Some(panel) = workspace.panel::<git_panel::GitPanel>(cx) {
                         panel.update(cx, |panel, cx| {
                             panel.create_pull_request(window, cx);

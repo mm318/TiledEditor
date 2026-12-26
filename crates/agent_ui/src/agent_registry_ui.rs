@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use client::zed_urls;
+use client::codecraft_urls;
 use editor::Editor;
 use fs::Fs;
 use gpui::{Entity, EventEmitter, Focusable, UniformListScrollHandle, point, uniform_list};
@@ -208,7 +208,7 @@ impl AgentRegistryPage {
                         }
                     });
                     window.dispatch_action(
-                        Box::new(zed_actions::agent::SelectAgent {
+                        Box::new(codecraft_actions::agent::SelectAgent {
                             agent: agent_id.to_string(),
                         }),
                         cx,
@@ -252,7 +252,7 @@ impl Render for AgentRegistryPage {
         };
         RegistryPage {
             title: TITLE,
-            learn_more_url: zed_urls::acp_registry_blog,
+            learn_more_url: codecraft_urls::acp_registry_blog,
             query_editor: self.query_editor.clone(),
             filters: self.filter.buttons(cx, |this, filter, cx| {
                 this.filter = filter;

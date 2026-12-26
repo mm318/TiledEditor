@@ -1,7 +1,7 @@
 use ai_onboarding::YoungAccountBanner;
 use anyhow::{Result, anyhow};
 use client::{
-    Client, RefreshLlmTokenListener, TelemetrySettings, UserStore, global_llm_token, zed_urls,
+    Client, RefreshLlmTokenListener, TelemetrySettings, UserStore, codecraft_urls, global_llm_token,
 };
 use cloud_api_client::{ClientApiError, LlmApiToken};
 use cloud_api_types::OrganizationId;
@@ -12,25 +12,25 @@ use futures::future::BoxFuture;
 
 use gpui::{AnyElement, App, AppContext, AsyncApp, Context, Entity, Subscription, Task, TaskExt};
 use language_model::{
-    AuthenticateError, CompactionResult, FastModeConfirmation, IconOrSvg, InlineDescription,
-    LanguageModel, LanguageModelClient, LanguageModelCompletionError,
-    LanguageModelCompletionStream, LanguageModelProvider, LanguageModelProviderId,
-    LanguageModelProviderName, LanguageModelProviderState, LanguageModelRequest,
-    ProviderSettingsView, ZED_CLOUD_PROVIDER_ID, ZED_CLOUD_PROVIDER_NAME,
+    AuthenticateError, CODECRAFT_CLOUD_PROVIDER_ID, CODECRAFT_CLOUD_PROVIDER_NAME,
+    CompactionResult, FastModeConfirmation, IconOrSvg, InlineDescription, LanguageModel,
+    LanguageModelClient, LanguageModelCompletionError, LanguageModelCompletionStream,
+    LanguageModelProvider, LanguageModelProviderId, LanguageModelProviderName,
+    LanguageModelProviderState, LanguageModelRequest, ProviderSettingsView,
 };
 use language_models_cloud::{CloudLlmTokenProvider, CloudModelProvider, language_model};
 use rand::{Rng as _, SeedableRng as _, rngs::StdRng};
 use release_channel::AppVersion;
 
+pub use settings::CodecraftDotDevAvailableModel as AvailableModel;
+pub use settings::CodecraftDotDevAvailableProvider as AvailableProvider;
 use settings::SettingsStore;
-pub use settings::ZedDotDevAvailableModel as AvailableModel;
-pub use settings::ZedDotDevAvailableProvider as AvailableProvider;
 use std::sync::Arc;
 use std::time::Duration;
 use ui::{TintColor, prelude::*};
 
-const PROVIDER_ID: LanguageModelProviderId = ZED_CLOUD_PROVIDER_ID;
-const PROVIDER_NAME: LanguageModelProviderName = ZED_CLOUD_PROVIDER_NAME;
+const PROVIDER_ID: LanguageModelProviderId = CODECRAFT_CLOUD_PROVIDER_ID;
+const PROVIDER_NAME: LanguageModelProviderName = CODECRAFT_CLOUD_PROVIDER_NAME;
 const MODELS_REFRESH_DEBOUNCE: Duration = Duration::from_secs(5 * 60);
 
 struct ClientTokenProvider {
@@ -88,7 +88,7 @@ impl CloudLlmTokenProvider for ClientTokenProvider {
 }
 
 #[derive(Default, Clone, Debug, PartialEq)]
-pub struct ZedDotDevSettings {
+pub struct CodecraftDotDevSettings {
     pub available_models: Vec<AvailableModel>,
 }
 
@@ -293,7 +293,7 @@ impl LanguageModelProvider for CloudLanguageModelProvider {
     }
 
     fn icon(&self) -> IconOrSvg {
-        IconOrSvg::Icon(IconName::AiZed)
+        IconOrSvg::Icon(IconName::AiCodecraft)
     }
 
     fn default_model(&self, cx: &App) -> Option<LanguageModel> {
@@ -370,14 +370,14 @@ impl LanguageModelProvider for CloudLanguageModelProvider {
     fn settings_view(&self, cx: &mut App) -> Option<ProviderSettingsView> {
         let state = self.state.read(cx);
         let user_store = state.user_store.read(cx);
-        let is_zed_model_provider_enabled = user_store
+        let is_codecraft_model_provider_enabled = user_store
             .current_organization_configuration()
-            .map_or(true, |config| config.is_zed_model_provider_enabled);
+            .map_or(true, |config| config.is_codecraft_model_provider_enabled);
         let description = InlineDescription::Text(
-            zed_ai_description(
+            codecraft_ai_description(
                 !state.is_signed_out(cx),
                 user_store.plan(),
-                is_zed_model_provider_enabled,
+                is_codecraft_model_provider_enabled,
                 user_store.trial_started_at().is_none(),
             )
             .into(),
@@ -387,12 +387,13 @@ impl LanguageModelProvider for CloudLanguageModelProvider {
             None
         } else {
             match state.user_store.read(cx).plan() {
-                Some(Plan::ZedPro) => Some("Subscribed to Pro".into()),
-                Some(Plan::ZedProTrial) => Some("Subscribed to Pro Trial".into()),
-                Some(Plan::ZedStudent) => Some("Subscribed to Student".into()),
-                Some(Plan::ZedBusiness) => Some("Subscribed to Business".into()),
-                Some(Plan::ZedVip) => Some("Subscribed to VIP".into()),
-                Some(Plan::ZedFree | Plan::ZedTrial | Plan::ZedPayAsYouGo) | None => None,
+                Some(Plan::CodecraftPro) => Some("Subscribed to Pro".into()),
+                Some(Plan::CodecraftProTrial) => Some("Subscribed to Pro Trial".into()),
+                Some(Plan::CodecraftStudent) => Some("Subscribed to Student".into()),
+                Some(Plan::CodecraftBusiness) => Some("Subscribed to Business".into()),
+                Some(Plan::CodecraftVip) => Some("Subscribed to VIP".into()),
+                Some(Plan::CodecraftFree | Plan::CodecraftTrial | Plan::CodecraftPayAsYouGo)
+                | None => None,
             }
         };
 
@@ -412,21 +413,21 @@ impl LanguageModelProvider for CloudLanguageModelProvider {
     }
 
     fn authentication_error_message(&self) -> SharedString {
-        "Failed to sign in with your Zed account (401).".into()
+        "Failed to sign in with your CodeCraft account (401).".into()
     }
 
     fn missing_credentials_error_message(&self) -> SharedString {
-        "You are not signed in to your Zed account. \
+        "You are not signed in to your CodeCraft account. \
         Sign in to continue."
             .into()
     }
 
     fn fast_mode_confirmation(&self, _cx: &App) -> Option<FastModeConfirmation> {
         Some(FastModeConfirmation {
-            title: "Enable Fast Mode for Zed?".into(),
+            title: "Enable Fast Mode for CodeCraft?".into(),
             message: "Fast mode routes requests through the upstream provider's fast mode or priority tier. The \
                 upstream provider's premium per-token pricing applies and is passed through to \
-                your Zed billing."
+                your CodeCraft billing."
                 .into(),
         })
     }
@@ -481,10 +482,10 @@ impl LanguageModelClient for CloudLanguageModelProvider {
 }
 
 #[derive(IntoElement, RegisterComponent)]
-struct ZedAiConfiguration {
+struct CodecraftAiConfiguration {
     is_connected: bool,
     plan: Option<Plan>,
-    is_zed_model_provider_enabled: bool,
+    is_codecraft_model_provider_enabled: bool,
     eligible_for_trial: bool,
     account_too_young: bool,
     compact: bool,
@@ -512,10 +513,10 @@ pub mod test_support {
     }
 
     pub fn young_account_configuration() -> AnyElement {
-        ZedAiConfiguration {
+        CodecraftAiConfiguration {
             is_connected: true,
-            plan: Some(Plan::ZedBusiness),
-            is_zed_model_provider_enabled: true,
+            plan: Some(Plan::CodecraftBusiness),
+            is_codecraft_model_provider_enabled: true,
             eligible_for_trial: false,
             account_too_young: true,
             compact: true,
@@ -525,73 +526,81 @@ pub mod test_support {
     }
 }
 
-fn zed_ai_description(
+fn codecraft_ai_description(
     is_connected: bool,
     plan: Option<Plan>,
-    is_zed_model_provider_enabled: bool,
+    is_codecraft_model_provider_enabled: bool,
     eligible_for_trial: bool,
 ) -> &'static str {
     if !is_connected {
-        return "Sign in to have access to Zed's complete agentic experience with hosted models.";
+        return "Sign in to have access to CodeCraft's complete agentic experience with hosted models.";
     }
 
     match plan {
-        Some(Plan::ZedPro) => {
-            "You have access to Zed's hosted models through your Pro subscription."
+        Some(Plan::CodecraftPro) => {
+            "You have access to CodeCraft's hosted models through your Pro subscription."
         }
-        Some(Plan::ZedProTrial) => {
+        Some(Plan::CodecraftProTrial) => {
             "Your Pro trial includes $5 of GPT Luna and unlimited edit predictions for 14 days from trial start."
         }
-        Some(Plan::ZedStudent) => {
+        Some(Plan::CodecraftStudent) => {
             "Your Student subscription includes hosted AI access to GPT Luna."
         }
-        Some(Plan::ZedBusiness) => {
-            if is_zed_model_provider_enabled {
-                "You have access to Zed's hosted models through your organization."
+        Some(Plan::CodecraftBusiness) => {
+            if is_codecraft_model_provider_enabled {
+                "You have access to CodeCraft's hosted models through your organization."
             } else {
-                "Zed's hosted models are disabled by your organization's configuration."
+                "CodeCraft's hosted models are disabled by your organization's configuration."
             }
         }
-        Some(Plan::ZedVip) => {
-            "You have access to Zed's hosted models through your VIP subscription."
+        Some(Plan::CodecraftVip) => {
+            "You have access to CodeCraft's hosted models through your VIP subscription."
         }
-        Some(Plan::ZedTrial | Plan::ZedPayAsYouGo) => {
-            "Your organization's plan doesn't have access to Zed's hosted models. Create a new organization to subscribe to a plan that does."
+        Some(Plan::CodecraftTrial | Plan::CodecraftPayAsYouGo) => {
+            "Your organization's plan doesn't have access to CodeCraft's hosted models. Create a new organization to subscribe to a plan that does."
         }
-        Some(Plan::ZedFree) | None => {
+        Some(Plan::CodecraftFree) | None => {
             if eligible_for_trial {
                 "Start a free trial with $5 of GPT Luna and unlimited edit predictions for 14 days from trial start."
             } else {
-                "Subscribe for access to Zed's hosted models."
+                "Subscribe for access to CodeCraft's hosted models."
             }
         }
     }
 }
 
-impl RenderOnce for ZedAiConfiguration {
+impl RenderOnce for CodecraftAiConfiguration {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let has_paid_plan = matches!(
             self.plan,
-            Some(Plan::ZedPro | Plan::ZedStudent | Plan::ZedBusiness | Plan::ZedVip)
+            Some(
+                Plan::CodecraftPro
+                    | Plan::CodecraftStudent
+                    | Plan::CodecraftBusiness
+                    | Plan::CodecraftVip
+            )
         );
-        let is_on_zed_trial_or_pay_as_you_go =
-            matches!(self.plan, Some(Plan::ZedTrial | Plan::ZedPayAsYouGo));
+        let is_on_codecraft_trial_or_pay_as_you_go = matches!(
+            self.plan,
+            Some(Plan::CodecraftTrial | Plan::CodecraftPayAsYouGo)
+        );
 
-        let description = zed_ai_description(
+        let description = codecraft_ai_description(
             self.is_connected,
             self.plan,
-            self.is_zed_model_provider_enabled,
+            self.is_codecraft_model_provider_enabled,
             self.eligible_for_trial,
         );
 
-        let manage_subscription_buttons = if has_paid_plan || is_on_zed_trial_or_pay_as_you_go {
+        let manage_subscription_buttons = if has_paid_plan || is_on_codecraft_trial_or_pay_as_you_go
+        {
             Button::new("manage_settings", "Manage Subscription")
                 .when(!self.compact, |this| {
                     this.full_width().label_size(LabelSize::Small)
                 })
                 .when(self.compact, |this| this.size(ButtonSize::Medium))
                 .style(ButtonStyle::Tinted(TintColor::Accent))
-                .on_click(|_, _, cx| cx.open_url(&zed_urls::account_url(cx)))
+                .on_click(|_, _, cx| cx.open_url(&codecraft_urls::account_url(cx)))
                 .into_any_element()
         } else if self.plan.is_none() || self.eligible_for_trial {
             Button::new("start_trial", "Start Free Trial")
@@ -600,7 +609,7 @@ impl RenderOnce for ZedAiConfiguration {
                 })
                 .when(self.compact, |this| this.size(ButtonSize::Medium))
                 .style(ui::ButtonStyle::Tinted(ui::TintColor::Accent))
-                .on_click(|_, _, cx| cx.open_url(&zed_urls::start_trial_url(cx)))
+                .on_click(|_, _, cx| cx.open_url(&codecraft_urls::start_trial_url(cx)))
                 .into_any_element()
         } else {
             Button::new("upgrade", "Upgrade to Pro")
@@ -609,7 +618,7 @@ impl RenderOnce for ZedAiConfiguration {
                 })
                 .when(self.compact, |this| this.size(ButtonSize::Medium))
                 .style(ui::ButtonStyle::Tinted(ui::TintColor::Accent))
-                .on_click(|_, _, cx| cx.open_url(&zed_urls::upgrade_to_zed_pro_url(cx)))
+                .on_click(|_, _, cx| cx.open_url(&codecraft_urls::upgrade_to_codecraft_pro_url(cx)))
                 .into_any_element()
         };
 
@@ -618,7 +627,7 @@ impl RenderOnce for ZedAiConfiguration {
                 .gap_2()
                 .when(!self.compact, |this| this.child(Label::new(description)))
                 .child(
-                    Button::new("sign_in", "Sign In to use Zed AI")
+                    Button::new("sign_in", "Sign In to use CodeCraft AI")
                         .start_icon(
                             Icon::new(IconName::Github)
                                 .size(IconSize::Small)
@@ -634,7 +643,7 @@ impl RenderOnce for ZedAiConfiguration {
 
         v_flex()
             .gap_2()
-            .debug_selector(|| "zed-ai-configuration".into())
+            .debug_selector(|| "codecraft-ai-configuration".into())
             .when(!self.compact || self.account_too_young, |this| {
                 this.w_full()
             })
@@ -645,7 +654,7 @@ impl RenderOnce for ZedAiConfiguration {
                             .style(ui::ButtonStyle::Tinted(ui::TintColor::Accent))
                             .when(!self.compact, |this| this.full_width())
                             .on_click(|_, _, cx| {
-                                cx.open_url(&zed_urls::upgrade_to_zed_pro_url(cx))
+                                cx.open_url(&codecraft_urls::upgrade_to_codecraft_pro_url(cx))
                             }),
                     )
                 } else {
@@ -686,14 +695,14 @@ impl Render for ConfigurationView {
         let state = self.state.read(cx);
         let user_store = state.user_store.read(cx);
 
-        let is_zed_model_provider_enabled = user_store
+        let is_codecraft_model_provider_enabled = user_store
             .current_organization_configuration()
-            .map_or(true, |config| config.is_zed_model_provider_enabled);
+            .map_or(true, |config| config.is_codecraft_model_provider_enabled);
 
-        ZedAiConfiguration {
+        CodecraftAiConfiguration {
             is_connected: !state.is_signed_out(cx),
             plan: user_store.plan(),
-            is_zed_model_provider_enabled,
+            is_codecraft_model_provider_enabled,
             eligible_for_trial: user_store.trial_started_at().is_none(),
             account_too_young: user_store.account_too_young(),
             compact: self.compact,
@@ -870,7 +879,7 @@ mod tests {
                         ui_permissions: Default::default(),
                     }),
                     cloud_api_types::OrganizationConfiguration {
-                        is_zed_model_provider_enabled: true,
+                        is_codecraft_model_provider_enabled: true,
                         is_agent_thread_feedback_enabled: true,
                         is_collaboration_enabled: true,
                         edit_prediction: cloud_api_types::OrganizationEditPredictionConfiguration {
@@ -891,7 +900,7 @@ mod tests {
         assert!(llm_token_requests.load(Ordering::SeqCst) > 0);
 
         user_store.update(cx, |user_store, cx| {
-            user_store.set_current_organization_plan_for_test(Plan::ZedFree, cx);
+            user_store.set_current_organization_plan_for_test(Plan::CodecraftFree, cx);
         });
         llm_token_requests.store(0, Ordering::SeqCst);
 
@@ -1082,7 +1091,7 @@ mod tests {
     }
 }
 
-impl Component for ZedAiConfiguration {
+impl Component for CodecraftAiConfiguration {
     fn name() -> &'static str {
         "AI Configuration Content"
     }
@@ -1096,24 +1105,24 @@ impl Component for ZedAiConfiguration {
     }
 
     fn description() -> &'static str {
-        "The configuration surface for Zed's hosted AI models, \
+        "The configuration surface for CodeCraft's hosted AI models, \
         showing the user's connection status, current plan, trial eligibility, \
-        and entry points for enabling the Zed model provider."
+        and entry points for enabling the CodeCraft model provider."
     }
 
     fn preview(_window: &mut Window, _cx: &mut App) -> AnyElement {
         struct PreviewConfiguration {
             plan: Option<Plan>,
             is_connected: bool,
-            is_zed_model_provider_enabled: bool,
+            is_codecraft_model_provider_enabled: bool,
             eligible_for_trial: bool,
         }
 
         let configuration = |config: PreviewConfiguration| -> AnyElement {
-            ZedAiConfiguration {
+            CodecraftAiConfiguration {
                 is_connected: config.is_connected,
                 plan: config.plan,
-                is_zed_model_provider_enabled: config.is_zed_model_provider_enabled,
+                is_codecraft_model_provider_enabled: config.is_codecraft_model_provider_enabled,
                 eligible_for_trial: config.eligible_for_trial,
                 account_too_young: false,
                 compact: false,
@@ -1131,7 +1140,7 @@ impl Component for ZedAiConfiguration {
                     configuration(PreviewConfiguration {
                         plan: None,
                         is_connected: false,
-                        is_zed_model_provider_enabled: true,
+                        is_codecraft_model_provider_enabled: true,
                         eligible_for_trial: false,
                     }),
                 ),
@@ -1140,7 +1149,7 @@ impl Component for ZedAiConfiguration {
                     configuration(PreviewConfiguration {
                         plan: None,
                         is_connected: true,
-                        is_zed_model_provider_enabled: true,
+                        is_codecraft_model_provider_enabled: true,
                         eligible_for_trial: true,
                     }),
                 ),
@@ -1149,7 +1158,7 @@ impl Component for ZedAiConfiguration {
                     configuration(PreviewConfiguration {
                         plan: None,
                         is_connected: true,
-                        is_zed_model_provider_enabled: true,
+                        is_codecraft_model_provider_enabled: true,
                         eligible_for_trial: false,
                     }),
                 ),
@@ -1158,52 +1167,52 @@ impl Component for ZedAiConfiguration {
                     configuration(PreviewConfiguration {
                         plan: None,
                         is_connected: true,
-                        is_zed_model_provider_enabled: true,
+                        is_codecraft_model_provider_enabled: true,
                         eligible_for_trial: true,
                     }),
                 ),
                 single_example(
                     "Free Plan",
                     configuration(PreviewConfiguration {
-                        plan: Some(Plan::ZedFree),
+                        plan: Some(Plan::CodecraftFree),
                         is_connected: true,
-                        is_zed_model_provider_enabled: true,
+                        is_codecraft_model_provider_enabled: true,
                         eligible_for_trial: true,
                     }),
                 ),
                 single_example(
-                    "Zed Pro Trial Plan",
+                    "CodeCraft Pro Trial Plan",
                     configuration(PreviewConfiguration {
-                        plan: Some(Plan::ZedProTrial),
+                        plan: Some(Plan::CodecraftProTrial),
                         is_connected: true,
-                        is_zed_model_provider_enabled: true,
+                        is_codecraft_model_provider_enabled: true,
                         eligible_for_trial: true,
                     }),
                 ),
                 single_example(
-                    "Zed Pro Plan",
+                    "CodeCraft Pro Plan",
                     configuration(PreviewConfiguration {
-                        plan: Some(Plan::ZedPro),
+                        plan: Some(Plan::CodecraftPro),
                         is_connected: true,
-                        is_zed_model_provider_enabled: true,
+                        is_codecraft_model_provider_enabled: true,
                         eligible_for_trial: true,
                     }),
                 ),
                 single_example(
-                    "Business Plan - Zed models enabled",
+                    "Business Plan - CodeCraft models enabled",
                     configuration(PreviewConfiguration {
-                        plan: Some(Plan::ZedBusiness),
+                        plan: Some(Plan::CodecraftBusiness),
                         is_connected: true,
-                        is_zed_model_provider_enabled: true,
+                        is_codecraft_model_provider_enabled: true,
                         eligible_for_trial: false,
                     }),
                 ),
                 single_example(
-                    "Business Plan - Zed models disabled",
+                    "Business Plan - CodeCraft models disabled",
                     configuration(PreviewConfiguration {
-                        plan: Some(Plan::ZedBusiness),
+                        plan: Some(Plan::CodecraftBusiness),
                         is_connected: true,
-                        is_zed_model_provider_enabled: false,
+                        is_codecraft_model_provider_enabled: false,
                         eligible_for_trial: false,
                     }),
                 ),

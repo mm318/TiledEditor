@@ -1,0 +1,20 @@
+[
+  {
+    "label": "Debug CodeCraft (CodeLLDB)",
+    "adapter": "CodeLLDB",
+    "build": {
+      "label": "Build CodeCraft",
+      "command": "cargo",
+      "args": ["build"]
+    }
+  },
+  {
+    "label": "Debug CodeCraft (GDB)",
+    "adapter": "GDB",
+    "build": {
+      "label": "Build CodeCraft",
+      "command": "cargo",
+      "args": ["build"]
+    }
+  }
+]

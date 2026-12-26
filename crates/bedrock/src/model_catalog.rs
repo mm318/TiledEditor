@@ -47,7 +47,7 @@ pub struct ModelCatalog {
 
 #[derive(Clone, Debug, PartialEq)]
 struct ListedModel {
-    /// The id Zed stores for the model: the foundation model id, or the ARN
+    /// The id CodeCraft stores for the model: the foundation model id, or the ARN
     /// of an application inference profile.
     id: String,
     base_model_id: String,

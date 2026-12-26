@@ -42,6 +42,6 @@ def kernel_env(prefix):
 if __name__ == "__main__":
     overrides = kernel_env(Path(sys.prefix))
     sys.__stdout__.buffer.write(
-        ("\nZED_KERNEL_ENV:" + json.dumps(overrides) + "\n").encode("utf-8")
+        ("\nCODECRAFT_KERNEL_ENV:" + json.dumps(overrides) + "\n").encode("utf-8")
     )
     sys.__stdout__.buffer.flush()

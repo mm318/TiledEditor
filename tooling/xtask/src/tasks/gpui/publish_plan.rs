@@ -99,10 +99,10 @@ impl Repository {
                 }
             }
             Self::Git(_) => {
-                if name.starts_with("zed-") {
+                if name.starts_with("codecraft-") {
                     name.to_owned()
                 } else {
-                    format!("zed-{name}")
+                    format!("codecraft-{name}")
                 }
             }
         }
@@ -152,7 +152,7 @@ pub(super) fn build_publish_plan_with_forks<'graph>(
         DependencyDirection::Reverse,
         |package| {
             package.in_workspace()
-                || super::crate_graph::is_zed_fork(package.source())
+                || super::crate_graph::is_codecraft_fork(package.source())
                 || matches!(package.source().parse_external(), Some(ExternalSource::Git { repository, .. }) if forks.contains_key(repository))
         },
     );
@@ -238,11 +238,11 @@ mod tests {
     }
 
     #[test]
-    fn fork_names_have_a_single_zed_prefix() -> Result<()> {
+    fn fork_names_have_a_single_codecraft_prefix() -> Result<()> {
         let repository = Repository::fork("https://github.com/zed-industries/fork", REVISION)?;
         for (original, target) in [
-            ("calloop", "zed-calloop"),
-            ("wasm_thread", "zed-wasm_thread"),
+            ("calloop", "codecraft-calloop"),
+            ("wasm_thread", "codecraft-wasm_thread"),
             ("zed-font-kit", "zed-font-kit"),
             ("zed-scap", "zed-scap"),
         ] {

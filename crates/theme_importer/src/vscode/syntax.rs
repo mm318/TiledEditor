@@ -25,7 +25,7 @@ pub struct VsCodeTokenColorSettings {
 }
 
 #[derive(Debug, PartialEq, Copy, Clone, EnumIter)]
-pub enum ZedSyntaxToken {
+pub enum CodecraftSyntaxToken {
     Attribute,
     Boolean,
     Comment,
@@ -67,57 +67,57 @@ pub enum ZedSyntaxToken {
     Variant,
 }
 
-impl std::fmt::Display for ZedSyntaxToken {
+impl std::fmt::Display for CodecraftSyntaxToken {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
             "{}",
             match self {
-                ZedSyntaxToken::Attribute => "attribute",
-                ZedSyntaxToken::Boolean => "boolean",
-                ZedSyntaxToken::Comment => "comment",
-                ZedSyntaxToken::CommentDoc => "comment.doc",
-                ZedSyntaxToken::Constant => "constant",
-                ZedSyntaxToken::Constructor => "constructor",
-                ZedSyntaxToken::Embedded => "embedded",
-                ZedSyntaxToken::Emphasis => "emphasis",
-                ZedSyntaxToken::EmphasisStrong => "emphasis.strong",
-                ZedSyntaxToken::Enum => "enum",
-                ZedSyntaxToken::Function => "function",
-                ZedSyntaxToken::Hint => "hint",
-                ZedSyntaxToken::Keyword => "keyword",
-                ZedSyntaxToken::Label => "label",
-                ZedSyntaxToken::LinkText => "link_text",
-                ZedSyntaxToken::LinkUri => "link_uri",
-                ZedSyntaxToken::Number => "number",
-                ZedSyntaxToken::Operator => "operator",
-                ZedSyntaxToken::Predictive => "predictive",
-                ZedSyntaxToken::Preproc => "preproc",
-                ZedSyntaxToken::Primary => "primary",
-                ZedSyntaxToken::Property => "property",
-                ZedSyntaxToken::Punctuation => "punctuation",
-                ZedSyntaxToken::PunctuationBracket => "punctuation.bracket",
-                ZedSyntaxToken::PunctuationDelimiter => "punctuation.delimiter",
-                ZedSyntaxToken::PunctuationListMarker => "punctuation.list_marker",
-                ZedSyntaxToken::PunctuationSpecial => "punctuation.special",
-                ZedSyntaxToken::String => "string",
-                ZedSyntaxToken::StringEscape => "string.escape",
-                ZedSyntaxToken::StringRegex => "string.regex",
-                ZedSyntaxToken::StringSpecial => "string.special",
-                ZedSyntaxToken::StringSpecialSymbol => "string.special.symbol",
-                ZedSyntaxToken::Tag => "tag",
-                ZedSyntaxToken::TextLiteral => "text.literal",
-                ZedSyntaxToken::Title => "title",
-                ZedSyntaxToken::Type => "type",
-                ZedSyntaxToken::Variable => "variable",
-                ZedSyntaxToken::VariableSpecial => "variable.special",
-                ZedSyntaxToken::Variant => "variant",
+                CodecraftSyntaxToken::Attribute => "attribute",
+                CodecraftSyntaxToken::Boolean => "boolean",
+                CodecraftSyntaxToken::Comment => "comment",
+                CodecraftSyntaxToken::CommentDoc => "comment.doc",
+                CodecraftSyntaxToken::Constant => "constant",
+                CodecraftSyntaxToken::Constructor => "constructor",
+                CodecraftSyntaxToken::Embedded => "embedded",
+                CodecraftSyntaxToken::Emphasis => "emphasis",
+                CodecraftSyntaxToken::EmphasisStrong => "emphasis.strong",
+                CodecraftSyntaxToken::Enum => "enum",
+                CodecraftSyntaxToken::Function => "function",
+                CodecraftSyntaxToken::Hint => "hint",
+                CodecraftSyntaxToken::Keyword => "keyword",
+                CodecraftSyntaxToken::Label => "label",
+                CodecraftSyntaxToken::LinkText => "link_text",
+                CodecraftSyntaxToken::LinkUri => "link_uri",
+                CodecraftSyntaxToken::Number => "number",
+                CodecraftSyntaxToken::Operator => "operator",
+                CodecraftSyntaxToken::Predictive => "predictive",
+                CodecraftSyntaxToken::Preproc => "preproc",
+                CodecraftSyntaxToken::Primary => "primary",
+                CodecraftSyntaxToken::Property => "property",
+                CodecraftSyntaxToken::Punctuation => "punctuation",
+                CodecraftSyntaxToken::PunctuationBracket => "punctuation.bracket",
+                CodecraftSyntaxToken::PunctuationDelimiter => "punctuation.delimiter",
+                CodecraftSyntaxToken::PunctuationListMarker => "punctuation.list_marker",
+                CodecraftSyntaxToken::PunctuationSpecial => "punctuation.special",
+                CodecraftSyntaxToken::String => "string",
+                CodecraftSyntaxToken::StringEscape => "string.escape",
+                CodecraftSyntaxToken::StringRegex => "string.regex",
+                CodecraftSyntaxToken::StringSpecial => "string.special",
+                CodecraftSyntaxToken::StringSpecialSymbol => "string.special.symbol",
+                CodecraftSyntaxToken::Tag => "tag",
+                CodecraftSyntaxToken::TextLiteral => "text.literal",
+                CodecraftSyntaxToken::Title => "title",
+                CodecraftSyntaxToken::Type => "type",
+                CodecraftSyntaxToken::Variable => "variable",
+                CodecraftSyntaxToken::VariableSpecial => "variable.special",
+                CodecraftSyntaxToken::Variant => "variant",
             }
         )
     }
 }
 
-impl ZedSyntaxToken {
+impl CodecraftSyntaxToken {
     pub fn find_best_token_color_match<'a>(
         &self,
         token_colors: &'a [VsCodeTokenColor],
@@ -175,49 +175,51 @@ impl ZedSyntaxToken {
 
     pub fn fallbacks(&self) -> &[Self] {
         match self {
-            ZedSyntaxToken::CommentDoc => &[ZedSyntaxToken::Comment],
-            ZedSyntaxToken::Number => &[ZedSyntaxToken::Constant],
-            ZedSyntaxToken::VariableSpecial => &[ZedSyntaxToken::Variable],
-            ZedSyntaxToken::PunctuationBracket
-            | ZedSyntaxToken::PunctuationDelimiter
-            | ZedSyntaxToken::PunctuationListMarker
-            | ZedSyntaxToken::PunctuationSpecial => &[ZedSyntaxToken::Punctuation],
-            ZedSyntaxToken::StringEscape
-            | ZedSyntaxToken::StringRegex
-            | ZedSyntaxToken::StringSpecial
-            | ZedSyntaxToken::StringSpecialSymbol => &[ZedSyntaxToken::String],
+            CodecraftSyntaxToken::CommentDoc => &[CodecraftSyntaxToken::Comment],
+            CodecraftSyntaxToken::Number => &[CodecraftSyntaxToken::Constant],
+            CodecraftSyntaxToken::VariableSpecial => &[CodecraftSyntaxToken::Variable],
+            CodecraftSyntaxToken::PunctuationBracket
+            | CodecraftSyntaxToken::PunctuationDelimiter
+            | CodecraftSyntaxToken::PunctuationListMarker
+            | CodecraftSyntaxToken::PunctuationSpecial => &[CodecraftSyntaxToken::Punctuation],
+            CodecraftSyntaxToken::StringEscape
+            | CodecraftSyntaxToken::StringRegex
+            | CodecraftSyntaxToken::StringSpecial
+            | CodecraftSyntaxToken::StringSpecialSymbol => &[CodecraftSyntaxToken::String],
             _ => &[],
         }
     }
 
     fn to_vscode(self) -> Vec<&'static str> {
         match self {
-            ZedSyntaxToken::Attribute => vec!["entity.other.attribute-name"],
-            ZedSyntaxToken::Boolean => vec!["constant.language"],
-            ZedSyntaxToken::Comment => vec!["comment"],
-            ZedSyntaxToken::CommentDoc => vec!["comment.block.documentation"],
-            ZedSyntaxToken::Constant => vec!["constant", "constant.language", "constant.character"],
-            ZedSyntaxToken::Constructor => {
+            CodecraftSyntaxToken::Attribute => vec!["entity.other.attribute-name"],
+            CodecraftSyntaxToken::Boolean => vec!["constant.language"],
+            CodecraftSyntaxToken::Comment => vec!["comment"],
+            CodecraftSyntaxToken::CommentDoc => vec!["comment.block.documentation"],
+            CodecraftSyntaxToken::Constant => {
+                vec!["constant", "constant.language", "constant.character"]
+            }
+            CodecraftSyntaxToken::Constructor => {
                 vec![
                     "entity.name.tag",
                     "entity.name.function.definition.special.constructor",
                 ]
             }
-            ZedSyntaxToken::Embedded => vec!["meta.embedded"],
-            ZedSyntaxToken::Emphasis => vec!["markup.italic"],
-            ZedSyntaxToken::EmphasisStrong => vec![
+            CodecraftSyntaxToken::Embedded => vec!["meta.embedded"],
+            CodecraftSyntaxToken::Emphasis => vec!["markup.italic"],
+            CodecraftSyntaxToken::EmphasisStrong => vec![
                 "markup.bold",
                 "markup.italic markup.bold",
                 "markup.bold markup.italic",
             ],
-            ZedSyntaxToken::Enum => vec!["support.type.enum"],
-            ZedSyntaxToken::Function => vec![
+            CodecraftSyntaxToken::Enum => vec!["support.type.enum"],
+            CodecraftSyntaxToken::Function => vec![
                 "entity.function",
                 "entity.name.function",
                 "variable.function",
             ],
-            ZedSyntaxToken::Hint => vec![],
-            ZedSyntaxToken::Keyword => vec![
+            CodecraftSyntaxToken::Hint => vec![],
+            CodecraftSyntaxToken::Keyword => vec![
                 "keyword",
                 "keyword.other.fn.rust",
                 "keyword.control",
@@ -226,63 +228,63 @@ impl ZedSyntaxToken {
                 "punctuation.accessor",
                 "entity.name.tag",
             ],
-            ZedSyntaxToken::Label => vec![
+            CodecraftSyntaxToken::Label => vec![
                 "label",
                 "entity.name",
                 "entity.name.import",
                 "entity.name.package",
             ],
-            ZedSyntaxToken::LinkText => vec!["markup.underline.link", "string.other.link"],
-            ZedSyntaxToken::LinkUri => vec!["markup.underline.link", "string.other.link"],
-            ZedSyntaxToken::Number => vec!["constant.numeric", "number"],
-            ZedSyntaxToken::Operator => vec!["operator", "keyword.operator"],
-            ZedSyntaxToken::Predictive => vec![],
-            ZedSyntaxToken::Preproc => vec![
+            CodecraftSyntaxToken::LinkText => vec!["markup.underline.link", "string.other.link"],
+            CodecraftSyntaxToken::LinkUri => vec!["markup.underline.link", "string.other.link"],
+            CodecraftSyntaxToken::Number => vec!["constant.numeric", "number"],
+            CodecraftSyntaxToken::Operator => vec!["operator", "keyword.operator"],
+            CodecraftSyntaxToken::Predictive => vec![],
+            CodecraftSyntaxToken::Preproc => vec![
                 "preproc",
                 "meta.preprocessor",
                 "punctuation.definition.preprocessor",
             ],
-            ZedSyntaxToken::Primary => vec![],
-            ZedSyntaxToken::Property => vec![
+            CodecraftSyntaxToken::Primary => vec![],
+            CodecraftSyntaxToken::Property => vec![
                 "variable.member",
                 "support.type.property-name",
                 "variable.object.property",
                 "variable.other.field",
             ],
-            ZedSyntaxToken::Punctuation => vec![
+            CodecraftSyntaxToken::Punctuation => vec![
                 "punctuation",
                 "punctuation.section",
                 "punctuation.accessor",
                 "punctuation.separator",
                 "punctuation.definition.tag",
             ],
-            ZedSyntaxToken::PunctuationBracket => vec![
+            CodecraftSyntaxToken::PunctuationBracket => vec![
                 "punctuation.bracket",
                 "punctuation.definition.tag.begin",
                 "punctuation.definition.tag.end",
             ],
-            ZedSyntaxToken::PunctuationDelimiter => vec![
+            CodecraftSyntaxToken::PunctuationDelimiter => vec![
                 "punctuation.delimiter",
                 "punctuation.separator",
                 "punctuation.terminator",
             ],
-            ZedSyntaxToken::PunctuationListMarker => {
+            CodecraftSyntaxToken::PunctuationListMarker => {
                 vec!["markup.list punctuation.definition.list.begin"]
             }
-            ZedSyntaxToken::PunctuationSpecial => vec!["punctuation.special"],
-            ZedSyntaxToken::String => vec!["string"],
-            ZedSyntaxToken::StringEscape => {
+            CodecraftSyntaxToken::PunctuationSpecial => vec!["punctuation.special"],
+            CodecraftSyntaxToken::String => vec!["string"],
+            CodecraftSyntaxToken::StringEscape => {
                 vec!["string.escape", "constant.character", "constant.other"]
             }
-            ZedSyntaxToken::StringRegex => vec!["string.regex"],
-            ZedSyntaxToken::StringSpecial => vec!["string.special", "constant.other.symbol"],
-            ZedSyntaxToken::StringSpecialSymbol => {
+            CodecraftSyntaxToken::StringRegex => vec!["string.regex"],
+            CodecraftSyntaxToken::StringSpecial => vec!["string.special", "constant.other.symbol"],
+            CodecraftSyntaxToken::StringSpecialSymbol => {
                 vec!["string.special.symbol", "constant.other.symbol"]
             }
-            ZedSyntaxToken::Tag => vec!["tag", "entity.name.tag", "meta.tag.sgml"],
-            ZedSyntaxToken::TextLiteral => vec!["text.literal", "string"],
-            ZedSyntaxToken::Title => vec!["title", "entity.name"],
-            ZedSyntaxToken::Type => vec![
+            CodecraftSyntaxToken::Tag => vec!["tag", "entity.name.tag", "meta.tag.sgml"],
+            CodecraftSyntaxToken::TextLiteral => vec!["text.literal", "string"],
+            CodecraftSyntaxToken::Title => vec!["title", "entity.name"],
+            CodecraftSyntaxToken::Type => vec![
                 "entity.name.type",
                 "entity.name.type.primitive",
                 "entity.name.type.numeric",
@@ -291,20 +293,20 @@ impl ZedSyntaxToken {
                 "support.type.primitive",
                 "support.class",
             ],
-            ZedSyntaxToken::Variable => vec![
+            CodecraftSyntaxToken::Variable => vec![
                 "variable",
                 "variable.language",
                 "variable.member",
                 "variable.parameter",
                 "variable.parameter.function-call",
             ],
-            ZedSyntaxToken::VariableSpecial => vec![
+            CodecraftSyntaxToken::VariableSpecial => vec![
                 "variable.special",
                 "variable.member",
                 "variable.annotation",
                 "variable.language",
             ],
-            ZedSyntaxToken::Variant => vec!["variant"],
+            CodecraftSyntaxToken::Variant => vec!["variant"],
         }
     }
 }

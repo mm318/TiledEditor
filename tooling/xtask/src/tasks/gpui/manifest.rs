@@ -345,7 +345,7 @@ mod tests {
                 specification,
                 &DependencyEdit {
                     original_name: "windows-capture".into(),
-                    name: "zed-windows-capture".into(),
+                    name: "codecraft-windows-capture".into(),
                     same_repository: false,
                 },
                 "0.3.0",
@@ -376,7 +376,7 @@ mod tests {
         };
         let fork = DependencyEdit {
             original_name: "fork".into(),
-            name: "zed-fork".into(),
+            name: "codecraft-fork".into(),
             same_repository: false,
         };
         rewrite_dependency(
@@ -388,7 +388,7 @@ mod tests {
         rewrite_dependency(&mut manifest["dependencies"]["fork"], &fork, "0.3.0", false)?;
         let fork = &manifest["dependencies"]["fork"];
         assert!(fork.get("git").is_none() && fork.get("rev").is_none());
-        assert_eq!(fork["package"].as_str(), Some("zed-fork"));
+        assert_eq!(fork["package"].as_str(), Some("codecraft-fork"));
         assert_eq!(fork["version"].as_str(), Some("=0.3.0"));
         assert_eq!(fork["optional"].as_bool(), Some(true));
 
@@ -421,7 +421,7 @@ mod tests {
         .parse()?;
         let crates = [super::super::release::CrateRelease {
             original_name: "kept".into(),
-            name: "zed-kept".into(),
+            name: "codecraft-kept".into(),
             manifest: PathBuf::from("kept/Cargo.toml"),
             first_publish: true,
         }];

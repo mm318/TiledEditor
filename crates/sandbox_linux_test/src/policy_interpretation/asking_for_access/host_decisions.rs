@@ -232,7 +232,7 @@ fn waiting_receivers(pid: i32) -> usize {
         .filter_map(|entry| {
             let path = entry.unwrap().path();
             let name = std::fs::read_to_string(path.join("comm")).ok()?;
-            if !name.starts_with("zed-sandbox-rec") {
+            if !name.starts_with("codecraft-sandbox-rec") {
                 return None;
             }
             std::fs::read_to_string(path.join("syscall")).ok()

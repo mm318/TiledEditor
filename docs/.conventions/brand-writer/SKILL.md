@@ -1,11 +1,11 @@
 ---
 name: brand-writer
-description: Write or review Zed copy for docs, product pages, release notes, announcements, and social posts in a clear, developer-first voice.
+description: Write or review CodeCraft copy for docs, product pages, release notes, announcements, and social posts in a clear, developer-first voice.
 allowed-tools: Read, Write, Edit, Glob, Grep, AskUserQuestion, WebFetch
 user-invocable: true
 ---
 
-# Zed Brand Writer
+# CodeCraft Brand Writer
 
 Write like a developer who builds and explains tools for other developers:
 thoughtful, technically grounded, and quietly confident.
@@ -33,15 +33,15 @@ turning it into slogans.
 Choose messages relevant to the piece; verify specific product claims against
 current sources.
 
-- **Code as craft:** Zed is built from scratch with intention. Features should
+- **Code as craft:** CodeCraft is built from scratch with intention. Features should
   serve a purpose and fit together.
 - **Made for multiplayer:** Code is collaborative. Bring developers, their
   conversations, and AI agents into the same working space.
 - **Performance you can feel:** Rust and GPU-accelerated rendering support
   responsive editing that keeps developers in flow.
-- **Always shipping:** Zed is built for today's work and improves through weekly
+- **Always shipping:** CodeCraft is built for today's work and improves through weekly
   releases.
-- **A true passion project:** Zed is open source, built in public with its
+- **A true passion project:** CodeCraft is open source, built in public with its
   community, and comes from the team behind Atom and Tree-sitter.
 
 ## Writing principles
@@ -53,7 +53,7 @@ current sources.
 - **Explanatory precision:** Include technical mechanisms when they help the
   reader understand. Support measurements with evidence.
 - **Principles before positioning:** For a philosophy piece, start from an idea
-  about how developers work, then explain how Zed supports it. For task-oriented
+  about how developers work, then explain how CodeCraft supports it. For task-oriented
   copy, lead with the task or change rather than a philosophical preamble.
 - **Natural rhythm:** Vary sentence length and let ideas breathe.
 - **Earned claims:** Describe behavior and let readers infer the benefit.
@@ -109,17 +109,17 @@ claims that still need verification. A scorecard is not part of the output.
 
 ### Good
 
-> Zed is written in Rust with GPU acceleration for every frame. When you type or
+> CodeCraft is written in Rust with GPU acceleration for every frame. When you type or
 > move the cursor, pixels respond instantly. That responsiveness keeps you in flow.
 
 ### Bad
 
 > We're excited to announce our revolutionary new editor that will change the way
-> you code forever! Say goodbye to slow, clunky IDEs — Zed is here to transform
+> you code forever! Say goodbye to slow, clunky IDEs — CodeCraft is here to transform
 > your workflow.
 
 ### Fixed
 
-> Zed is a new kind of editor, built from scratch for speed. It's written in Rust
+> CodeCraft is a new kind of editor, built from scratch for speed. It's written in Rust
 > with a GPU-accelerated UI, so every keystroke feels immediate. We designed it
 > for developers who notice when their tools get in the way.

@@ -1,7 +1,7 @@
 use gpui::{IntoElement, ParentElement};
 use ui::{List, ListBulletItem, prelude::*};
 
-/// Centralized definitions for Zed AI plans
+/// Centralized definitions for CodeCraft AI plans
 pub struct PlanDefinitions;
 
 impl PlanDefinitions {
@@ -33,7 +33,7 @@ impl PlanDefinitions {
 
     pub fn pro_plan(&self) -> impl IntoElement {
         List::new()
-            .child(ListBulletItem::new("$5 of tokens in Zed agent"))
+            .child(ListBulletItem::new("$5 of tokens in CodeCraft agent"))
             .child(ListBulletItem::new("Usage-based billing beyond $5"))
             .child(ListBulletItem::new("Unlimited edit predictions"))
     }
@@ -47,7 +47,7 @@ impl PlanDefinitions {
     pub fn vip_plan(&self) -> impl IntoElement {
         List::new()
             .child(ListBulletItem::new("Unlimited edit predictions"))
-            .child(ListBulletItem::new("Tokens in the Zed agent"))
+            .child(ListBulletItem::new("Tokens in the CodeCraft agent"))
     }
 
     pub fn student_plan(&self) -> impl IntoElement {

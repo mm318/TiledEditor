@@ -24,8 +24,8 @@ from github_helpers import (
 )
 
 REPO_OWNER = "zed-industries"
-REPO_NAME = "zed"
-COMMUNITY_BOT_LOGIN = "zed-community-bot"
+REPO_NAME = "codecraft"
+COMMUNITY_BOT_LOGIN = "codecraft-community-bot"
 CLA_SIGNED_LABEL = "cla-signed"
 NEVER_STALE_LABEL = "never stale"
 NO_SELF_REVIEW_LABEL = "no self-review"
@@ -42,21 +42,21 @@ CHANGES_REQUESTED_CLOSE_AFTER_ACK = timedelta(days=14)
 NO_SELF_REVIEW_PING_AFTER = timedelta(days=1)
 NO_SELF_REVIEW_CLOSE_AFTER_PING = timedelta(days=3)
 
-CLA_CLOSE_MARKER = "<!-- zed-community-automation:close-reason=CLA-not-signed -->"
+CLA_CLOSE_MARKER = "<!-- codecraft-community-automation:close-reason=CLA-not-signed -->"
 # Pings posted before the rename carry the old name, so the marker keeps it.
-DRAFT_PING_MARKER = "<!-- zed-community-automation:stale-draft-warning -->"
-DRAFT_CLOSE_MARKER = "<!-- zed-community-automation:close-reason=stale_draft -->"
-CHANGES_REQUESTED_PING_MARKER = "<!-- zed-community-automation:changes-requested-ping -->"
-CHANGES_REQUESTED_ACK_MARKER = "<!-- zed-community-automation:changes-requested-ack -->"
-CHANGES_REQUESTED_CLOSE_MARKER = "<!-- zed-community-automation:close-reason=changes-requested-inactive -->"
-NO_SELF_REVIEW_PING_MARKER = "<!-- zed-community-automation:no-self-review-ping -->"
-NO_SELF_REVIEW_CLOSE_MARKER = "<!-- zed-community-automation:close-reason=no-self-review -->"
+DRAFT_PING_MARKER = "<!-- codecraft-community-automation:stale-draft-warning -->"
+DRAFT_CLOSE_MARKER = "<!-- codecraft-community-automation:close-reason=stale_draft -->"
+CHANGES_REQUESTED_PING_MARKER = "<!-- codecraft-community-automation:changes-requested-ping -->"
+CHANGES_REQUESTED_ACK_MARKER = "<!-- codecraft-community-automation:changes-requested-ack -->"
+CHANGES_REQUESTED_CLOSE_MARKER = "<!-- codecraft-community-automation:close-reason=changes-requested-inactive -->"
+NO_SELF_REVIEW_PING_MARKER = "<!-- codecraft-community-automation:no-self-review-ping -->"
+NO_SELF_REVIEW_CLOSE_MARKER = "<!-- codecraft-community-automation:close-reason=no-self-review -->"
 
 CLA_RETRY_COMMENT = "@cla-bot check"
 
 CLA_CLOSE_COMMENT = f"""{CLA_CLOSE_MARKER}
 
-Closing this pull request because Zed's contribution requirements have not been
+Closing this pull request because CodeCraft's contribution requirements have not been
 met: the Contributor License Agreement is unsigned after seven days and a
 final automated re-check.
 
@@ -471,7 +471,7 @@ def no_self_review_action(summary, now):
             and item["label"]["name"].lower() == NO_SELF_REVIEW_LABEL
         ),
         # On a busy pull request the label event can be older than the
-        # fetched timeline, and zed-zippy adds the label right at opening.
+        # fetched timeline, and codecraft-zippy adds the label right at opening.
         default=datetime.fromisoformat(pull_request["createdAt"]),
     )
     # A draft labeled long ago gets the full 24 hours once it's ready.

@@ -7,7 +7,7 @@ usage() {
   echo ""
   echo "Triggers the publish_extension_cli workflow on main to build a new"
   echo "extension CLI binary, bump the 'extension-cli' tag after a successful"
-  echo "build, and open PRs that update the SHA used by the zed and"
+  echo "build, and open PRs that update the SHA used by the codecraft and"
   echo "zed-industries/extensions repositories."
   echo ""
   echo "Arguments:"

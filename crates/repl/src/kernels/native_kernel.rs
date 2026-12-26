@@ -170,14 +170,14 @@ impl NativeRunningKernel {
                 iopub_port: ports[4],
                 signature_scheme: "hmac-sha256".to_string(),
                 key: uuid::Uuid::new_v4().to_string(),
-                kernel_name: Some(format!("zed-{}", kernel_specification.name())),
+                kernel_name: Some(format!("codecraft-{}", kernel_specification.name())),
             };
 
             let runtime_dir = dirs::runtime_dir();
             fs.create_dir(&runtime_dir)
                 .await
                 .with_context(|| format!("Failed to create jupyter runtime dir {runtime_dir:?}"))?;
-            let connection_path = runtime_dir.join(format!("kernel-zed-{entity_id}.json"));
+            let connection_path = runtime_dir.join(format!("kernel-codecraft-{entity_id}.json"));
             let content = serde_json::to_string(&connection_info)?;
             fs.atomic_write(connection_path.clone(), content).await?;
 
@@ -484,16 +484,16 @@ if [ "$1" = "-c" ]; then
     fi
     export MARKER=startup
 
-    printf '%s' "$PATH" > "$ZED_TEST_PROBE_OUTPUT.path"
-    record=$(/bin/cat "$ZED_TEST_PROBE_OUTPUT")
+    printf '%s' "$PATH" > "$CODECRAFT_TEST_PROBE_OUTPUT.path"
+    record=$(/bin/cat "$CODECRAFT_TEST_PROBE_OUTPUT")
 
 case "$record" in
     probe-timeout)
-        printf '%s\n' 'ZED_KERNEL_ENV:{"MARKER":"unexpected"}'
+        printf '%s\n' 'CODECRAFT_KERNEL_ENV:{"MARKER":"unexpected"}'
         exec /bin/sleep 5
         ;;
     probe-failure)
-        printf '%s\n' 'ZED_KERNEL_ENV:{"MARKER":"unexpected"}'
+        printf '%s\n' 'CODECRAFT_KERNEL_ENV:{"MARKER":"unexpected"}'
         exit 1
         ;;
 esac
@@ -537,7 +537,7 @@ fi
                             "conflicting-python".to_string(),
                         ),
                         (
-                            "ZED_TEST_PROBE_OUTPUT".to_string(),
+                            "CODECRAFT_TEST_PROBE_OUTPUT".to_string(),
                             probe_output.to_string_lossy().into_owned(),
                         ),
                     ])),
@@ -546,36 +546,36 @@ fi
 
             for (record, expected) in [
                 (
-                    "Python ready\nZED_KERNEL_ENV:{\"MARKER\":\"configured\"}",
+                    "Python ready\nCODECRAFT_KERNEL_ENV:{\"MARKER\":\"configured\"}",
                     "configured",
                 ),
-                ("ZED_KERNEL_ENV:{\"MARKER\":\"updated\"}", "updated"),
+                ("CODECRAFT_KERNEL_ENV:{\"MARKER\":\"updated\"}", "updated"),
                 (
-                    r#"ZED_KERNEL_ENV:{"MARKER":"${MARKER}/$PYTHONEXECUTABLE","PYTHONEXECUTABLE":"other-python"}"#,
+                    r#"CODECRAFT_KERNEL_ENV:{"MARKER":"${MARKER}/$PYTHONEXECUTABLE","PYTHONEXECUTABLE":"other-python"}"#,
                     "inherited/base-python",
                 ),
                 (
-                    r#"ZED_KERNEL_ENV:{"MARKER":"${__PYVENV_LAUNCHER__}"}"#,
+                    r#"CODECRAFT_KERNEL_ENV:{"MARKER":"${__PYVENV_LAUNCHER__}"}"#,
                     "conflicting-python",
                 ),
                 (
-                    r#"ZED_KERNEL_ENV:{"MARKER":"configured","BAD=KEY":"value"}"#,
+                    r#"CODECRAFT_KERNEL_ENV:{"MARKER":"configured","BAD=KEY":"value"}"#,
                     "inherited",
                 ),
                 (
-                    r#"ZED_KERNEL_ENV:{"MARKER":"configured","BAD":"value\u0000"}"#,
+                    r#"CODECRAFT_KERNEL_ENV:{"MARKER":"configured","BAD":"value\u0000"}"#,
                     "inherited",
                 ),
                 (
-                    r#"ZED_KERNEL_ENV:{"MARKER":"configured","__PYVENV_LAUNCHER__":"other-python"}"#,
+                    r#"CODECRAFT_KERNEL_ENV:{"MARKER":"configured","__PYVENV_LAUNCHER__":"other-python"}"#,
                     "configured",
                 ),
-                ("ZED_KERNEL_ENV:{}", "inherited"),
-                ("ZED_KERNEL_ENV:invalid json", "inherited"),
+                ("CODECRAFT_KERNEL_ENV:{}", "inherited"),
+                ("CODECRAFT_KERNEL_ENV:invalid json", "inherited"),
                 ("Python ready", "inherited"),
                 ("probe-failure", "inherited"),
                 (
-                    "ZED_KERNEL_ENV:{\"MARKER\":\"old\"}\nZED_KERNEL_ENV:{\"MARKER\":\"new\"}",
+                    "CODECRAFT_KERNEL_ENV:{\"MARKER\":\"old\"}\nCODECRAFT_KERNEL_ENV:{\"MARKER\":\"new\"}",
                     "new",
                 ),
             ] {
@@ -602,11 +602,11 @@ fi
             .concat();
             for (record, launch_path) in [
                 (
-                    r#"ZED_KERNEL_ENV:{"MARKER":"check-path","COPY":"${PATH}/cache"}"#,
+                    r#"CODECRAFT_KERNEL_ENV:{"MARKER":"check-path","COPY":"${PATH}/cache"}"#,
                     expected_path.as_slice(),
                 ),
                 (
-                    r#"ZED_KERNEL_ENV:{"MARKER":"check-path","PATH":"/custom","COPY":"${PATH}/cache"}"#,
+                    r#"CODECRAFT_KERNEL_ENV:{"MARKER":"check-path","PATH":"/custom","COPY":"${PATH}/cache"}"#,
                     b"/custom".as_slice(),
                 ),
             ] {
@@ -650,7 +650,7 @@ fi
         fs.insert_tree(
             "/jupyter",
             json!({
-                ".zed": {
+                ".codecraft": {
                     "settings.json": r#"{ "tab_size": 8 }"#,
                     "tasks.json": r#"[{
                         "label": "cargo check",

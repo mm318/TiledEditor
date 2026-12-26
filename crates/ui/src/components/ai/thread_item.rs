@@ -75,7 +75,7 @@ impl ThreadItem {
     pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
-            icon: IconName::ZedAgent,
+            icon: IconName::CodecraftAgent,
             icon_char: None,
             icon_color: None,
             icon_visible: true,
@@ -782,7 +782,7 @@ impl Component for ThreadItem {
                             .icon(IconName::AiClaude)
                             .worktrees(vec![ThreadItemWorktreeInfo {
                                 worktree_name: Some("my-project".into()),
-                                full_path: "/worktrees/my-project/zed".into(),
+                                full_path: "/worktrees/my-project/codecraft".into(),
                                 highlight_positions: Vec::new(),
                                 kind: WorktreeKind::Linked,
                                 branch_name: Some("feature-branch".into()),
@@ -801,7 +801,7 @@ impl Component for ThreadItem {
                             .icon(IconName::AiClaude)
                             .worktrees(vec![ThreadItemWorktreeInfo {
                                 worktree_name: Some("my-project".into()),
-                                full_path: "/worktrees/my-project/zed".into(),
+                                full_path: "/worktrees/my-project/codecraft".into(),
                                 highlight_positions: Vec::new(),
                                 kind: WorktreeKind::Linked,
                                 branch_name: Some("fix-very-long-branch-name-here".into()),
@@ -817,10 +817,10 @@ impl Component for ThreadItem {
                 container()
                     .child(
                         ThreadItem::new("ti-5e", "Main worktree branch with diff stats")
-                            .icon(IconName::ZedAgent)
+                            .icon(IconName::CodecraftAgent)
                             .worktrees(vec![ThreadItemWorktreeInfo {
-                                worktree_name: Some("zed".into()),
-                                full_path: "/projects/zed".into(),
+                                worktree_name: Some("codecraft".into()),
+                                full_path: "/projects/codecraft".into(),
                                 highlight_positions: Vec::new(),
                                 kind: WorktreeKind::Main,
                                 branch_name: Some("sidebar-show-branch-name".into()),
@@ -841,7 +841,7 @@ impl Component for ThreadItem {
                                 worktree_name: Some(
                                     "very-long-worktree-name-that-should-truncate".into(),
                                 ),
-                                full_path: "/worktrees/very-long-worktree-name/zed".into(),
+                                full_path: "/worktrees/very-long-worktree-name/codecraft".into(),
                                 highlight_positions: Vec::new(),
                                 kind: WorktreeKind::Linked,
                                 branch_name: None,
@@ -858,7 +858,7 @@ impl Component for ThreadItem {
                             .icon(IconName::AiClaude)
                             .worktrees(vec![ThreadItemWorktreeInfo {
                                 worktree_name: Some("jade-glen".into()),
-                                full_path: "/worktrees/jade-glen/zed".into(),
+                                full_path: "/worktrees/jade-glen/codecraft".into(),
                                 highlight_positions: vec![0, 1, 2, 3],
                                 kind: WorktreeKind::Linked,
                                 branch_name: Some("fix-scrolling".into()),
@@ -876,14 +876,14 @@ impl Component for ThreadItem {
                             .worktrees(vec![
                                 ThreadItemWorktreeInfo {
                                     worktree_name: Some("jade-glen".into()),
-                                    full_path: "/worktrees/jade-glen/zed".into(),
+                                    full_path: "/worktrees/jade-glen/codecraft".into(),
                                     highlight_positions: Vec::new(),
                                     kind: WorktreeKind::Linked,
                                     branch_name: None,
                                 },
                                 ThreadItemWorktreeInfo {
                                     worktree_name: Some("fawn-otter".into()),
-                                    full_path: "/worktrees/fawn-otter/zed-slides".into(),
+                                    full_path: "/worktrees/fawn-otter/codecraft-slides".into(),
                                     highlight_positions: Vec::new(),
                                     kind: WorktreeKind::Linked,
                                     branch_name: None,
@@ -898,18 +898,18 @@ impl Component for ThreadItem {
                 container()
                     .child(
                         ThreadItem::new("ti-5i", "Multi-root with per-worktree branches")
-                            .icon(IconName::ZedAgent)
+                            .icon(IconName::CodecraftAgent)
                             .worktrees(vec![
                                 ThreadItemWorktreeInfo {
                                     worktree_name: Some("jade-glen".into()),
-                                    full_path: "/worktrees/jade-glen/zed".into(),
+                                    full_path: "/worktrees/jade-glen/codecraft".into(),
                                     highlight_positions: Vec::new(),
                                     kind: WorktreeKind::Linked,
                                     branch_name: Some("fix".into()),
                                 },
                                 ThreadItemWorktreeInfo {
                                     worktree_name: Some("fawn-otter".into()),
-                                    full_path: "/worktrees/fawn-otter/zed-slides".into(),
+                                    full_path: "/worktrees/fawn-otter/codecraft-slides".into(),
                                     highlight_positions: Vec::new(),
                                     kind: WorktreeKind::Linked,
                                     branch_name: Some("main".into()),
@@ -928,7 +928,7 @@ impl Component for ThreadItem {
                             .project_name("my-remote-server")
                             .worktrees(vec![ThreadItemWorktreeInfo {
                                 worktree_name: Some("jade-glen".into()),
-                                full_path: "/worktrees/jade-glen/zed".into(),
+                                full_path: "/worktrees/jade-glen/codecraft".into(),
                                 highlight_positions: Vec::new(),
                                 kind: WorktreeKind::Linked,
                                 branch_name: Some("feature-branch".into()),
@@ -944,12 +944,12 @@ impl Component for ThreadItem {
                         ThreadItem::new("ti-5k", "Archived thread with folder paths")
                             .icon(IconName::AiClaude)
                             .project_paths(Arc::from(vec![
-                                PathBuf::from("/projects/zed"),
-                                PathBuf::from("/projects/zed-slides"),
+                                PathBuf::from("/projects/codecraft"),
+                                PathBuf::from("/projects/codecraft-slides"),
                             ]))
                             .worktrees(vec![ThreadItemWorktreeInfo {
                                 worktree_name: Some("jade-glen".into()),
-                                full_path: "/worktrees/jade-glen/zed".into(),
+                                full_path: "/worktrees/jade-glen/codecraft".into(),
                                 highlight_positions: Vec::new(),
                                 kind: WorktreeKind::Linked,
                                 branch_name: Some("feature".into()),
@@ -963,11 +963,11 @@ impl Component for ThreadItem {
                 container()
                     .child(
                         ThreadItem::new("ti-5l", "Thread with every metadata field populated")
-                            .icon(IconName::ZedAgent)
+                            .icon(IconName::CodecraftAgent)
                             .project_name("remote-dev")
                             .worktrees(vec![ThreadItemWorktreeInfo {
                                 worktree_name: Some("my-worktree".into()),
-                                full_path: "/worktrees/my-worktree/zed".into(),
+                                full_path: "/worktrees/my-worktree/codecraft".into(),
                                 highlight_positions: Vec::new(),
                                 kind: WorktreeKind::Linked,
                                 branch_name: Some("main".into()),

@@ -180,7 +180,7 @@ fn registry_client() -> Result<crates_io_client::RealCratesIoClient> {
         .context("CARGO_REGISTRY_TOKEN is required to access crates.io")?;
     Ok(crates_io_client::RealCratesIoClient::new(
         std::sync::Arc::new(reqwest_client::ReqwestClient::user_agent(
-            "Zed GPUI releases",
+            "CodeCraft GPUI releases",
         )?),
         crates_io_client::ApiToken::new(token),
     ))
@@ -558,7 +558,7 @@ mod tests {
             # here's a comment
             collections = { path = "crates/collections" }
 
-            util = { path = "crates/util", package = "zed-util", version = "0.1.0" }
+            util = { path = "crates/util", package = "codecraft-util", version = "0.1.0" }
         "#};
 
         let mut doc = input.parse::<toml_edit::DocumentMut>().unwrap();
@@ -576,7 +576,7 @@ mod tests {
             # here's a comment
             collections = { path = "crates/collections" , version = "0.2.0", package = "gpui_collections" }
 
-            util = { path = "crates/util", package = "zed-util", version = "0.1.0" }
+            util = { path = "crates/util", package = "codecraft-util", version = "0.1.0" }
         "#};
 
         assert_eq!(result, output);

@@ -21,7 +21,7 @@
 //!   user Rules — if the user has edited the body away from the
 //!   built-in's `default_content()`, the edited body is appended to
 //!   AGENTS.md ahead of any user Default Rules. Uncustomized built-ins
-//!   (still using Zed's shipped default content) are skipped so we don't
+//!   (still using CodeCraft's shipped default content) are skipped so we don't
 //!   pollute AGENTS.md with text the user never wrote.
 //!
 //! Both migrations are gated by a single global "migration already ran"
@@ -306,7 +306,7 @@ enum AgentsMdMigrationEntryKind {
 /// The appended block contains, in order:
 ///
 /// 1. Each [`BuiltInPrompt`] the user has customized (uncustomized
-///    built-ins are skipped so we don't write Zed's shipped default text
+///    built-ins are skipped so we don't write CodeCraft's shipped default text
 ///    into the user's personal AGENTS.md).
 /// 2. Each user Default Rule, in the order given.
 ///

@@ -1,6 +1,6 @@
 # Mermaid theme gallery
 
-Open this file in Zed's Markdown preview. Switch between a light and a dark
+Open this file in CodeCraft's Markdown preview. Switch between a light and a dark
 editor theme and compare the node fills, label contrast, and connectors.
 The renderer tests use these same diagrams.
 

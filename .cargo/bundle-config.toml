@@ -23,7 +23,7 @@ rope = { opt-level = 3 }
 gpui_scheduler = { opt-level = 3 }
 gpui_sum_tree = { opt-level = 3 }
 text = { opt-level = 3 }
-zed = { codegen-units = 1 }
+codecraft = { codegen-units = 1 }
 
 [target.'cfg(target_os = "linux")']
 rustflags = ["-C", "link-args=-Wl,--disable-new-dtags,-rpath,$ORIGIN/../lib"]

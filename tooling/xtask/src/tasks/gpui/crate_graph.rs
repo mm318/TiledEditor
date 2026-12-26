@@ -23,7 +23,7 @@ pub fn load_workspace_graph(manifest_path: &Path) -> Result<PackageGraph> {
 fn gpui_crates(graph: &PackageGraph) -> Result<PackageSet<'_>> {
     Ok(
         release_dependencies(graph)?.filter(DependencyDirection::Reverse, |package| {
-            package.in_workspace() || is_zed_fork(package.source())
+            package.in_workspace() || is_codecraft_fork(package.source())
         }),
     )
 }
@@ -63,7 +63,7 @@ pub fn explain_crate<'graph>(
         }))
 }
 
-pub(super) fn is_zed_fork(source: PackageSource<'_>) -> bool {
+pub(super) fn is_codecraft_fork(source: PackageSource<'_>) -> bool {
     let Some(ExternalSource::Git { repository, .. }) = source.parse_external() else {
         return false;
     };
@@ -228,7 +228,7 @@ mod tests {
                 dependencies: &[],
             },
             FixturePackage {
-                name: "zed",
+                name: "codecraft",
                 origin: Workspace,
                 dependencies: &[FixtureDependency {
                     to: "gpui",
@@ -298,7 +298,7 @@ mod tests {
                 "optional_helper",
                 "fork",
                 "test_helper",
-                "zed",
+                "codecraft",
             ]
             .into_iter()
             .collect(),
@@ -334,9 +334,15 @@ mod tests {
                 .packages(DependencyDirection::Forward)
                 .map(|package| package.name())
                 .collect::<std::collections::BTreeSet<_>>(),
-            ["gpui_platform", "zed", "gpui", "optional_helper", "fork"]
-                .into_iter()
-                .collect::<std::collections::BTreeSet<_>>()
+            [
+                "gpui_platform",
+                "codecraft",
+                "gpui",
+                "optional_helper",
+                "fork"
+            ]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>()
         );
         assert_eq!(
             explanation
@@ -345,7 +351,7 @@ mod tests {
                 .map(|link| (link.from().name(), link.to().name()))
                 .collect::<std::collections::BTreeSet<_>>(),
             [
-                ("zed", "gpui"),
+                ("codecraft", "gpui"),
                 ("gpui_platform", "gpui"),
                 ("gpui", "optional_helper"),
                 ("optional_helper", "fork")
@@ -396,7 +402,7 @@ mod tests {
                     assert_eq!(package.original_name, "fork");
                     assert_eq!(
                         package.repository.target_name(package.original_name),
-                        "zed-fork"
+                        "codecraft-fork"
                     );
                     assert_eq!(repository.owner, "zed-industries");
                     assert_eq!(repository.repo, "fork");
@@ -413,7 +419,7 @@ mod tests {
     #[test]
     fn includes_standalone_workspace_members_without_a_gpui_prefix() -> Result<()> {
         let graph = fixture(&[FixturePackage {
-            name: "zed",
+            name: "codecraft",
             origin: Workspace,
             dependencies: &[],
         }])?;
@@ -427,9 +433,12 @@ mod tests {
             "git+https://github.com/zed-industries/fork?rev=abc#abc",
             "git+https://github.com/zed-industries/fork.git?branch=main#abc",
             "git+ssh://git@github.com/zed-industries/fork?tag=v1#abc",
-            "git+https://github.com/Zed-Industries/fork#abc",
+            "git+https://github.com/CodeCraft-Industries/fork#abc",
         ] {
-            assert!(is_zed_fork(PackageSource::External(source)), "{source}");
+            assert!(
+                is_codecraft_fork(PackageSource::External(source)),
+                "{source}"
+            );
         }
         for source in [
             PackageSource::CRATES_IO_REGISTRY,
@@ -440,7 +449,10 @@ mod tests {
             "git+https://example.org/github.com/zed-industries/fork#abc",
             "git+https://github.com/zed-industries/#abc",
         ] {
-            assert!(!is_zed_fork(PackageSource::External(source)), "{source}");
+            assert!(
+                !is_codecraft_fork(PackageSource::External(source)),
+                "{source}"
+            );
         }
     }
 

@@ -57,7 +57,7 @@ fn show_dialog<F: FnOnce(HWND)>(on_init: F) -> Result<()> {
     let result = unsafe {
         DialogBoxParamW(
             Some(module.into()),
-            w!("ZED_UPDATE"),
+            w!("CODECRAFT_UPDATE"),
             None,
             Some(dialog_proc::<F>),
             LPARAM(std::ptr::from_mut(&mut on_init) as isize),
@@ -126,7 +126,7 @@ pub(crate) fn show_error(mut content: String) {
         MessageBoxW(
             None,
             &HSTRING::from(content),
-            w!("Error: Zed update failed."),
+            w!("Error: CodeCraft update failed."),
             MB_ICONERROR | MB_SYSTEMMODAL,
         )
     };

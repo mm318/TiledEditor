@@ -10,11 +10,13 @@ use ui::{Button, Color, HighlightedLabel, KeyBinding, ListItem, ListItemSpacing,
 use workspace::{DismissDecision, ModalView, Workspace};
 
 pub fn init(cx: &mut App) {
-    cx.on_action(|_: &zed_actions::settings_profile_selector::Toggle, cx| {
-        workspace::with_active_or_new_workspace(cx, |workspace, window, cx| {
-            toggle_settings_profile_selector(workspace, window, cx);
-        });
-    });
+    cx.on_action(
+        |_: &codecraft_actions::settings_profile_selector::Toggle, cx| {
+            workspace::with_active_or_new_workspace(cx, |workspace, window, cx| {
+                toggle_settings_profile_selector(workspace, window, cx);
+            });
+        },
+    );
 }
 
 fn toggle_settings_profile_selector(
@@ -396,6 +398,7 @@ fn display_name(profile: &SettingsProfile) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use codecraft_actions::settings_profile_selector;
     use gpui::{TestAppContext, UpdateGlobal, VisualTestContext};
     use menu::{Cancel, Confirm, SelectNext};
     use project::{FakeFs, Project};
@@ -403,7 +406,6 @@ mod tests {
     use settings::Settings;
     use theme_settings::ThemeSettings;
     use workspace::{self, AppState, MultiWorkspace};
-    use zed_actions::settings_profile_selector;
 
     async fn init_test(
         user_settings_json: serde_json::Value,

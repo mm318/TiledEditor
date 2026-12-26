@@ -36,6 +36,8 @@ const CODEX_BASE_URL: &str = "https://chatgpt.com/backend-api/codex";
 const OPENAI_TOKEN_URL: &str = "https://auth.openai.com/oauth/token";
 const OPENAI_AUTHORIZE_URL: &str = "https://auth.openai.com/oauth/authorize";
 const CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
+/// The name that OpenAI knows the client under.
+const ORIGINATOR: &str = "zed";
 
 const CREDENTIALS_KEY: &str = "https://chatgpt.com/backend-api/codex";
 const TOKEN_REFRESH_BUFFER_MS: u64 = Duration::from_mins(5).as_millis() as u64;
@@ -592,7 +594,7 @@ fn codex_extra_headers(
     let mut header_pairs: Vec<(HeaderName, HeaderValue)> = vec![
         (
             HeaderName::from_static("originator"),
-            HeaderValue::from_static("zed"),
+            HeaderValue::from_static(ORIGINATOR),
         ),
         (
             HeaderName::from_static("openai-beta"),
@@ -1149,7 +1151,7 @@ async fn do_oauth_flow(
         .append_pair("id_token_add_organizations", "true")
         .append_pair("state", &oauth_state)
         .append_pair("codex_cli_simplified_flow", "true")
-        .append_pair("originator", "zed");
+        .append_pair("originator", ORIGINATOR);
 
     // Open browser AFTER the listener is ready
     cx.update(|cx| cx.open_url(auth_url.as_str()));
@@ -1859,7 +1861,7 @@ mod tests {
                     .headers()
                     .get("originator")
                     .and_then(|value| value.to_str().ok()),
-                Some("zed")
+                Some(ORIGINATOR)
             );
             Ok(http_client::Response::builder()
                 .status(200)

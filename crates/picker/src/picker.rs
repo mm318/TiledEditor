@@ -1,4 +1,5 @@
 use anyhow::Result;
+use codecraft_actions::editor::{MoveDown, MoveUp};
 use gpui::Action;
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, DismissEvent, EventEmitter, FocusHandle,
@@ -18,7 +19,6 @@ use ui::{
 use ui_input::ErasedEditorEvent;
 use util::ResultExt;
 use workspace::ModalView;
-use zed_actions::editor::{MoveDown, MoveUp};
 
 mod footer;
 mod head;

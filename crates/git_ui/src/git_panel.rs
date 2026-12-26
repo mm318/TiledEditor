@@ -25,7 +25,7 @@ use agent_settings::{AgentSettings, UserAgentsMd};
 use anyhow::Context as _;
 use askpass::AskPassDelegate;
 use branch_mode::{BranchBase, ChangesMode};
-use client::zed_urls;
+use client::codecraft_urls;
 use collections::{BTreeMap, HashMap, HashSet};
 use db::kvp::KeyValueStore;
 use editor::{Editor, EditorElement, EditorMode, MultiBuffer, MultiBufferOffset, SizingBehavior};
@@ -79,6 +79,11 @@ use project::{
 use prompt_store::RULES_FILE_NAMES;
 use url::Url;
 
+use codecraft_actions::{
+    DecreaseBufferFontSize, IncreaseBufferFontSize, ResetBufferFontSize,
+    git_panel::ToggleFocus,
+    workspace::{CopyPath, CopyRelativePath},
+};
 use serde::{Deserialize, Serialize};
 use settings::{
     GitPanelClickBehavior, GitPanelCommitEditor, GitPanelGroupBy, GitPanelSortBy, Settings,
@@ -108,11 +113,6 @@ use workspace::{
     DraggedSelection, Item, ModalView, SelectedEntry, Workspace,
     dock::{DockPosition, Panel, PanelEvent},
     notifications::{DetachAndPromptErr, NotificationId, NotifyTaskExt},
-};
-use zed_actions::{
-    DecreaseBufferFontSize, IncreaseBufferFontSize, ResetBufferFontSize,
-    git_panel::ToggleFocus,
-    workspace::{CopyPath, CopyRelativePath},
 };
 
 const GIT_PANEL_KEY: &str = "GitPanel";
@@ -393,7 +393,10 @@ fn git_panel_context_menu(
                 )
             })
             .action_disabled_when(!has_stash_items, "Stash Pop", StashPop.boxed_clone())
-            .action("View Stash", zed_actions::git::ViewStash.boxed_clone())
+            .action(
+                "View Stash",
+                codecraft_actions::git::ViewStash.boxed_clone(),
+            )
             .when(include_copy_paths, |context_menu| {
                 context_menu
                     .separator()
@@ -6846,8 +6849,10 @@ impl GitPanel {
                         // generic `CreatePullRequest` action when the toast
                         // button is pressed.
                         this.action("Create Pull Request", move |window, cx| {
-                            window
-                                .dispatch_action(Box::new(zed_actions::git::CreatePullRequest), cx);
+                            window.dispatch_action(
+                                Box::new(codecraft_actions::git::CreatePullRequest),
+                                cx,
+                            );
                         })
                     }
                     (Toast, false) => this,
@@ -7635,10 +7640,10 @@ impl GitPanel {
                                         .h_full()
                                         .flex_grow_1()
                                         .cursor_text()
-                                        .on_action(|&zed_actions::editor::MoveUp, _, cx| {
+                                        .on_action(|&codecraft_actions::editor::MoveUp, _, cx| {
                                             cx.stop_propagation();
                                         })
-                                        .on_action(|&zed_actions::editor::MoveDown, _, cx| {
+                                        .on_action(|&codecraft_actions::editor::MoveDown, _, cx| {
                                             cx.stop_propagation();
                                         })
                                         .child(EditorElement::new(
@@ -10134,7 +10139,7 @@ impl Render for GenerateCommitMessageConfigurationTooltip {
                             .label_size(LabelSize::Small)
                             .on_click(|_, window, cx| {
                                 window.dispatch_action(
-                                    zed_actions::OpenSettingsAt {
+                                    codecraft_actions::OpenSettingsAt {
                                         path: "llm_providers".to_string(),
                                         target: None,
                                     }
@@ -10153,7 +10158,7 @@ impl Render for GenerateCommitMessageConfigurationTooltip {
                             )
                             .label_size(LabelSize::Small)
                             .on_click(move |_, _, cx| {
-                                cx.open_url(&zed_urls::llm_provider_docs(cx))
+                                cx.open_url(&codecraft_urls::llm_provider_docs(cx))
                             }),
                     ),
             )
@@ -10668,7 +10673,7 @@ impl RenderOnce for PanelRepoFooter {
             .label_size(LabelSize::Small)
             .truncate(true)
             .on_click(|_, window, cx| {
-                window.dispatch_action(zed_actions::git::Switch.boxed_clone(), cx);
+                window.dispatch_action(codecraft_actions::git::Switch.boxed_clone(), cx);
             });
 
         let branch_selector = PopoverMenu::new("popover-button")
@@ -10679,7 +10684,7 @@ impl RenderOnce for PanelRepoFooter {
             })
             .trigger_with_tooltip(
                 branch_selector_button,
-                Tooltip::for_action_title("Switch Branch", &zed_actions::git::Switch),
+                Tooltip::for_action_title("Switch Branch", &codecraft_actions::git::Switch),
             )
             .anchor(Anchor::BottomLeft)
             .offset(gpui::Point {
@@ -10796,7 +10801,7 @@ impl Component for PanelRepoFooter {
                 is_head: true,
                 ref_name: branch_name.to_string().into(),
                 upstream: upstream.map(|tracking| Upstream {
-                    ref_name: format!("zed/{}", branch_name).into(),
+                    ref_name: format!("codecraft/{}", branch_name).into(),
                     tracking,
                 }),
                 most_recent_commit: Some(CommitSummary {
@@ -10907,7 +10912,7 @@ impl Component for PanelRepoFooter {
                             .w(example_width)
                             .overflow_hidden()
                             .child(PanelRepoFooter::new_preview(
-                                SharedString::from("zed"),
+                                SharedString::from("codecraft"),
                                 Some(custom("main", behind_upstream)),
                             ))
                             .into_any_element(),
@@ -10918,7 +10923,7 @@ impl Component for PanelRepoFooter {
                             .w(example_width)
                             .overflow_hidden()
                             .child(PanelRepoFooter::new_preview(
-                                SharedString::from("zed"),
+                                SharedString::from("codecraft"),
                                 Some(custom(
                                     "redesign-and-update-git-ui-list-entry-style",
                                     behind_upstream,
@@ -10968,7 +10973,7 @@ impl Component for PanelRepoFooter {
                             .w(example_width)
                             .overflow_hidden()
                             .child(PanelRepoFooter::new_preview(
-                                SharedString::from("zed"),
+                                SharedString::from("codecraft"),
                                 Some(custom("update-README", behind_upstream)),
                             ))
                             .into_any_element(),
@@ -11024,7 +11029,7 @@ mod tests {
     #[gpui::test]
     fn test_commit_generation_hint_distinguishes_unavailable_saved_model(cx: &mut TestAppContext) {
         use language_model::{
-            ZED_CLOUD_PROVIDER_ID, ZED_CLOUD_PROVIDER_NAME,
+            CODECRAFT_CLOUD_PROVIDER_ID, CODECRAFT_CLOUD_PROVIDER_NAME,
             fake_provider::FakeLanguageModelProvider,
         };
 
@@ -11046,7 +11051,7 @@ mod tests {
             ), "a missing provider still needs provider setup");
 
             let provider = Arc::new(FakeLanguageModelProvider::new(
-                ZED_CLOUD_PROVIDER_ID, ZED_CLOUD_PROVIDER_NAME,
+                CODECRAFT_CLOUD_PROVIDER_ID, CODECRAFT_CLOUD_PROVIDER_NAME,
             ));
             LanguageModelRegistry::global(cx).update(cx, |registry, cx| {
                 registry.register_provider(provider, cx);
@@ -11072,7 +11077,7 @@ mod tests {
             ));
 
             LanguageModelRegistry::global(cx).update(cx, |registry, cx| {
-                let available = registry.provider(&ZED_CLOUD_PROVIDER_ID).unwrap().default_model(cx);
+                let available = registry.provider(&CODECRAFT_CLOUD_PROVIDER_ID).unwrap().default_model(cx);
                 registry.set_commit_message_model(available, cx);
             });
             assert!(matches!(
@@ -12210,7 +12215,7 @@ mod tests {
         fs.insert_tree(
             "/root",
             json!({
-                "zed": {
+                "codecraft": {
                     ".git": {},
                     "crates": {
                         "gpui": {
@@ -12226,14 +12231,18 @@ mod tests {
         .await;
 
         fs.set_status_for_repo(
-            Path::new(path!("/root/zed/.git")),
+            Path::new(path!("/root/codecraft/.git")),
             &[
                 ("crates/gpui/gpui.rs", StatusCode::Modified.worktree()),
                 ("crates/util/util.rs", StatusCode::Modified.worktree()),
             ],
         );
-        let project =
-            Project::test(fs.clone(), [path!("/root/zed/crates/gpui").as_ref()], cx).await;
+        let project = Project::test(
+            fs.clone(),
+            [path!("/root/codecraft/crates/gpui").as_ref()],
+            cx,
+        )
+        .await;
         let window_handle =
             cx.add_window(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
         let workspace = window_handle

@@ -73,7 +73,7 @@ fn rank_mime_type(mimetype: &MediaType) -> usize {
         MediaType::Jpeg(_) => 3,
         MediaType::Markdown(_) => 2,
         MediaType::Plain(_) => 1,
-        // All other media types are not supported in Zed at this time
+        // All other media types are not supported in CodeCraft at this time
         _ => 0,
     }
 }

@@ -85,7 +85,7 @@ pub struct AcpConnection {
     auth_status: Option<Rc<ConnectionAuthStatus>>,
     agent_server_store: WeakEntity<AgentServerStore>,
     agent_capabilities: acp::AgentCapabilities,
-    /// Whether Zed advertised the subagents capability on this connection.
+    /// Whether CodeCraft advertised the subagents capability on this connection.
     accepts_subagent_updates: bool,
     request_elicitations: Entity<ElicitationStore>,
     defaults: AcpConnectionDefaults,
@@ -640,7 +640,7 @@ impl AcpConnection {
 
         let (connection_tx, connection_rx) = futures::channel::oneshot::channel();
         let connection_future = connect_client_future(
-            "zed",
+            "codecraft",
             transport,
             dispatch_tx.clone(),
             connection_tx,
@@ -677,6 +677,7 @@ impl AcpConnection {
                 acp::InitializeRequest::new(ProtocolVersion::V1)
                     .client_capabilities(client_capabilities)
                     .client_info(
+                        // Agents adapt to the clients they know, and they know this one as Zed.
                         acp::Implementation::new("zed", version)
                             .title(release_channel.map(ToOwned::to_owned)),
                     ),
@@ -2059,7 +2060,7 @@ pub mod test_support {
 
     impl crate::AgentServer for FakeAcpAgentServer {
         fn logo(&self) -> ui::IconName {
-            ui::IconName::ZedAgent
+            ui::IconName::CodecraftAgent
         }
 
         fn agent_id(&self) -> AgentId {
@@ -2466,7 +2467,7 @@ pub mod test_support {
 
         let (connection_tx, connection_rx) = futures::channel::oneshot::channel();
         let client_future = connect_client_future(
-            "zed-test",
+            "codecraft-test",
             client_transport,
             dispatch_tx.clone(),
             connection_tx,
@@ -5785,7 +5786,7 @@ mod tests {
                         url_elicitation_id.clone(),
                         "https://auth.example.com/device",
                     ),
-                    "Authorize Zed in your browser",
+                    "Authorize CodeCraft in your browser",
                 ),
                 acp::CompleteElicitationNotification::new(url_elicitation_id),
                 cx,
@@ -7686,7 +7687,7 @@ exec cat >/dev/null
                         }
                         _ => None,
                     })
-                    .expect("Zed's initialize request is logged");
+                    .expect("CodeCraft's initialize request is logged");
                 for capability in ["subagents", "plan"] {
                     assert_eq!(initialize["clientCapabilities"][capability], serde_json::json!({}));
                 }
@@ -8203,7 +8204,7 @@ exit 7
 
         let (connection_tx, connection_rx) = futures::channel::oneshot::channel();
         let client_future = connect_client_future(
-            "zed-test",
+            "codecraft-test",
             client_transport,
             dispatch_tx.clone(),
             connection_tx,
@@ -10902,7 +10903,7 @@ fn handle_session_notification(
     ) && !ctx.accepts_subagent_updates
     {
         log::warn!(
-            "Ignoring a subagents update for {session_id:?}: Zed did not advertise the subagents capability"
+            "Ignoring a subagents update for {session_id:?}: CodeCraft did not advertise the subagents capability"
         );
         return;
     }

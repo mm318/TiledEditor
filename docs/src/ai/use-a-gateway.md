@@ -1,13 +1,13 @@
 ---
-title: Use a Gateway - Zed
-description: Configure OpenRouter, Vercel AI Gateway, Amazon Bedrock, and other gateway or cloud model platforms in Zed.
+title: Use a Gateway - CodeCraft
+description: Configure OpenRouter, Vercel AI Gateway, Amazon Bedrock, and other gateway or cloud model platforms in CodeCraft.
 ---
 
 # Use a Gateway
 
 Use a gateway when you route model requests through a platform such as OpenRouter, Vercel AI Gateway, Amazon Bedrock, or another OpenAI-compatible service.
 
-| Gateway                   | Zed AI features | [External Agents](./external-agents.md) | Terminal Threads | Notes                                        |
+| Gateway                   | CodeCraft AI features | [External Agents](./external-agents.md) | Terminal Threads | Notes                                        |
 | ------------------------- | --------------- | --------------------------------------- | ---------------- | -------------------------------------------- |
 | OpenRouter                | Yes             | Separate config                         | Separate config  | Uses OpenRouter API access                   |
 | Vercel AI Gateway         | Yes             | Separate config                         | Separate config  | Uses Vercel AI Gateway API access            |
@@ -16,14 +16,14 @@ Use a gateway when you route model requests through a platform such as OpenRoute
 
 ## OpenRouter {#openrouter}
 
-Use OpenRouter when you want to route Zed AI features through OpenRouter.
+Use OpenRouter when you want to route CodeCraft AI features through OpenRouter.
 
 1. Visit [OpenRouter](https://openrouter.ai) and create an account.
 2. Generate an API key from your [OpenRouter keys page](https://openrouter.ai/keys).
 3. Open **Settings → AI → LLM Providers** with {#action agent::OpenSettings} and find the OpenRouter row.
 4. Enter your OpenRouter API key.
 
-Zed also reads `OPENROUTER_API_KEY` from the local Zed process environment.
+CodeCraft also reads `OPENROUTER_API_KEY` from the local CodeCraft process environment.
 
 When using OpenRouter as your assistant provider, explicitly select a model in your settings:
 
@@ -103,13 +103,13 @@ Set `data_collection` to `"deny"` to exclude providers that collect user data, o
 
 ## Vercel AI Gateway {#vercel-ai-gateway}
 
-Use Vercel AI Gateway when you want to route Zed AI features through Vercel.
+Use Vercel AI Gateway when you want to route CodeCraft AI features through Vercel.
 
 1. Create an API key from your Vercel AI Gateway keys page.
 2. Open **Settings → AI → LLM Providers** with {#action agent::OpenSettings} and find the Vercel AI Gateway row.
 3. Enter your Vercel AI Gateway API key.
 
-Zed also reads `VERCEL_AI_GATEWAY_API_KEY` from the local Zed process environment.
+CodeCraft also reads `VERCEL_AI_GATEWAY_API_KEY` from the local CodeCraft process environment.
 
 You can set a custom endpoint for Vercel AI Gateway in settings:
 
@@ -125,7 +125,7 @@ You can set a custom endpoint for Vercel AI Gateway in settings:
 
 ## Amazon Bedrock {#amazon-bedrock}
 
-Use Amazon Bedrock when you want model access through AWS. Zed lists the models that have an [inference profile](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles.html) in your Region.
+Use Amazon Bedrock when you want model access through AWS. CodeCraft lists the models that have an [inference profile](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles.html) in your Region.
 
 Bedrock supports models that support streaming tool use. See [Amazon Bedrock's Tool Use documentation](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-supported-models-features.html).
 
@@ -136,15 +136,15 @@ Your AWS credentials need these permissions:
 - `bedrock:ListInferenceProfiles`
 - `bedrock:ListFoundationModels`
 
-Without the two `List` permissions, Zed offers the models that [models.dev](https://models.dev) lists for your Region.
+Without the two `List` permissions, CodeCraft offers the models that [models.dev](https://models.dev) lists for your Region.
 
-Bedrock supports Zed-prefixed AWS environment variables so Zed does not override or consume your normal AWS credentials:
+Bedrock supports CodeCraft-prefixed AWS environment variables so CodeCraft does not override or consume your normal AWS credentials:
 
-- `ZED_ACCESS_KEY_ID`
-- `ZED_SECRET_ACCESS_KEY`
-- `ZED_SESSION_TOKEN`
-- `ZED_AWS_REGION`
-- `ZED_BEDROCK_BEARER_TOKEN`
+- `CODECRAFT_ACCESS_KEY_ID`
+- `CODECRAFT_SECRET_ACCESS_KEY`
+- `CODECRAFT_SESSION_TOKEN`
+- `CODECRAFT_AWS_REGION`
+- `CODECRAFT_BEDROCK_BEARER_TOKEN`
 
 ### Bedrock Authentication {#bedrock-authentication}
 
@@ -183,9 +183,9 @@ The API key itself is stored in the system keychain, not in `settings.json`.
 
 ### Bedrock Cross-Region Inference {#bedrock-cross-region-inference}
 
-Zed uses [Cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html) for Bedrock on a best-effort basis.
+CodeCraft uses [Cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html) for Bedrock on a best-effort basis.
 
-By default, Zed uses regional inference profiles. To opt into global profiles, add `allow_global`:
+By default, CodeCraft uses regional inference profiles. To opt into global profiles, add `allow_global`:
 
 ```json [settings]
 {
@@ -219,7 +219,7 @@ Some AWS environments require a guardrail on every Bedrock API call. Add `guardr
 
 ### Custom Bedrock Models {#bedrock-custom-models}
 
-Add models that Zed does not list with `available_models`. Use the Bedrock model ID as `name`, including a region prefix when you want a specific inference profile:
+Add models that CodeCraft does not list with `available_models`. Use the Bedrock model ID as `name`, including a region prefix when you want a specific inference profile:
 
 ```json [settings]
 {
@@ -274,7 +274,7 @@ To send Bedrock Converse requests to a proxy or gateway instead of AWS, set `end
 
 [Mantle models](#bedrock-mantle-models) are called through a different service with a different request shape, so they ignore `endpoint_url` and go to AWS.
 
-If your gateway serves one of those models over the Converse API, add it as a [custom Bedrock model](#bedrock-custom-models) so Zed calls it through `endpoint_url`. Use the model ID your gateway expects as `name`:
+If your gateway serves one of those models over the Converse API, add it as a [custom Bedrock model](#bedrock-custom-models) so CodeCraft calls it through `endpoint_url`. Use the model ID your gateway expects as `name`:
 
 ```json [settings]
 {
@@ -300,9 +300,9 @@ Don't use an ID that a model in `mantle_available_models` already uses as `name`
 
 ### Bedrock Mantle Models {#bedrock-mantle-models}
 
-`bedrock-mantle` is AWS's OpenAI-compatible inference endpoint. Zed has no built-in Mantle models.
+`bedrock-mantle` is AWS's OpenAI-compatible inference endpoint. CodeCraft has no built-in Mantle models.
 
-Mantle models require IAM permissions for the `bedrock-mantle` endpoint (for example via the `AmazonBedrockMantleInferenceAccess` managed policy) in addition to whatever permissions your existing Bedrock credentials already have, and `bedrock-mantle` is only available in [some AWS Regions](https://docs.aws.amazon.com/bedrock/latest/userguide/bedrock-mantle.html#regions). Zed surfaces an error naming the current Region and the supported ones if you try to use a Mantle model outside of them.
+Mantle models require IAM permissions for the `bedrock-mantle` endpoint (for example via the `AmazonBedrockMantleInferenceAccess` managed policy) in addition to whatever permissions your existing Bedrock credentials already have, and `bedrock-mantle` is only available in [some AWS Regions](https://docs.aws.amazon.com/bedrock/latest/userguide/bedrock-mantle.html#regions). CodeCraft surfaces an error naming the current Region and the supported ones if you try to use a Mantle model outside of them.
 
 #### Custom Bedrock Mantle Models {#bedrock-mantle-custom-models}
 
@@ -328,7 +328,7 @@ You can add custom models served through `bedrock-mantle` with `mantle_available
 }
 ```
 
-`protocol` selects which OpenAI-compatible API the model is called through, and must be either `chat_completions` or `responses`. Set `supports_thinking` to `true` for custom Mantle models that accept OpenAI reasoning effort parameters; Zed will then expose `low`, `medium`, `high`, and `xhigh` in the thinking effort picker, while disabling thinking sends `none`.
+`protocol` selects which OpenAI-compatible API the model is called through, and must be either `chat_completions` or `responses`. Set `supports_thinking` to `true` for custom Mantle models that accept OpenAI reasoning effort parameters; CodeCraft will then expose `low`, `medium`, `high`, and `xhigh` in the thinking effort picker, while disabling thinking sends `none`.
 
 ## OpenAI-Compatible Gateways {#openai-compatible}
 

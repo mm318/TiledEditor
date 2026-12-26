@@ -3738,7 +3738,7 @@ fn image_fallback_element(
         .min_w_0()
         .child(Label::new(label).color(Color::Warning).underline())
         .tooltip(Tooltip::text(
-            "Image failed to load. Open `zed: log` for more details.",
+            "Image failed to load. Open `codecraft: log` for more details.",
         ))
         .when(open_image_url_on_click, |this| {
             this.cursor_pointer().on_click(move |_, window, cx| {
@@ -5651,29 +5651,29 @@ mod tests {
     fn test_copy_code_block_uses_parsed_text(cx: &mut TestAppContext) {
         for (source, expected) in [
             (
-                "> ```bash\n> echo \"Zed is awesome!\"\n> ```",
-                "echo \"Zed is awesome!\"\n",
+                "> ```bash\n> echo \"CodeCraft is awesome!\"\n> ```",
+                "echo \"CodeCraft is awesome!\"\n",
             ),
             (
-                "> Level 1\n> > Level 2\n> > ```bash\n> > echo \"Zed is awesome!\"\n> > ```",
-                "echo \"Zed is awesome!\"\n",
+                "> Level 1\n> > Level 2\n> > ```bash\n> > echo \"CodeCraft is awesome!\"\n> > ```",
+                "echo \"CodeCraft is awesome!\"\n",
             ),
             (
-                "> [!NOTE]\n> This is a note containing code:\n> ```bash\n> echo \"Zed is awesome!\"\n> ```",
-                "echo \"Zed is awesome!\"\n",
+                "> [!NOTE]\n> This is a note containing code:\n> ```bash\n> echo \"CodeCraft is awesome!\"\n> ```",
+                "echo \"CodeCraft is awesome!\"\n",
             ),
             (
-                "> * Indentation plus quote:\n>   ```bash\n>   echo \"Zed is awesome!\"\n>   ```",
-                "echo \"Zed is awesome!\"\n",
+                "> * Indentation plus quote:\n>   ```bash\n>   echo \"CodeCraft is awesome!\"\n>   ```",
+                "echo \"CodeCraft is awesome!\"\n",
             ),
             (
-                "* Here is a list item:\n  ```bash\n  echo \"Zed is awesome!\"\n  ```",
-                "echo \"Zed is awesome!\"\n",
+                "* Here is a list item:\n  ```bash\n  echo \"CodeCraft is awesome!\"\n  ```",
+                "echo \"CodeCraft is awesome!\"\n",
             ),
             ("> ~~~text\n> > comparison\n> ~~~", "> comparison\n"),
             (
-                "> ```bash\n> echo \"Zed is awesome!\"\n",
-                "echo \"Zed is awesome!\"\n",
+                "> ```bash\n> echo \"CodeCraft is awesome!\"\n",
+                "echo \"CodeCraft is awesome!\"\n",
             ),
             ("> ```text\n>\n> value\n>\n> ```", "\nvalue\n\n"),
         ] {
@@ -6312,7 +6312,7 @@ mod tests {
     #[gpui::test]
     fn test_frontmatter_falls_back_to_code_block_for_nested_yaml(cx: &mut TestAppContext) {
         let rendered = render_markdown_with_options(
-            "---\ntags:\n  - zed\n---\nBody",
+            "---\ntags:\n  - codecraft\n---\nBody",
             None,
             MarkdownOptions {
                 render_metadata_blocks: true,
@@ -6320,7 +6320,7 @@ mod tests {
             },
             cx,
         );
-        assert_eq!(rendered.text_for_range(0..26), "tags:\n  - zed\nBody");
+        assert_eq!(rendered.text_for_range(0..26), "tags:\n  - codecraft\nBody");
     }
 
     #[gpui::test]
@@ -7190,7 +7190,7 @@ mod tests {
             "<!-- comment -->\n\n# ![](icon.png)",
             "<!--\nmulti-line\ncomment\n-->\n\n# ![](icon.png)",
             "<!-- one -->\n<!-- two -->\n\n# ![](icon.png)",
-            "[zed]: https://zed.dev\n\n# ![](icon.png)",
+            "[codecraft]: https://zed.dev\n\n# ![](icon.png)",
         ] {
             assert_eq!(
                 heading_top(source),
@@ -7213,8 +7213,14 @@ mod tests {
             collect_image_alt_text(&events[image_start..], markdown)
         };
 
-        assert_eq!(alt_text("![Zed logo](logo.png)"), Some("Zed logo".into()));
-        assert_eq!(alt_text("![Zed *logo*](logo.png)"), Some("Zed logo".into()));
+        assert_eq!(
+            alt_text("![CodeCraft logo](logo.png)"),
+            Some("CodeCraft logo".into())
+        );
+        assert_eq!(
+            alt_text("![CodeCraft *logo*](logo.png)"),
+            Some("CodeCraft logo".into())
+        );
         assert_eq!(
             alt_text("![logo](logo.png) trailing text"),
             Some("logo".into())

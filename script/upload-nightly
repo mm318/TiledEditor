@@ -3,11 +3,11 @@
 set -euo pipefail
 source script/lib/blob-store.sh
 
-bucket_name="zed-nightly-host"
+bucket_name="codecraft-nightly-host"
 if [[ $# -ne 0 ]]; then
     # The optional Windows builds must never advance the feed or replace native assets.
     [[ $# == 2 && $1 == --windows-cross && $2 =~ ^(x86_64|aarch64)$ ]] || exit 2
-    installer="Zed-cross-$2.exe"
+    installer="CodeCraft-cross-$2.exe"
     version="$(cat "target/$2-pc-windows-msvc/release/version.txt")+nightly.${GITHUB_RUN_NUMBER}.${GITHUB_SHA}"
     latest=$(curl -fsS --retry 3 "https://$bucket_name.nyc3.digitaloceanspaces.com/nightly/latest-sha")
     if [[ "$latest" != "$version" ]]; then
@@ -19,7 +19,7 @@ if [[ $# -ne 0 ]]; then
     exit 0
 fi
 
-version=$(./script/get-crate-version zed)+nightly."${GITHUB_RUN_NUMBER}.${GITHUB_SHA}"
+version=$(./script/get-crate-version codecraft)+nightly."${GITHUB_RUN_NUMBER}.${GITHUB_SHA}"
 
 for file_to_upload in ./release-artifacts/*; do
     [ -f "$file_to_upload" ] || continue

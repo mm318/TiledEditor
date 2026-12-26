@@ -17,19 +17,19 @@ use windows_core::*;
 cfg_select! {
     feature = "stable" => {
         const CLASS_ID: GUID = GUID::from_u128(0x6a1f6b13_3b82_48a1_9e06_7bb0a6d0bffd);
-        const CONTEXT_MENU_KEY: &str = r"Software\Classes\ZedContextMenu";
+        const CONTEXT_MENU_KEY: &str = r"Software\Classes\CodecraftContextMenu";
     }
     feature = "preview" => {
         const CLASS_ID: GUID = GUID::from_u128(0xaf8e85ea_fb20_4db2_93cf_56513c1ec697);
-        const CONTEXT_MENU_KEY: &str = r"Software\Classes\ZedPreviewContextMenu";
+        const CONTEXT_MENU_KEY: &str = r"Software\Classes\CodecraftPreviewContextMenu";
     }
     feature = "nightly" => {
         const CLASS_ID: GUID = GUID::from_u128(0x266f2cfe_1653_42af_b55c_fe3590c83871);
-        const CONTEXT_MENU_KEY: &str = r"Software\Classes\ZedNightlyContextMenu";
+        const CONTEXT_MENU_KEY: &str = r"Software\Classes\CodecraftNightlyContextMenu";
     }
     _ => {
         const CLASS_ID: GUID = GUID::from_u128(0x685f4d49_6718_4c55_b271_ebb5c6a48d6f);
-        const CONTEXT_MENU_KEY: &str = r"Software\Classes\ZedDevContextMenu";
+        const CONTEXT_MENU_KEY: &str = r"Software\Classes\CodecraftDevContextMenu";
     }
 }
 
@@ -42,12 +42,12 @@ impl IExplorerCommand_Impl for ExplorerCommand_Impl {
         let title = windows_registry::CURRENT_USER
             .open(CONTEXT_MENU_KEY)
             .and_then(|key| key.get_hstring("Title"))
-            .unwrap_or_else(|_| HSTRING::from("Open with Zed"));
+            .unwrap_or_else(|_| HSTRING::from("Open with CodeCraft"));
         unsafe { SHStrDupW(&title) }
     }
 
     fn GetIcon(&self, _: Ref<IShellItemArray>) -> Result<PWSTR> {
-        let executable = zed_exe_path()?;
+        let executable = codecraft_exe_path()?;
         unsafe { SHStrDupW(&HSTRING::from(executable.as_path())) }
     }
 
@@ -92,7 +92,7 @@ impl IExplorerCommand_Impl for ExplorerCommand_Impl {
                 None => Ok(()),
             };
         }
-        open_paths(&zed_exe_path()?, &paths)
+        open_paths(&codecraft_exe_path()?, &paths)
     }
 
     fn GetFlags(&self) -> Result<u32> {
@@ -168,8 +168,8 @@ extern "system" fn DllGetClassObject(
     unsafe { factory.query(iid, out) }
 }
 
-fn zed_exe_path() -> Result<PathBuf> {
-    // The DLL lives in Zed's appx directory, but the process hosting it belongs to Windows.
+fn codecraft_exe_path() -> Result<PathBuf> {
+    // The DLL lives in CodeCraft's appx directory, but the process hosting it belongs to Windows.
     let mut module = HMODULE::default();
     unsafe {
         GetModuleHandleExW(
@@ -188,7 +188,7 @@ fn zed_exe_path() -> Result<PathBuf> {
         if length < buffer.len() {
             let path = PathBuf::from(OsString::from_wide(&buffer[..length]));
             let directory = path.parent().and_then(Path::parent).ok_or(E_FAIL)?;
-            return Ok(directory.join("Zed.exe"));
+            return Ok(directory.join("CodeCraft.exe"));
         }
         buffer.resize(buffer.len() * 2, 0);
     }

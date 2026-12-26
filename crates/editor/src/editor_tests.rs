@@ -25624,7 +25624,7 @@ async fn test_completion_can_run_commands(cx: &mut TestAppContext) {
     assert_eq!(
         command_calls.load(atomic::Ordering::Acquire),
         1,
-        "For completion with a registered command, Zed should send a command execution request",
+        "For completion with a registered command, CodeCraft should send a command execution request",
     );
 
     editor.update_in(cx, |editor, window, cx| {
@@ -25663,7 +25663,7 @@ async fn test_completion_can_run_commands(cx: &mut TestAppContext) {
     assert_eq!(
         command_calls.load(atomic::Ordering::Acquire),
         1,
-        "For completion with an unregistered command, Zed should not send a command execution request",
+        "For completion with an unregistered command, CodeCraft should not send a command execution request",
     );
 }
 
@@ -27822,7 +27822,7 @@ async fn test_toggle_block_comment(cx: &mut TestAppContext) {
     cx.update_editor(|editor, window, cx| {
         editor.toggle_comments(&ToggleComments::default(), window, cx)
     });
-    // TODO this is how it actually worked in Zed Stable, which is not very ergonomic.
+    // TODO this is how it actually worked in CodeCraft Stable, which is not very ergonomic.
     // Uncommenting and commenting from this position brings in even more wrong artifacts.
     cx.assert_editor_state(
         &r#"
@@ -32208,7 +32208,7 @@ struct Row10;"#};
         &mut cx,
     );
 
-    // Deletion hunks are ephemeral, so it's impossible to place the caret into them — Zed triggers reverts for lines, adjacent to carets and selections.
+    // Deletion hunks are ephemeral, so it's impossible to place the caret into them — CodeCraft triggers reverts for lines, adjacent to carets and selections.
     assert_hunk_revert(
         indoc! {r#"struct Row;
                    ˇstruct Row2;
@@ -36500,7 +36500,7 @@ async fn test_find_all_references_cleanup_after_edit(cx: &mut TestAppContext) {
     });
 }
 
-/// End-to-end regression test for ZED-79W ("cannot summarize backward"):
+/// End-to-end regression test for CODECRAFT-79W ("cannot summarize backward"):
 /// language servers can return a location whose range is reversed (start
 /// after end). `GetReferences::response_from_lsp` used to convert the
 /// endpoints individually, bypassing `range_from_lsp`'s normalization, so
@@ -45448,7 +45448,7 @@ async fn test_paste_url_from_other_app_creates_markdown_link_over_selected_text(
 
     let mut cx = EditorTestContext::new(cx).await;
     cx.update_buffer(|buffer, cx| buffer.set_language(Some(markdown_language), cx));
-    cx.set_state("Hello, «editorˇ».\nZed is «ˇgreat» (see this link: ˇ)");
+    cx.set_state("Hello, «editorˇ».\nCodeCraft is «ˇgreat» (see this link: ˇ)");
 
     cx.update_editor(|editor, window, cx| {
         cx.write_to_clipboard(ClipboardItem::new_string(url.to_string()));
@@ -45456,7 +45456,7 @@ async fn test_paste_url_from_other_app_creates_markdown_link_over_selected_text(
     });
 
     cx.assert_editor_state(&format!(
-        "Hello, [editor]({url})ˇ.\nZed is [great]({url})ˇ (see this link: {url}ˇ)"
+        "Hello, [editor]({url})ˇ.\nCodeCraft is [great]({url})ˇ (see this link: {url}ˇ)"
     ));
 }
 
@@ -45589,7 +45589,7 @@ async fn test_markdown_indents(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
-async fn test_paste_url_from_zed_copy_creates_markdown_link_over_selected_text(
+async fn test_paste_url_from_codecraft_copy_creates_markdown_link_over_selected_text(
     cx: &mut gpui::TestAppContext,
 ) {
     init_test(cx, |_| {});
@@ -45607,7 +45607,7 @@ async fn test_paste_url_from_zed_copy_creates_markdown_link_over_selected_text(
     let mut cx = EditorTestContext::new(cx).await;
     cx.update_buffer(|buffer, cx| buffer.set_language(Some(markdown_language), cx));
     cx.set_state(&format!(
-        "Hello, editor.\nZed is great (see this link: )\n«{url}ˇ»"
+        "Hello, editor.\nCodeCraft is great (see this link: )\n«{url}ˇ»"
     ));
 
     cx.update_editor(|editor, window, cx| {
@@ -45615,7 +45615,7 @@ async fn test_paste_url_from_zed_copy_creates_markdown_link_over_selected_text(
     });
 
     cx.set_state(&format!(
-        "Hello, «editorˇ».\nZed is «ˇgreat» (see this link: ˇ)\n{url}"
+        "Hello, «editorˇ».\nCodeCraft is «ˇgreat» (see this link: ˇ)\n{url}"
     ));
 
     cx.update_editor(|editor, window, cx| {
@@ -45623,7 +45623,7 @@ async fn test_paste_url_from_zed_copy_creates_markdown_link_over_selected_text(
     });
 
     cx.assert_editor_state(&format!(
-        "Hello, [editor]({url})ˇ.\nZed is [great]({url})ˇ (see this link: {url}ˇ)\n{url}"
+        "Hello, [editor]({url})ˇ.\nCodeCraft is [great]({url})ˇ (see this link: {url}ˇ)\n{url}"
     ));
 }
 
@@ -45645,14 +45645,14 @@ async fn test_paste_url_from_other_app_replaces_existing_url_without_creating_ma
 
     let mut cx = EditorTestContext::new(cx).await;
     cx.update_buffer(|buffer, cx| buffer.set_language(Some(markdown_language), cx));
-    cx.set_state("Please visit zed's homepage: «https://www.apple.comˇ»");
+    cx.set_state("Please visit codecraft's homepage: «https://www.apple.comˇ»");
 
     cx.update_editor(|editor, window, cx| {
         cx.write_to_clipboard(ClipboardItem::new_string(url.to_string()));
         editor.paste(&Paste, window, cx);
     });
 
-    cx.assert_editor_state(&format!("Please visit zed's homepage: {url}ˇ"));
+    cx.assert_editor_state(&format!("Please visit codecraft's homepage: {url}ˇ"));
 }
 
 #[gpui::test]
@@ -45673,14 +45673,14 @@ async fn test_paste_plain_text_from_other_app_replaces_selection_without_creatin
 
     let mut cx = EditorTestContext::new(cx).await;
     cx.update_buffer(|buffer, cx| buffer.set_language(Some(markdown_language), cx));
-    cx.set_state("Hello, «editorˇ».\nZed is «ˇgreat»");
+    cx.set_state("Hello, «editorˇ».\nCodeCraft is «ˇgreat»");
 
     cx.update_editor(|editor, window, cx| {
         cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
         editor.paste(&Paste, window, cx);
     });
 
-    cx.assert_editor_state(&format!("Hello, {text}ˇ.\nZed is {text}ˇ"));
+    cx.assert_editor_state(&format!("Hello, {text}ˇ.\nCodeCraft is {text}ˇ"));
 }
 
 #[gpui::test]
@@ -45731,7 +45731,7 @@ async fn test_paste_url_from_other_app_without_creating_markdown_link_in_non_mar
 
     let mut cx = EditorTestContext::new(cx).await;
     cx.update_buffer(|buffer, cx| buffer.set_language(Some(markdown_language), cx));
-    cx.set_state("// Hello, «editorˇ».\n// Zed is «ˇgreat» (see this link: ˇ)");
+    cx.set_state("// Hello, «editorˇ».\n// CodeCraft is «ˇgreat» (see this link: ˇ)");
 
     cx.update_editor(|editor, window, cx| {
         cx.write_to_clipboard(ClipboardItem::new_string(url.to_string()));
@@ -45739,7 +45739,7 @@ async fn test_paste_url_from_other_app_without_creating_markdown_link_in_non_mar
     });
 
     cx.assert_editor_state(&format!(
-        "// Hello, {url}ˇ.\n// Zed is {url}ˇ (see this link: {url}ˇ)"
+        "// Hello, {url}ˇ.\n// CodeCraft is {url}ˇ (see this link: {url}ˇ)"
     ));
 }
 
@@ -48677,7 +48677,7 @@ async fn test_local_worktree_trust(cx: &mut TestAppContext) {
     fs.insert_tree(
         path!("/project"),
         json!({
-            ".zed": {
+            ".codecraft": {
                 "settings.json": r#"{"languages":{"Rust":{"language_servers":["override-rust-analyzer"]}}}"#
             },
             "main.rs": "fn main() {}"
@@ -48776,7 +48776,7 @@ async fn test_local_worktree_trust(cx: &mut TestAppContext) {
             [language::language_settings::ConfiguredLanguageServer::new(
                 "..."
             )],
-            "local .zed/settings.json must not apply before trust approval"
+            "local .codecraft/settings.json must not apply before trust approval"
         )
     });
 
@@ -48811,7 +48811,7 @@ async fn test_local_worktree_trust(cx: &mut TestAppContext) {
             [language::language_settings::ConfiguredLanguageServer::new(
                 "override-rust-analyzer"
             )],
-            "local .zed/settings.json should apply after trust approval"
+            "local .codecraft/settings.json should apply after trust approval"
         )
     });
     let _fake_language_server = fake_language_server.await.unwrap();
@@ -53133,13 +53133,13 @@ async fn test_soft_wrap_indent_updated_on_file_move_between_directories(
         root,
         serde_json::json!({
             "dir_a": {
-                ".zed": {
+                ".codecraft": {
                     "settings.json": "{\n  \"soft_wrap_indent\": \"same\"\n}"
                 },
                 "test.txt": "    let a_long_variable = 123456789;\n"
             },
             "dir_b": {
-                ".zed": {
+                ".codecraft": {
                     "settings.json": "{\n  \"soft_wrap_indent\": \"none\"\n}"
                 }
             }

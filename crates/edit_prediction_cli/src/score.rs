@@ -926,7 +926,7 @@ mod tests {
             predictions: Vec::new(),
             score: vec![PredictionScore::zero(); score_count],
             qa: Vec::new(),
-            zed_version: None,
+            codecraft_version: None,
             state: None,
         }
     }

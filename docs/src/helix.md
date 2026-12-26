@@ -1,13 +1,13 @@
 ---
-title: Helix Mode - Zed
-description: Helix-style keybindings and modal editing in Zed. Selection-first editing built on top of Vim mode.
+title: Helix Mode - CodeCraft
+description: Helix-style keybindings and modal editing in CodeCraft. Selection-first editing built on top of Vim mode.
 ---
 
 # Helix Mode
 
 _Work in progress. Not all Helix keybindings are implemented yet._
 
-Zed's Helix mode is an emulation layer that brings Helix-style keybindings and modal editing to Zed. It builds upon Zed's [Vim mode](./vim.md), so much of the core functionality is shared. Enabling `helix_mode` will also enable `vim_mode`.
+CodeCraft's Helix mode is an emulation layer that brings Helix-style keybindings and modal editing to CodeCraft. It builds upon CodeCraft's [Vim mode](./vim.md), so much of the core functionality is shared. Enabling `helix_mode` will also enable `vim_mode`.
 
 For a guide on Vim-related features that are also available in Helix mode, please refer to our [Vim mode documentation](./vim.md).
 
@@ -17,7 +17,7 @@ For a detailed list of Helix's default keybindings, please visit the [official H
 
 ## Core differences
 
-By default, Zed's Helix mode uses the system clipboard for yanking, deleting, and pasting. To match Helix's behavior and use internal registers instead, set `vim.use_system_clipboard` to `"never"`. You can always access the system clipboard by explicitly using `+` as the register.
+By default, CodeCraft's Helix mode uses the system clipboard for yanking, deleting, and pasting. To match Helix's behavior and use internal registers instead, set `vim.use_system_clipboard` to `"never"`. You can always access the system clipboard by explicitly using `+` as the register.
 
 ```json [settings]
 {

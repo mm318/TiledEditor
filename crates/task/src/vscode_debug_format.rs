@@ -19,7 +19,7 @@ struct VsCodeDebugTaskDefinition {
 }
 
 impl VsCodeDebugTaskDefinition {
-    fn try_to_zed(mut self, replacer: &EnvVariableReplacer) -> anyhow::Result<DebugScenario> {
+    fn try_to_codecraft(mut self, replacer: &EnvVariableReplacer) -> anyhow::Result<DebugScenario> {
         let label = replacer.replace(&self.name);
         let mut config = replacer.replace_value(self.other_attributes);
         let adapter = task_type_to_adapter_name(&self.r#type);
@@ -80,7 +80,7 @@ impl TryFrom<VsCodeDebugTaskFile> for DebugTaskFile {
         let templates = file
             .configurations
             .into_iter()
-            .filter_map(|config| config.try_to_zed(&replacer).log_err())
+            .filter_map(|config| config.try_to_codecraft(&replacer).log_err())
             .collect::<Vec<_>>();
         Ok(DebugTaskFile(templates))
     }
@@ -133,22 +133,23 @@ mod tests {
         "#;
         let parsed: VsCodeDebugTaskFile =
             serde_json_lenient::from_str(raw).expect("deserializing launch.json");
-        let zed = DebugTaskFile::try_from(parsed).expect("converting to Zed debug templates");
+        let codecraft =
+            DebugTaskFile::try_from(parsed).expect("converting to CodeCraft debug templates");
         pretty_assertions::assert_eq!(
-            zed,
+            codecraft,
             DebugTaskFile(vec![DebugScenario {
                 label: "Debug my JS app".into(),
                 adapter: "JavaScript".into(),
                 config: json!({
                     "request": "launch",
-                    "program": "${ZED_WORKTREE_ROOT}/xyz.js",
+                    "program": "${CODECRAFT_WORKTREE_ROOT}/xyz.js",
                     "showDevDebugOutput": false,
                     "stopOnEntry": true,
                     "args": [
                         "--foo",
-                        "${ZED_WORKTREE_ROOT}/thing",
+                        "${CODECRAFT_WORKTREE_ROOT}/thing",
                     ],
-                    "cwd": "${ZED_WORKTREE_ROOT}/${FOO}/sub",
+                    "cwd": "${CODECRAFT_WORKTREE_ROOT}/${FOO}/sub",
                     "env": {
                         "X": "Y",
                     },
@@ -194,8 +195,9 @@ mod tests {
             );
             let parsed: VsCodeDebugTaskFile = serde_json_lenient::from_str(&launch_json)
                 .expect("deserializing launch.json with compounds");
-            let zed = DebugTaskFile::try_from(parsed).expect("converting to Zed debug templates");
-            pretty_assertions::assert_eq!(zed, expected, "compounds: {compounds}");
+            let codecraft =
+                DebugTaskFile::try_from(parsed).expect("converting to CodeCraft debug templates");
+            pretty_assertions::assert_eq!(codecraft, expected, "compounds: {compounds}");
         }
     }
 
@@ -250,11 +252,12 @@ mod tests {
         "#;
         let parsed: VsCodeDebugTaskFile =
             serde_json_lenient::from_str(raw).expect("deserializing launch.json");
-        let zed = DebugTaskFile::try_from(parsed).expect("converting to Zed debug templates");
+        let codecraft =
+            DebugTaskFile::try_from(parsed).expect("converting to CodeCraft debug templates");
 
         let expected_placeholder = format!("${{{}}}", VariableName::PickProcessId);
         pretty_assertions::assert_eq!(
-            zed,
+            codecraft,
             DebugTaskFile(vec![DebugScenario {
                 label: "Attach to Process".into(),
                 adapter: "CodeLLDB".into(),

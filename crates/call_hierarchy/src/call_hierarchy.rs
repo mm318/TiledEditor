@@ -1,5 +1,6 @@
 use std::{ops::Range, path::PathBuf, sync::Arc};
 
+pub use codecraft_actions::{ShowIncomingCalls, ShowOutgoingCalls, ToggleDirection};
 use editor::{
     Editor, RowHighlightOptions, SelectionEffects,
     scroll::{Autoscroll, ScrollOffset},
@@ -23,7 +24,6 @@ use ui::{
 };
 use util::{ResultExt, paths::PathExt};
 use workspace::{DismissDecision, ModalView, Workspace};
-pub use zed_actions::{ShowIncomingCalls, ShowOutgoingCalls, ToggleDirection};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum CallHierarchyMode {

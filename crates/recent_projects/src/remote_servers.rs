@@ -39,6 +39,7 @@ use std::{
     sync::{Arc, atomic::AtomicBool},
 };
 
+use codecraft_actions::OpenDevContainer;
 use ui::{
     CommonAnimationExt, HighlightedLabel, IconButtonShape, KeyBinding, ListItem, ListSeparator,
     ModalHeader, Navigable, NavigableEntry, Tooltip, prelude::*,
@@ -53,7 +54,6 @@ use workspace::{
     notifications::{DetachAndPromptErr, NotificationId},
     open_remote_project_with_existing_connection,
 };
-use zed_actions::OpenDevContainer;
 
 pub struct RemoteServerProjects {
     mode: Mode,
@@ -2428,7 +2428,7 @@ impl RemoteServerProjects {
                                                 .color(Color::Muted)
                                                 .size(IconSize::Small),
                                         )
-                                        .child(Label::new("Open Zed Log"))
+                                        .child(Label::new("Open CodeCraft Log"))
                                         .on_click(cx.listener(|_, _, window, cx| {
                                             window.dispatch_action(Box::new(OpenLog), cx);
                                             cx.emit(DismissEvent);

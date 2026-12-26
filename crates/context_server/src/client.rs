@@ -767,7 +767,7 @@ mod tests {
                             },
                             meta: None,
                             client_info: crate::types::Implementation {
-                                name: "Zed".into(),
+                                name: "CodeCraft".into(),
                                 title: None,
                                 version: "1.0.0".into(),
                                 description: None,
@@ -821,7 +821,7 @@ mod tests {
         let init_task = cx.background_spawn(async move {
             protocol
                 .initialize(crate::types::Implementation {
-                    name: "Zed".into(),
+                    name: "CodeCraft".into(),
                     title: None,
                     version: "1.0.0".into(),
                     description: None,

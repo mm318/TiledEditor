@@ -1,7 +1,7 @@
+use codecraft_actions::agent::{CycleFavoriteModels, ToggleModelSelector};
 use gpui::{Action, ClickEvent, FocusHandle, prelude::*};
 use language_model::DisabledReason;
 use ui::{Chip, ElevationIndex, KeyBinding, ListItem, ListItemSpacing, Tooltip, prelude::*};
-use zed_actions::agent::{CycleFavoriteModels, ToggleModelSelector};
 
 enum ModelIcon {
     Name(IconName),

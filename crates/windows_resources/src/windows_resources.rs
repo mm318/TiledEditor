@@ -6,7 +6,7 @@
 use std::process::Command;
 
 fn git_sha() -> Option<String> {
-    if let Ok(sha) = std::env::var("ZED_COMMIT_SHA") {
+    if let Ok(sha) = std::env::var("CODECRAFT_COMMIT_SHA") {
         return Some(sha);
     }
 
@@ -38,7 +38,7 @@ fn product_version() -> String {
 }
 
 pub enum Target {
-    Zed,
+    Codecraft,
     Cli,
     AutoUpdateHelper,
 }
@@ -46,10 +46,10 @@ pub enum Target {
 pub fn compile(target: Target) -> Result<(), Box<dyn std::error::Error>> {
     let channel = std::env::var("RELEASE_CHANNEL").unwrap_or_default();
     let (icon_filename, product_name) = match channel.as_str() {
-        "stable" => ("app-icon.ico", "Zed"),
-        "preview" => ("app-icon-preview.ico", "Zed Preview"),
-        "nightly" => ("app-icon-nightly.ico", "Zed Nightly"),
-        _ => ("app-icon-dev.ico", "Zed Dev"),
+        "stable" => ("app-icon.ico", "CodeCraft"),
+        "preview" => ("app-icon-preview.ico", "CodeCraft Preview"),
+        "nightly" => ("app-icon-nightly.ico", "CodeCraft Nightly"),
+        _ => ("app-icon-dev.ico", "CodeCraft Dev"),
     };
     // Keep checkout paths out of the generated .rc and its preprocessed copy.
     // Both rc.exe and llvm-rc search the directory containing the resources.
@@ -60,11 +60,11 @@ pub fn compile(target: Target) -> Result<(), Box<dyn std::error::Error>> {
         Ok(())
     };
     stage(
-        &format!("../zed/resources/windows/{icon_filename}"),
+        &format!("../codecraft/resources/windows/{icon_filename}"),
         icon_filename,
     )?;
     let extra_resource = match target {
-        Target::Zed | Target::Cli => String::new(),
+        Target::Codecraft | Target::Cli => String::new(),
         Target::AutoUpdateHelper => {
             stage(
                 "../windows_resources/resources/manifest.xml",
@@ -126,10 +126,10 @@ END
 "#
     );
 
-    let rc_path = out_dir.join("zed_resources.rc");
+    let rc_path = out_dir.join("codecraft_resources.rc");
     std::fs::write(&rc_path, rc_content)?;
 
-    if let Ok(toolkit_path) = std::env::var("ZED_RC_TOOLKIT_PATH") {
+    if let Ok(toolkit_path) = std::env::var("CODECRAFT_RC_TOOLKIT_PATH") {
         let rc_exe = std::path::Path::new(&toolkit_path).join("rc.exe");
         unsafe {
             std::env::set_var("RC", rc_exe);

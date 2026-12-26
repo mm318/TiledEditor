@@ -1,14 +1,14 @@
-//! This crate defines resources managed by Zed.
+//! This crate defines resources managed by CodeCraft.
 //!
-//! In order to function properly, Zed has to fetch and invoke various binaries; language servers, node runtime, debuggers and a bunch of others.
+//! In order to function properly, CodeCraft has to fetch and invoke various binaries; language servers, node runtime, debuggers and a bunch of others.
 //! In the past, it did so without consulting the user. Which binary was ran was not really clear to users, as discussed in e.g. #12589.
 //!
-//! This crate attempts to define a common entry point for all external entities we need to interface with in order to implement core Zed functionalities.
+//! This crate attempts to define a common entry point for all external entities we need to interface with in order to implement core CodeCraft functionalities.
 //! A Resource's definition is very lenient: it is any operation through which we might modify perform an operation on user's behalf that may affect their machine's state.
 //! By that definition, sending a HTTP request is a resource.
 //!
 //! In order to interact with a resource, you ought to implement [ManagedResourceCommand].
-//! One example of a resource is a language server binary. Zed may need to install it on user's behalf. The user may also want us to use the binary available on their system.
+//! One example of a resource is a language server binary. CodeCraft may need to install it on user's behalf. The user may also want us to use the binary available on their system.
 //! But then, whenever we want to invoke said binary, we should let the user know as well, as running arbitrary processes on their PC might affect their machine state.
 mod commands;
 pub use commands::*;
@@ -299,7 +299,7 @@ impl ResourcePermissions {
 
 #[derive(Clone, Debug, thiserror::Error)]
 pub enum ResourceAccessError {
-    #[error("permission for Zed to manage this binary was denied")]
+    #[error("permission for CodeCraft to manage this binary was denied")]
     Denied,
     #[error("permission denied: {}", .0.description())]
     CommandDenied(ResourceCommand),

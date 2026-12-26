@@ -1,7 +1,7 @@
 # `sandbox_linux` reference
 
 > [!WARNING]
-> Delta uses this crate to sandbox Linux terminal commands. Zed links the crate and registers its helper and supervisor entry points, but doesn't currently use it to sandbox commands.
+> Delta uses this crate to sandbox Linux terminal commands. CodeCraft links the crate and registers its helper and supervisor entry points, but doesn't currently use it to sandbox commands.
 
 This is reference-level documentation for the `sandbox_linux` crate. For a high-level overview of the motivation and design of this crate, see [DESIGN.md](./DESIGN.md).
 

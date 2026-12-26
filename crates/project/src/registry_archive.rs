@@ -145,7 +145,7 @@ const LEASE_EXTENSION: &str = "lease";
 // A stale version is renamed before deletion so a partial deletion never looks installed.
 const RETIRED_PREFIX: &str = "retired_";
 
-/// A shared lock next to a version's directory keeps it alive across Zed processes.
+/// A shared lock next to a version's directory keeps it alive across CodeCraft processes.
 /// Hold this until the server exits.
 #[derive(Clone, Debug)]
 pub struct InstallationLease {
@@ -185,7 +185,7 @@ async fn lock_installation_leases(fs: &dyn Fs, base_dir: &Path) -> Result<FileLo
 #[derive(Default)]
 struct StaleArchiveCacheEntries {
     version_dirs: Vec<PathBuf>,
-    // Failed installations and older Zed builds can leave leases without a version.
+    // Failed installations and older CodeCraft builds can leave leases without a version.
     orphaned_lease_paths: Vec<PathBuf>,
     // An interrupted cleanup may have retired a version but not finished deleting it.
     retired_dirs: Vec<PathBuf>,

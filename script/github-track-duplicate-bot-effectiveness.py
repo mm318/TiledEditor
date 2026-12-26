@@ -30,10 +30,10 @@ import requests
 from github_helpers import add_github_project_item, github_graphql, github_rest_api
 
 REPO_OWNER = "zed-industries"
-REPO_NAME = "zed"
+REPO_NAME = "codecraft"
 STAFF_TEAM_SLUG = "staff"
-BOT_LOGIN = "zed-community-bot[bot]"
-BOT_APP_SLUG = "zed-community-bot"
+BOT_LOGIN = "codecraft-community-bot[bot]"
+BOT_APP_SLUG = "codecraft-community-bot"
 ISSUE_DUPLICATE_ALERT_MARKER = "This issue appears to be a duplicate of"
 DISCUSSION_MATCH_ALERT_MARKER = "This looks like it may already be covered by an existing discussion"
 TRIAGE_CONTEXT_MARKER = "Additional recent context for triagers"

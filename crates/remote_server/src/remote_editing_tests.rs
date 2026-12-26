@@ -1410,7 +1410,7 @@ async fn test_remote_settings(cx: &mut TestAppContext, server_cx: &mut TestAppCo
     );
 
     fs.insert_tree(
-        "/code/project1/.zed",
+        "/code/project1/.codecraft",
         json!({
             "settings.json": r#"
                   {
@@ -1488,7 +1488,7 @@ async fn test_remote_local_settings_survive_new_worktree(
         json!({
             "project1": {
                 ".editorconfig": "root = true\n[*]\nindent_style = tab\ntab_width = 2\n",
-                ".zed": {
+                ".codecraft": {
                     "settings.json": r#"{"preferred_line_length": 42}"#
                 },
                 "src": {
@@ -1624,7 +1624,7 @@ async fn test_remote_lsp(cx: &mut TestAppContext, server_cx: &mut TestAppContext
     let (project, headless) = init_test(&fs, cx, server_cx).await;
 
     fs.insert_tree(
-        path!("/code/project1/.zed"),
+        path!("/code/project1/.codecraft"),
         json!({
             "settings.json": r#"
           {
@@ -2229,7 +2229,7 @@ async fn test_remote_call_hierarchy(cx: &mut TestAppContext, server_cx: &mut Tes
     let (project, headless) = init_test(&fs, cx, server_cx).await;
 
     fs.insert_tree(
-        path!("/code/project1/.zed"),
+        path!("/code/project1/.codecraft"),
         json!({
             "settings.json": r#"
           {
@@ -3327,7 +3327,7 @@ async fn test_remote_cancel_language_server_work(
     let (project, headless) = init_test(&fs, cx, server_cx).await;
 
     fs.insert_tree(
-        path!("/code/project1/.zed"),
+        path!("/code/project1/.codecraft"),
         json!({
             "settings.json": r#"
           {
@@ -4866,7 +4866,10 @@ async fn test_remote_archive_git_operations_are_supported(
 
     cx.update(|cx| {
         repository.update(cx, |repository, _| {
-            repository.update_ref("refs/zed-tests/archive-checkpoint".to_string(), head_sha)
+            repository.update_ref(
+                "refs/codecraft-tests/archive-checkpoint".to_string(),
+                head_sha,
+            )
         })
     })
     .await
@@ -4877,7 +4880,7 @@ async fn test_remote_archive_git_operations_are_supported(
 
     cx.update(|cx| {
         repository.update(cx, |repository, _| {
-            repository.delete_ref("refs/zed-tests/archive-checkpoint".to_string())
+            repository.delete_ref("refs/codecraft-tests/archive-checkpoint".to_string())
         })
     })
     .await
@@ -6682,7 +6685,7 @@ async fn test_remote_apply_code_action_skips_unadvertised_command(
     let (project, headless) = init_test(&fs, cx, server_cx).await;
 
     fs.insert_tree(
-        path!("/code/project1/.zed"),
+        path!("/code/project1/.codecraft"),
         json!({
             "settings.json": r#"
           {
@@ -7199,7 +7202,7 @@ async fn test_remote_delete_project_entry_with_trash(
     fs.insert_tree(
         path!("/root"),
         json!({
-            "zed": {
+            "codecraft": {
                 "file_a.txt": "File A"
             }
         }),
@@ -7209,7 +7212,7 @@ async fn test_remote_delete_project_entry_with_trash(
     let (project, _headless_project) = init_test(&fs, cx, server_cx).await;
     let (worktree, _path) = project
         .update(cx, |project, cx| {
-            project.find_or_create_worktree(path!("/root/zed"), true, cx)
+            project.find_or_create_worktree(path!("/root/codecraft"), true, cx)
         })
         .await
         .unwrap();
@@ -7240,7 +7243,7 @@ async fn test_remote_delete_project_entry_with_trash(
 
     assert_eq!(
         fs.trashed_paths(),
-        vec![PathBuf::from(path!("/root/zed/file_a.txt"))]
+        vec![PathBuf::from(path!("/root/codecraft/file_a.txt"))]
     );
 }
 
@@ -7251,7 +7254,7 @@ async fn test_remote_trash_restore(cx: &mut TestAppContext, server_cx: &mut Test
     fs.insert_tree(
         path!("/root"),
         json!({
-            "zed": {
+            "codecraft": {
                 "file_a.txt": "File A"
             }
         }),
@@ -7261,7 +7264,7 @@ async fn test_remote_trash_restore(cx: &mut TestAppContext, server_cx: &mut Test
     let (project, _headless_project) = init_test(&fs, cx, server_cx).await;
     let (worktree, _path) = project
         .update(cx, |project, cx| {
-            project.find_or_create_worktree(path!("/root/zed"), true, cx)
+            project.find_or_create_worktree(path!("/root/codecraft"), true, cx)
         })
         .await
         .unwrap();

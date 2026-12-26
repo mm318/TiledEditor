@@ -147,7 +147,7 @@ impl DockerExecConnection {
     /// using unique delimiters, so that shell initialization noise (e.g. from
     /// BASH_ENV or .bashrc) does not corrupt the result.
     async fn run_docker_exec_delimited(&self, script: &str) -> Result<String> {
-        const MARKER: &str = "=====ZED_DELIM_7f3a9c=====";
+        const MARKER: &str = "=====CODECRAFT_DELIM_7f3a9c=====";
         let wrapped =
             format!("printf '{MARKER}'; {script}; __exit=$?; printf '{MARKER}'; exit $__exit");
         let output = self
@@ -238,7 +238,7 @@ impl DockerExecConnection {
             _ => version.to_string(),
         };
         let binary_name = format!(
-            "zed-remote-server-{}-{}",
+            "codecraft-remote-server-{}-{}",
             release_channel.dev_name(),
             version_str
         );
@@ -292,7 +292,7 @@ impl DockerExecConnection {
             ReleaseChannel::Nightly => Ok(None),
             ReleaseChannel::Dev => {
                 anyhow::bail!(
-                    "ZED_BUILD_REMOTE_SERVER is not set and no remote server exists at ({:?})",
+                    "CODECRAFT_BUILD_REMOTE_SERVER is not set and no remote server exists at ({:?})",
                     dst_path
                 )
             }
@@ -765,7 +765,7 @@ impl RemoteConnection for DockerExecConnection {
         let mut docker_args = vec!["exec".to_string()];
 
         push_environment(&mut docker_args, &self.connection_options.remote_env);
-        for env_var in ["RUST_LOG", "RUST_BACKTRACE", "ZED_GENERATE_MINIDUMPS"] {
+        for env_var in ["RUST_LOG", "RUST_BACKTRACE", "CODECRAFT_GENERATE_MINIDUMPS"] {
             if let Some(value) = std::env::var(env_var).ok() {
                 docker_args.push("-e".to_string());
                 docker_args.push(format!("{env_var}={value}"));
@@ -1192,13 +1192,13 @@ mod tests {
                 connection.docker_cli(),
                 "exec",
                 &args,
-                "sh: 1: /usr/local/cargo/bin/zed-remote-server: not found\nGH_TOKEN=ghp_supersecret run",
+                "sh: 1: /usr/local/cargo/bin/codecraft-remote-server: not found\nGH_TOKEN=ghp_supersecret run",
             ),
             concat!(
                 "failed to run command \"docker\" \"exec\" \"-u\" \"user\"",
                 " \"-e\" \"API_KEY=<redacted>\" \"-e\" \"COMMAND_SECRET=<redacted>\"",
                 " \"container_id\" \"sh\" \"-c\" \"echo hi\"",
-                ": sh: 1: /usr/local/cargo/bin/zed-remote-server: not found\nGH_TOKEN=\"[REDACTED]\" run"
+                ": sh: 1: /usr/local/cargo/bin/codecraft-remote-server: not found\nGH_TOKEN=\"[REDACTED]\" run"
             )
         );
     }
@@ -1283,7 +1283,7 @@ mod tests {
                         "PATH=/custom/bin",
                         "-i",
                         "container_id",
-                        "/tmp/zed/remote server",
+                        "/tmp/codecraft/remote server",
                         "tcp",
                         address,
                         "1234",
@@ -1332,14 +1332,14 @@ mod tests {
         );
 
         connection.remote_binary_relpath = Some(Arc::from(RelPath::from_unix_str(
-            ".local/share/zed/remote server",
+            ".local/share/codecraft/remote server",
         )?));
         for (env_override, working_dir, expected_working_dir, use_podman, expected_program) in [
             (None, None, None, false, "docker"),
             (
                 Some("agent-secret"),
                 Some("~/project"),
-                Some("/tmp/zed/project"),
+                Some("/tmp/codecraft/project"),
                 true,
                 "podman",
             ),
@@ -1371,7 +1371,7 @@ mod tests {
             expected_args.extend([
                 "-i",
                 "container_id",
-                "/tmp/zed/.local/share/zed/remote server",
+                "/tmp/codecraft/.local/share/codecraft/remote server",
                 "exec",
             ]);
             assert_eq!(template.args, expected_args);
@@ -1388,7 +1388,7 @@ mod tests {
                 (String::from("NAME\0NUL"), String::from("dropped")),
             ])
         );
-        assert_eq!(prepared.working_dir.as_deref(), Some("/tmp/zed/work"));
+        assert_eq!(prepared.working_dir.as_deref(), Some("/tmp/codecraft/work"));
 
         for (use_podman, expected_program, interactive, expected_tty_flag) in [
             (false, "docker", Interactive::No, "-i"),
@@ -1396,8 +1396,8 @@ mod tests {
         ] {
             connection.connection_options.use_podman = use_podman;
             let template = connection.build_staged_command(
-                Some(String::from("/tmp/zed/work dir")),
-                "/tmp/zed/state/exec.sock",
+                Some(String::from("/tmp/codecraft/work dir")),
+                "/tmp/codecraft/state/exec.sock",
                 "0123abcd",
                 interactive,
             )?;
@@ -1409,13 +1409,13 @@ mod tests {
                     "-u",
                     "user",
                     "-w",
-                    "/tmp/zed/work dir",
+                    "/tmp/codecraft/work dir",
                     expected_tty_flag,
                     "container_id",
-                    "/tmp/zed/.local/share/zed/remote server",
+                    "/tmp/codecraft/.local/share/codecraft/remote server",
                     "exec",
                     "--socket",
-                    "/tmp/zed/state/exec.sock",
+                    "/tmp/codecraft/state/exec.sock",
                     "--token",
                     "0123abcd",
                 ]
@@ -1439,7 +1439,7 @@ mod tests {
         std::fs::write(&large_server, vec![0; 1 << 22])?;
         let remote_home = directory.path().join("remote home");
         let remote_server = remote_home
-            .join(".zed_server")
+            .join(".codecraft_server")
             .join("server.gz")
             .to_string_lossy()
             .into_owned();
@@ -1625,7 +1625,7 @@ mod tests {
 
     fn connection(remote_env: &[(&str, &str)]) -> DockerExecConnection {
         DockerExecConnection {
-            remote_dir_for_server: "/tmp/zed".to_string(),
+            remote_dir_for_server: "/tmp/codecraft".to_string(),
             remote_binary_relpath: None,
             connection_options: DockerConnectionOptions {
                 name: "container".to_string(),

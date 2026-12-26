@@ -3232,7 +3232,8 @@ fn model_id_to_selection(model_id: &AgentModelId, cx: &App) -> LanguageModelSele
     agent_settings::language_model_to_selection(&resolved, current_user_selection.as_ref())
 }
 
-pub static ZED_AGENT_ID: LazyLock<AgentId> = LazyLock::new(|| AgentId::new("Zed Agent"));
+pub static CODECRAFT_AGENT_ID: LazyLock<AgentId> =
+    LazyLock::new(|| AgentId::new("CodeCraft Agent"));
 
 pub fn available_native_agent(cx: &App) -> AvailableAgent {
     let registry = LanguageModelRegistry::read_global(cx);
@@ -3257,8 +3258,8 @@ pub fn available_native_agent(cx: &App) -> AvailableAgent {
     }
 
     AvailableAgent {
-        id: ZED_AGENT_ID.to_string(),
-        name: ZED_AGENT_ID.0.clone(),
+        id: CODECRAFT_AGENT_ID.to_string(),
+        name: CODECRAFT_AGENT_ID.0.clone(),
         is_native: true,
         models,
     }
@@ -3295,11 +3296,11 @@ impl acp_thread::ReceiptSessionSubmissions for NativeSessionSubmissions {
 
 impl acp_thread::AgentConnection for NativeAgentConnection {
     fn agent_id(&self) -> AgentId {
-        ZED_AGENT_ID.clone()
+        CODECRAFT_AGENT_ID.clone()
     }
 
     fn telemetry_id(&self) -> SharedString {
-        "zed".into()
+        "codecraft".into()
     }
 
     fn new_session(
@@ -3797,7 +3798,7 @@ impl ThreadEnvironment for NativeThreadEnvironment {
         // fresh, writable `tmpfs` over `/tmp`, and the Windows sandbox gives
         // each command its own writable `%TEMP%`, so the environment looks like
         // a normal filesystem with no special `$TMPDIR` (which would only make
-        // the sandbox more obviously Zed-specific).
+        // the sandbox more obviously CodeCraft-specific).
         #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(unused_mut))]
         let mut extra_env = extra_env;
         #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(unused_mut))]
@@ -7096,17 +7097,17 @@ mod internal_tests {
         // Hand-typed `/global:<name>` is not aliased to the global
         // source; it looks for a worktree literally named `global`.
         assert!(!global.matches_scope("global"));
-        assert!(!global.matches_scope("zed"));
+        assert!(!global.matches_scope("codecraft"));
 
         let project = SkillSource::ProjectLocal {
             worktree_id: SkillScopeId(1),
-            worktree_root_name: "zed".into(),
+            worktree_root_name: "codecraft".into(),
         };
         // Project-local skills are scoped by their worktree root name
         // so multiple open worktrees with same-named skills can each
         // be addressed unambiguously.
-        assert_eq!(project.scope_prefix(), "zed");
-        assert!(project.matches_scope("zed"));
+        assert_eq!(project.scope_prefix(), "codecraft");
+        assert!(project.matches_scope("codecraft"));
         // The empty scope is reserved for globals.
         assert!(!project.matches_scope(""));
         // An unrelated worktree name (or MCP server name) must not
@@ -8667,7 +8668,7 @@ mod internal_tests {
                     name: "Fake".into(),
                     description: None,
                     icon: Some(acp_thread::AgentModelIcon::Named(
-                        ui::IconName::ZedAssistant
+                        ui::IconName::CodecraftAssistant
                     )),
                     is_latest: false,
                     disabled: None,
@@ -9502,7 +9503,7 @@ mod internal_tests {
                                 "student".into(),
                             );
                             user.plan.plan = cloud_api_types::KnownOrUnknown::Known(
-                                cloud_api_types::Plan::ZedStudent,
+                                cloud_api_types::Plan::CodecraftStudent,
                             );
                             let organization_id =
                                 cloud_api_types::OrganizationId("org_student".into());

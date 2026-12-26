@@ -369,7 +369,7 @@ impl ExtensionCard {
                             move |_, cx| {
                                 Tooltip::simple(
                                     format!(
-                                        "v{version} is not compatible with this version of Zed."
+                                        "v{version} is not compatible with this version of CodeCraft."
                                     ),
                                     cx,
                                 )
@@ -478,7 +478,7 @@ impl Component for ExtensionCard {
         fn dev_extension() -> Arc<ExtensionManifest> {
             Arc::new(ExtensionManifest {
                 // Fake ID which will never be accepted during publishing
-                id: "zed-demo-theme".into(),
+                id: "codecraft-demo-theme".into(),
                 name: "Local Theme".to_owned(),
                 version: "0.1.0".into(),
                 schema_version: SchemaVersion::ZERO,

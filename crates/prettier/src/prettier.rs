@@ -729,7 +729,7 @@ mod tests {
             "/root",
             json!({
                 ".config": {
-                    "zed": {
+                    "codecraft": {
                         "settings.json": r#"{ "formatter": "auto" }"#,
                     },
                 },
@@ -764,7 +764,7 @@ mod tests {
             Prettier::locate_prettier_installation(
                 fs.as_ref(),
                 &HashSet::default(),
-                Path::new("/root/.config/zed/settings.json"),
+                Path::new("/root/.config/codecraft/settings.json"),
             )
             .await
             .unwrap(),

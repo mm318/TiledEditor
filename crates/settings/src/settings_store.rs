@@ -43,14 +43,14 @@ use crate::{
 
 use settings_json::{infer_json_indent_size, update_value_in_json_text};
 
-pub const LSP_SETTINGS_SCHEMA_URL_PREFIX: &str = "zed://schemas/settings/lsp/";
+pub const LSP_SETTINGS_SCHEMA_URL_PREFIX: &str = "codecraft://schemas/settings/lsp/";
 
 const VIRTUAL_FONT_NAMES: [&str; 5] = [
     ".SystemUIFont",
-    ".ZedMono",
-    ".ZedSans",
-    "Zed Plex Mono",
-    "Zed Plex Sans",
+    ".CodeCraftMono",
+    ".CodeCraftSans",
+    "CodeCraft Plex Mono",
+    "CodeCraft Plex Sans",
 ];
 
 /// A value that can be defined as a user setting.
@@ -818,7 +818,7 @@ impl SettingsStore {
     }
 
     #[inline(always)]
-    fn parse_and_migrate_zed_settings<SettingsContentType: RootUserSettings>(
+    fn parse_and_migrate_codecraft_settings<SettingsContentType: RootUserSettings>(
         &mut self,
         user_settings_content: &str,
         file: SettingsFile,
@@ -994,10 +994,11 @@ impl SettingsStore {
         }
         self.last_user_settings_content = Some(user_settings_content.to_string());
 
-        let (settings, parse_result) = self.parse_and_migrate_zed_settings::<UserSettingsContent>(
-            user_settings_content,
-            SettingsFile::User,
-        );
+        let (settings, parse_result) = self
+            .parse_and_migrate_codecraft_settings::<UserSettingsContent>(
+                user_settings_content,
+                SettingsFile::User,
+            );
 
         if let Some(settings) = settings {
             self.user_settings = Some(settings);
@@ -1021,10 +1022,11 @@ impl SettingsStore {
         }
         self.last_global_settings_content = Some(global_settings_content.to_string());
 
-        let (settings, parse_result) = self.parse_and_migrate_zed_settings::<SettingsContent>(
-            global_settings_content,
-            SettingsFile::Global,
-        );
+        let (settings, parse_result) = self
+            .parse_and_migrate_codecraft_settings::<SettingsContent>(
+                global_settings_content,
+                SettingsFile::Global,
+            );
 
         if let Some(settings) = settings {
             self.global_settings = Some(Box::new(settings));
@@ -1108,7 +1110,7 @@ impl SettingsStore {
         let content = settings_content
             .map(|content| content.trim())
             .filter(|content| !content.is_empty());
-        let mut zed_settings_changed = false;
+        let mut codecraft_settings_changed = false;
         match (path.clone(), kind, content) {
             (LocalSettingsPath::InWorktree(directory_path), LocalSettingsKind::Tasks, _) => {
                 return Err(InvalidSettingsError::Tasks {
@@ -1130,7 +1132,7 @@ impl SettingsStore {
                 });
             }
             (LocalSettingsPath::InWorktree(directory_path), LocalSettingsKind::Settings, None) => {
-                zed_settings_changed = self
+                codecraft_settings_changed = self
                     .local_settings
                     .remove(&(root_id, directory_path.clone()))
                     .is_some();
@@ -1143,7 +1145,7 @@ impl SettingsStore {
                 Some(settings_contents),
             ) => {
                 let (new_settings, parse_result) = self
-                    .parse_and_migrate_zed_settings::<ProjectSettingsContent>(
+                    .parse_and_migrate_codecraft_settings::<ProjectSettingsContent>(
                         settings_contents,
                         SettingsFile::Project((root_id, directory_path.clone())),
                     );
@@ -1166,7 +1168,7 @@ impl SettingsStore {
                                 project: new_settings,
                                 ..Default::default()
                             });
-                            zed_settings_changed = true;
+                            codecraft_settings_changed = true;
                         }
                         btree_map::Entry::Occupied(mut o) => {
                             if &o.get().project != &new_settings {
@@ -1174,7 +1176,7 @@ impl SettingsStore {
                                     project: new_settings,
                                     ..Default::default()
                                 });
-                                zed_settings_changed = true;
+                                codecraft_settings_changed = true;
                             }
                         }
                     }
@@ -1195,7 +1197,7 @@ impl SettingsStore {
             }
         }
         if let LocalSettingsPath::InWorktree(directory_path) = &path {
-            if zed_settings_changed {
+            if codecraft_settings_changed {
                 self.recompute_values(Some((root_id, &directory_path)), cx);
             }
         }
@@ -3370,10 +3372,10 @@ mod tests {
         let system = SharedString::new_static("System Font");
         let resolutions = [
             (".SystemUIFont", "System Font"),
-            (".ZedMono", "Lilex"),
-            (".ZedSans", "IBM Plex Sans"),
-            ("Zed Plex Mono", "Lilex"),
-            ("Zed Plex Sans", "IBM Plex Sans"),
+            (".CodeCraftMono", "Lilex"),
+            (".CodeCraftSans", "IBM Plex Sans"),
+            ("CodeCraft Plex Mono", "Lilex"),
+            ("CodeCraft Plex Sans", "IBM Plex Sans"),
         ];
         assert_eq!(resolutions.map(|(name, _)| name), VIRTUAL_FONT_NAMES);
         for (name, expected) in resolutions {
@@ -3471,9 +3473,9 @@ mod tests {
 
         let schema = SettingsStore::json_schema(&SettingsJsonSchemaParams {
             language_names: &["Rust".to_string(), "TypeScript".to_string()],
-            font_names: &["Zed Mono".to_string()],
+            font_names: &["CodeCraft Mono".to_string()],
             theme_names: &["One Dark".into()],
-            icon_theme_names: &["Zed Icons".into()],
+            icon_theme_names: &["CodeCraft Icons".into()],
             lsp_adapter_names: &[
                 "rust-analyzer".to_string(),
                 "typescript-language-server".to_string(),
@@ -3503,7 +3505,7 @@ mod tests {
 
         assert_eq!(
             init_options_ref,
-            "zed://schemas/settings/lsp/rust-analyzer/initialization_options"
+            "codecraft://schemas/settings/lsp/rust-analyzer/initialization_options"
         );
 
         let settings_ref = properties
@@ -3516,7 +3518,7 @@ mod tests {
 
         assert_eq!(
             settings_ref,
-            "zed://schemas/settings/lsp/rust-analyzer/settings"
+            "codecraft://schemas/settings/lsp/rust-analyzer/settings"
         );
     }
 
@@ -3526,9 +3528,9 @@ mod tests {
 
         let schema = SettingsStore::project_json_schema(&SettingsJsonSchemaParams {
             language_names: &["Rust".to_string(), "TypeScript".to_string()],
-            font_names: &["Zed Mono".to_string()],
+            font_names: &["CodeCraft Mono".to_string()],
             theme_names: &["One Dark".into()],
-            icon_theme_names: &["Zed Icons".into()],
+            icon_theme_names: &["CodeCraft Icons".into()],
             lsp_adapter_names: &[
                 "rust-analyzer".to_string(),
                 "typescript-language-server".to_string(),
@@ -3558,7 +3560,7 @@ mod tests {
 
         assert_eq!(
             init_options_ref,
-            "zed://schemas/settings/lsp/rust-analyzer/initialization_options"
+            "codecraft://schemas/settings/lsp/rust-analyzer/initialization_options"
         );
 
         let settings_ref = properties
@@ -3571,7 +3573,7 @@ mod tests {
 
         assert_eq!(
             settings_ref,
-            "zed://schemas/settings/lsp/rust-analyzer/settings"
+            "codecraft://schemas/settings/lsp/rust-analyzer/settings"
         );
     }
 
@@ -3581,9 +3583,9 @@ mod tests {
 
         let schema = SettingsStore::json_schema(&SettingsJsonSchemaParams {
             language_names: &["Rust".to_string(), "TypeScript".to_string()],
-            font_names: &["Zed Mono".to_string()],
+            font_names: &["CodeCraft Mono".to_string()],
             theme_names: &["One Dark".into()],
-            icon_theme_names: &["Zed Icons".into()],
+            icon_theme_names: &["CodeCraft Icons".into()],
             lsp_adapter_names: &[],
             action_names: &[],
             action_documentation: &HashMap::default(),
@@ -3617,9 +3619,9 @@ mod tests {
 
         let params = SettingsJsonSchemaParams {
             language_names: &["Rust".to_string()],
-            font_names: &["Zed Mono".to_string()],
+            font_names: &["CodeCraft Mono".to_string()],
             theme_names: &["One Dark".into()],
-            icon_theme_names: &["Zed Icons".into()],
+            icon_theme_names: &["CodeCraft Icons".into()],
             lsp_adapter_names: &["rust-analyzer".to_string()],
             action_names: &[],
             action_documentation: &HashMap::default(),

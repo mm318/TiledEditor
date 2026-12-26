@@ -328,7 +328,7 @@ impl RemoteEnvironment {
 struct MasterProcess {
     #[cfg(not(windows))]
     process: Child,
-    /// Runs in a job object, so it ends with Zed even if Zed crashes.
+    /// Runs in a job object, so it ends with CodeCraft even if CodeCraft crashes.
     #[cfg(windows)]
     process: util::process::Child,
 }
@@ -384,7 +384,7 @@ impl MasterProcess {
 
 #[cfg(windows)]
 impl MasterProcess {
-    const CONNECTION_ESTABLISHED_MAGIC: &str = "ZED_SSH_CONNECTION_ESTABLISHED";
+    const CONNECTION_ESTABLISHED_MAGIC: &str = "CODECRAFT_SSH_CONNECTION_ESTABLISHED";
 
     pub fn new(
         askpass_script_path: &std::ffi::OsStr,
@@ -404,7 +404,7 @@ impl MasterProcess {
         master_process
             .env("SSH_ASKPASS_REQUIRE", "force")
             .env("SSH_ASKPASS", askpass_script_path)
-            .env("ZED_ASKPASS_SOCKET", askpass_socket_path)
+            .env("CODECRAFT_ASKPASS_SOCKET", askpass_socket_path)
             .args(additional_args)
             .arg("-t")
             .args(destination_args)
@@ -707,7 +707,7 @@ impl RemoteConnection for SshRemoteConnection {
         delegate: Arc<dyn RemoteClientDelegate>,
         cx: &mut AsyncApp,
     ) -> Task<Result<i32>> {
-        const VARS: [&str; 3] = ["RUST_LOG", "RUST_BACKTRACE", "ZED_GENERATE_MINIDUMPS"];
+        const VARS: [&str; 3] = ["RUST_LOG", "RUST_BACKTRACE", "CODECRAFT_GENERATE_MINIDUMPS"];
         delegate.set_status(Some("Starting proxy"), cx);
 
         let Some(remote_binary_path) = self.remote_binary_path.clone() else {
@@ -879,7 +879,7 @@ impl SshRemoteConnection {
         use askpass::AskPassResult;
 
         let temp_dir = tempfile::Builder::new()
-            .prefix("zed-ssh-session")
+            .prefix("codecraft-ssh-session")
             .tempdir()?;
 
         // On non-Windows, check if the user already has an active ControlMaster
@@ -1096,7 +1096,7 @@ impl SshRemoteConnection {
             _ => version.to_string(),
         };
         let binary_name = format!(
-            "zed-remote-server-{}-{}{}",
+            "codecraft-remote-server-{}-{}{}",
             release_channel.dev_name(),
             version_str,
             if self.ssh_platform.os.is_windows() {
@@ -1151,7 +1151,7 @@ impl SshRemoteConnection {
             ReleaseChannel::Nightly => Ok(None),
             ReleaseChannel::Dev => {
                 anyhow::bail!(
-                    "ZED_BUILD_REMOTE_SERVER is not set and no remote server exists at ({:?})",
+                    "CODECRAFT_BUILD_REMOTE_SERVER is not set and no remote server exists at ({:?})",
                     dst_path
                 )
             }
@@ -1589,7 +1589,7 @@ impl SshSocket {
             _proxy.script_path().as_ref().display().to_string(),
         );
         envs.insert(
-            "ZED_ASKPASS_SOCKET".into(),
+            "CODECRAFT_ASKPASS_SOCKET".into(),
             _proxy.socket_path().as_ref().display().to_string(),
         );
 
@@ -2434,7 +2434,7 @@ mod tests {
                     port: Some(2222),
                     ..SshConnectionOptions::default()
                 },
-                socket_path: PathBuf::from("/tmp/zed-test.sock"),
+                socket_path: PathBuf::from("/tmp/codecraft-test.sock"),
                 envs: HashMap::from_iter([(
                     String::from("SSH_ASKPASS_REQUIRE"),
                     String::from("force"),
@@ -2472,68 +2472,68 @@ mod tests {
         );
 
         connection.remote_binary_path = Some(Arc::from(RelPath::from_unix_str(
-            ".local/share/zed/remote server",
+            ".local/share/codecraft/remote server",
         )?));
         for (home_dir, working_dir, shell_kind, expected_exec) in [
             (
                 None,
                 Some("~/project"),
                 ShellKind::Posix,
-                "cd \"$HOME\"/project && exec \"$HOME\"/'.local/share/zed/remote server' exec",
+                "cd \"$HOME\"/project && exec \"$HOME\"/'.local/share/codecraft/remote server' exec",
             ),
             (
                 None,
                 Some("/srv/project!"),
                 ShellKind::Tcsh,
-                "cd '/srv/project'\\! && exec \"$HOME\"/'.local/share/zed/remote server' exec",
+                "cd '/srv/project'\\! && exec \"$HOME\"/'.local/share/codecraft/remote server' exec",
             ),
             (
                 Some("/home/user/"),
                 Some("~/project"),
                 ShellKind::Posix,
-                "cd \"$HOME\"/project && exec '/home/user/.local/share/zed/remote server' exec",
+                "cd \"$HOME\"/project && exec '/home/user/.local/share/codecraft/remote server' exec",
             ),
             (
                 Some("/home/bang!user"),
                 Some("/srv/project!"),
                 ShellKind::Tcsh,
-                "cd '/srv/project'\\! && exec '/home/bang'\\!'user/.local/share/zed/remote server' exec",
+                "cd '/srv/project'\\! && exec '/home/bang'\\!'user/.local/share/codecraft/remote server' exec",
             ),
             (
                 Some("/home/user/"),
                 Some("/srv/project 'x'"),
                 ShellKind::Fish,
-                "cd \"/srv/project 'x'\" && exec '/home/user/.local/share/zed/remote server' exec",
+                "cd \"/srv/project 'x'\" && exec '/home/user/.local/share/codecraft/remote server' exec",
             ),
             (
                 Some("/home/user/"),
                 Some("/srv/project"),
                 ShellKind::Nushell,
-                "cd /srv/project ; exec '/home/user/.local/share/zed/remote server' exec",
+                "cd /srv/project ; exec '/home/user/.local/share/codecraft/remote server' exec",
             ),
             (
                 None,
                 Some("~/project 'x'"),
                 ShellKind::Nushell,
-                "cd ($env.HOME | path join \"project 'x'\") ; exec ($env.HOME | path join '.local/share/zed/remote server') exec",
+                "cd ($env.HOME | path join \"project 'x'\") ; exec ($env.HOME | path join '.local/share/codecraft/remote server') exec",
             ),
             (
                 None,
                 Some("~/"),
                 ShellKind::Nushell,
-                "cd $env.HOME ; exec ($env.HOME | path join '.local/share/zed/remote server') exec",
+                "cd $env.HOME ; exec ($env.HOME | path join '.local/share/codecraft/remote server') exec",
             ),
             (
                 Some("/home/a^b"),
                 Some("/srv/O'Brien $x"),
                 ShellKind::Nushell,
-                "cd \"/srv/O'Brien $x\" ; exec '/home/a^b/.local/share/zed/remote server' exec",
+                "cd \"/srv/O'Brien $x\" ; exec '/home/a^b/.local/share/codecraft/remote server' exec",
             ),
             (
                 Some("/home/user/"),
                 None,
                 ShellKind::Posix,
-                "cd && exec '/home/user/.local/share/zed/remote server' exec",
+                "cd && exec '/home/user/.local/share/codecraft/remote server' exec",
             ),
         ] {
             connection.ssh_home_dir = home_dir.map(String::from);
@@ -2551,7 +2551,7 @@ mod tests {
                     "-o",
                     "ControlMaster=no",
                     "-o",
-                    "ControlPath=/tmp/zed-test.sock",
+                    "ControlPath=/tmp/codecraft-test.sock",
                     "-o",
                     "LogLevel=ERROR",
                     "-T",
@@ -2570,7 +2570,7 @@ mod tests {
         connection.ssh_shell_kind = ShellKind::Posix;
         let template = connection.build_staged_command(
             Some(String::from("~/work dir")),
-            "/home/user/.local/share/zed/server_state/id 1/exec.sock",
+            "/home/user/.local/share/codecraft/server_state/id 1/exec.sock",
             "0123abcd",
             Interactive::Yes,
         )?;
@@ -2583,7 +2583,7 @@ mod tests {
                 "-o",
                 "ControlMaster=no",
                 "-o",
-                "ControlPath=/tmp/zed-test.sock",
+                "ControlPath=/tmp/codecraft-test.sock",
                 "-o",
                 "LogLevel=ERROR",
                 "-t",
@@ -2591,7 +2591,7 @@ mod tests {
                 "user",
                 "--",
                 "host",
-                "cd \"$HOME\"/'work dir' && exec '/home/user/.local/share/zed/remote server' exec --socket '/home/user/.local/share/zed/server_state/id 1/exec.sock' --token 0123abcd",
+                "cd \"$HOME\"/'work dir' && exec '/home/user/.local/share/codecraft/remote server' exec --socket '/home/user/.local/share/codecraft/server_state/id 1/exec.sock' --token 0123abcd",
             ]
         );
         assert_eq!(template.env, connection.socket.envs);
@@ -2670,7 +2670,7 @@ mod tests {
         {
             let socket = smol::block_on(SshSocket::new(
                 SshConnectionOptions::default(),
-                PathBuf::from("/tmp/zed-test.sock"),
+                PathBuf::from("/tmp/codecraft-test.sock"),
             ))?;
             let command = socket.environment_posix_command();
             let remote_command = command
@@ -2743,7 +2743,7 @@ mod tests {
     fn environment_posix_probe_retries_when_stdin_is_consumed() -> Result<()> {
         let socket = smol::block_on(SshSocket::new(
             SshConnectionOptions::default(),
-            PathBuf::from("/tmp/zed-test.sock"),
+            PathBuf::from("/tmp/codecraft-test.sock"),
         ))?;
         let script = RemoteEnvironment::posix_script();
         let stdin_command = stdin_consuming_remote_shell(&socket.environment_posix_command())?;
@@ -3183,7 +3183,7 @@ mod tests {
     #[test]
     fn test_build_command_quotes_env_assignment() -> Result<()> {
         let mut input_env = HashMap::default();
-        input_env.insert("ZED$(echo foo)".to_string(), "value".to_string());
+        input_env.insert("CODECRAFT$(echo foo)".to_string(), "value".to_string());
 
         let command = build_command_posix(
             Some("remote_program".to_string()),
@@ -3210,7 +3210,7 @@ mod tests {
             .last()
             .context("missing remote command argument")?;
         assert!(
-            remote_command.contains("exec env 'ZED$(echo foo)=value' remote_program"),
+            remote_command.contains("exec env 'CODECRAFT$(echo foo)=value' remote_program"),
             "expected env assignment to be quoted, got: {remote_command}"
         );
 
@@ -3221,12 +3221,12 @@ mod tests {
     fn test_sftp_put_command_quotes_paths() -> Result<()> {
         assert_eq!(
             sftp_put_command(
-                "/tmp/Zed Repro/remote_server",
-                ".zed_server/downloaded server",
+                "/tmp/CodeCraft Repro/remote_server",
+                ".codecraft_server/downloaded server",
                 SftpUploadKind::File,
             )?
             .context("expected SFTP command")?,
-            "put \"/tmp/Zed Repro/remote_server\" \".zed_server/downloaded server\"\n"
+            "put \"/tmp/CodeCraft Repro/remote_server\" \".codecraft_server/downloaded server\"\n"
         );
         Ok(())
     }
@@ -3235,12 +3235,12 @@ mod tests {
     fn test_sftp_put_command_escapes_quotes_in_paths() -> Result<()> {
         assert_eq!(
             sftp_put_command(
-                r#"/tmp/Zed "Nightly"/remote_server"#,
-                ".zed_server/remote_server",
+                r#"/tmp/CodeCraft "Nightly"/remote_server"#,
+                ".codecraft_server/remote_server",
                 SftpUploadKind::File,
             )?
             .context("expected SFTP command")?,
-            "put \"/tmp/Zed \\\"Nightly\\\"/remote_server\" \".zed_server/remote_server\"\n"
+            "put \"/tmp/CodeCraft \\\"Nightly\\\"/remote_server\" \".codecraft_server/remote_server\"\n"
         );
         Ok(())
     }
@@ -3250,11 +3250,11 @@ mod tests {
         assert_eq!(
             sftp_put_command(
                 "/tmp/remote_server",
-                r"C:\zed server\",
+                r"C:\codecraft server\",
                 SftpUploadKind::File,
             )?
             .context("expected SFTP command")?,
-            "put \"/tmp/remote_server\" \"C:\\\\zed server\\\\\"\n"
+            "put \"/tmp/remote_server\" \"C:\\\\codecraft server\\\\\"\n"
         );
         Ok(())
     }
@@ -3263,12 +3263,12 @@ mod tests {
     fn test_sftp_put_command_doubles_source_backslashes_for_posix_glob() -> Result<()> {
         assert_eq!(
             sftp_put_command(
-                r"/tmp/zed\server/remote_server",
-                ".zed_server/remote_server",
+                r"/tmp/codecraft\server/remote_server",
+                ".codecraft_server/remote_server",
                 SftpUploadKind::File,
             )?
             .context("expected SFTP command")?,
-            "put \"/tmp/zed\\\\server/remote_server\" \".zed_server/remote_server\"\n"
+            "put \"/tmp/codecraft\\\\server/remote_server\" \".codecraft_server/remote_server\"\n"
         );
         Ok(())
     }
@@ -3277,12 +3277,12 @@ mod tests {
     fn test_sftp_put_command_doubles_windows_source_backslashes_on_all_platforms() -> Result<()> {
         assert_eq!(
             sftp_put_command(
-                r"C:\Users\Smit\Zed Repro\remote_server",
-                ".zed_server/remote_server",
+                r"C:\Users\Smit\CodeCraft Repro\remote_server",
+                ".codecraft_server/remote_server",
                 SftpUploadKind::File,
             )?
             .context("expected SFTP command")?,
-            "put \"C:\\\\Users\\\\Smit\\\\Zed Repro\\\\remote_server\" \".zed_server/remote_server\"\n"
+            "put \"C:\\\\Users\\\\Smit\\\\CodeCraft Repro\\\\remote_server\" \".codecraft_server/remote_server\"\n"
         );
         Ok(())
     }
