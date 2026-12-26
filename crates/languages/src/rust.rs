@@ -1,41 +1,33 @@
 use anyhow::{Context as _, Result};
 use async_trait::async_trait;
-use collections::HashMap;
 use futures::StreamExt;
 use futures::lock::OwnedMutexGuard;
 use github_releases::{
     AssetKind, GitHubLspBinaryVersion, GithubBinaryMetadata, download_server_binary,
     latest_github_release,
 };
-use gpui::{App, AppContext, AsyncApp, Entity, SharedString, Task};
+use gpui::{App, AppContext, AsyncApp, SharedString};
 pub use language::*;
 use lsp::{InitializeParams, LanguageServerBinary, LanguageServerBinaryOptions};
-use project::lsp_store::lsp_ext_command;
 use project::lsp_store::rust_analyzer_ext::CARGO_DIAGNOSTICS_SOURCE_NAME;
-use project::project_settings::ProjectSettings;
 use regex::Regex;
 use serde_json::json;
-use settings::{SemanticTokenRules, Settings as _};
+use settings::SemanticTokenRules;
 use smallvec::SmallVec;
 use smol::fs::{self};
 use std::cmp::Reverse;
-use std::fmt::Display;
 use std::future::Future;
 use std::ops::Range;
 use std::{
     borrow::Cow,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, LazyLock},
 };
-use task::{TaskTemplate, TaskTemplates, TaskVariables, VariableName};
 use util::command::{Stdio, new_command};
 use util::fs::{make_file_executable, remove_matching};
+use util::maybe;
 use util::merge_json_value_into;
-use util::paths::PathStyle;
 use util::rel_path::RelPath;
-use util::{ResultExt, maybe};
-
-use crate::language_settings::LanguageSettings;
 
 pub(crate) fn semantic_token_rules() -> SemanticTokenRules {
     let content = grammars::get_file("rust/semantic_token_rules.json")
@@ -636,31 +628,18 @@ impl LspAdapter for RustLspAdapter {
     fn prepare_initialize_params(
         &self,
         mut original: InitializeParams,
-        cx: &App,
+        _: &App,
     ) -> Result<InitializeParams> {
-        let enable_lsp_tasks = ProjectSettings::get_global(cx)
-            .lsp
-            .get(&SERVER_NAME)
-            .is_some_and(|s| s.enable_lsp_tasks);
-
-        let mut commands = vec![
-            "rust-analyzer.showReferences",
-            "rust-analyzer.gotoLocation",
-            "rust-analyzer.triggerParameterHints",
-            "rust-analyzer.rename",
-        ];
-        if enable_lsp_tasks {
-            commands.push("rust-analyzer.runSingle");
-        }
-
-        let mut experimental = json!({
+        let experimental = json!({
             "commands": {
-                "commands": commands,
+                "commands": [
+                    "rust-analyzer.showReferences",
+                    "rust-analyzer.gotoLocation",
+                    "rust-analyzer.triggerParameterHints",
+                    "rust-analyzer.rename",
+                ],
             }
         });
-        if enable_lsp_tasks {
-            experimental["runnables"] = json!({ "kinds": ["cargo", "shell"] });
-        }
 
         if let Some(original_experimental) = &mut original.capabilities.experimental {
             merge_json_value_into(experimental, original_experimental);
@@ -671,22 +650,9 @@ impl LspAdapter for RustLspAdapter {
         Ok(original)
     }
 
-    fn client_command(
-        &self,
-        command_name: &str,
-        arguments: &[serde_json::Value],
-        _path_style: PathStyle,
-    ) -> Option<ClientCommand> {
+    fn client_command(&self, command_name: &str) -> Option<ClientCommand> {
         match command_name {
             "rust-analyzer.showReferences" => Some(ClientCommand::ShowLocations),
-            "rust-analyzer.runSingle" => {
-                let first_arg = arguments.first()?;
-                let runnable =
-                    serde_json::from_value::<lsp_ext_command::Runnable>(first_arg.clone()).ok()?;
-                let template =
-                    lsp_ext_command::runnable_to_task_template(runnable.label, runnable.args);
-                Some(ClientCommand::ScheduleTask(template))
-            }
             _ => None,
         }
     }
@@ -878,464 +844,6 @@ impl LspInstaller for RustLspAdapter {
     }
 }
 
-pub(crate) struct RustContextProvider;
-
-const RUST_PACKAGE_TASK_VARIABLE: VariableName =
-    VariableName::Custom(Cow::Borrowed("RUST_PACKAGE"));
-
-/// The bin name corresponding to the current file in Cargo.toml
-const RUST_BIN_NAME_TASK_VARIABLE: VariableName =
-    VariableName::Custom(Cow::Borrowed("RUST_BIN_NAME"));
-
-/// The bin kind (bin/example) corresponding to the current file in Cargo.toml
-const RUST_BIN_KIND_TASK_VARIABLE: VariableName =
-    VariableName::Custom(Cow::Borrowed("RUST_BIN_KIND"));
-
-/// The flag to list required features for executing a bin, if any
-const RUST_BIN_REQUIRED_FEATURES_FLAG_TASK_VARIABLE: VariableName =
-    VariableName::Custom(Cow::Borrowed("RUST_BIN_REQUIRED_FEATURES_FLAG"));
-
-/// The list of required features for executing a bin, if any
-const RUST_BIN_REQUIRED_FEATURES_TASK_VARIABLE: VariableName =
-    VariableName::Custom(Cow::Borrowed("RUST_BIN_REQUIRED_FEATURES"));
-
-const RUST_TEST_FRAGMENT_TASK_VARIABLE: VariableName =
-    VariableName::Custom(Cow::Borrowed("RUST_TEST_FRAGMENT"));
-
-const RUST_DOC_TEST_NAME_TASK_VARIABLE: VariableName =
-    VariableName::Custom(Cow::Borrowed("RUST_DOC_TEST_NAME"));
-
-const RUST_TEST_NAME_TASK_VARIABLE: VariableName =
-    VariableName::Custom(Cow::Borrowed("RUST_TEST_NAME"));
-
-const RUST_MANIFEST_DIRNAME_TASK_VARIABLE: VariableName =
-    VariableName::Custom(Cow::Borrowed("RUST_MANIFEST_DIRNAME"));
-
-impl ContextProvider for RustContextProvider {
-    fn build_context(
-        &self,
-        task_variables: &TaskVariables,
-        location: ContextLocation<'_>,
-        project_env: Option<HashMap<String, String>>,
-        _: Arc<dyn LanguageToolchainStore>,
-        cx: &mut gpui::App,
-    ) -> Task<Result<TaskVariables>> {
-        let local_abs_path = location
-            .file_location
-            .buffer
-            .read(cx)
-            .file()
-            .and_then(|file| Some(file.as_local()?.abs_path(cx)));
-
-        let mut variables = TaskVariables::default();
-
-        if let (Some(path), Some(stem)) = (&local_abs_path, task_variables.get(&VariableName::Stem))
-        {
-            let fragment = test_fragment(&variables, path, stem);
-            variables.insert(RUST_TEST_FRAGMENT_TASK_VARIABLE, fragment);
-        };
-        if let Some(test_name) =
-            task_variables.get(&VariableName::Custom(Cow::Borrowed("_test_name")))
-        {
-            variables.insert(RUST_TEST_NAME_TASK_VARIABLE, test_name.into());
-        }
-        if let Some(doc_test_name) =
-            task_variables.get(&VariableName::Custom(Cow::Borrowed("_doc_test_name")))
-        {
-            variables.insert(RUST_DOC_TEST_NAME_TASK_VARIABLE, doc_test_name.into());
-        }
-        cx.background_spawn(async move {
-            if let Some(path) = local_abs_path
-                .as_deref()
-                .and_then(|local_abs_path| local_abs_path.parent())
-                && let Some(package_name) =
-                    human_readable_package_name(path, project_env.as_ref()).await
-            {
-                variables.insert(RUST_PACKAGE_TASK_VARIABLE.clone(), package_name);
-            }
-            if let Some(path) = local_abs_path.as_ref()
-                && let Some((target, manifest_path)) =
-                    target_info_from_abs_path(path, project_env.as_ref()).await?
-            {
-                if let Some(target) = target {
-                    variables.extend(TaskVariables::from_iter([
-                        (RUST_PACKAGE_TASK_VARIABLE.clone(), target.package_name),
-                        (RUST_BIN_NAME_TASK_VARIABLE.clone(), target.target_name),
-                        (
-                            RUST_BIN_KIND_TASK_VARIABLE.clone(),
-                            target.target_kind.to_string(),
-                        ),
-                    ]));
-                    if target.required_features.is_empty() {
-                        variables.insert(RUST_BIN_REQUIRED_FEATURES_FLAG_TASK_VARIABLE, "".into());
-                        variables.insert(RUST_BIN_REQUIRED_FEATURES_TASK_VARIABLE, "".into());
-                    } else {
-                        variables.insert(
-                            RUST_BIN_REQUIRED_FEATURES_FLAG_TASK_VARIABLE.clone(),
-                            "--features".to_string(),
-                        );
-                        variables.insert(
-                            RUST_BIN_REQUIRED_FEATURES_TASK_VARIABLE.clone(),
-                            target.required_features.join(","),
-                        );
-                    }
-                }
-                variables.extend(TaskVariables::from_iter([(
-                    RUST_MANIFEST_DIRNAME_TASK_VARIABLE.clone(),
-                    manifest_path.to_string_lossy().into_owned(),
-                )]));
-            }
-            Ok(variables)
-        })
-    }
-
-    fn associated_tasks(
-        &self,
-        buffer: Option<Entity<Buffer>>,
-        cx: &App,
-    ) -> Task<Option<TaskTemplates>> {
-        const DEFAULT_RUN_NAME_STR: &str = "RUST_DEFAULT_PACKAGE_RUN";
-        const CUSTOM_TARGET_DIR: &str = "RUST_TARGET_DIR";
-
-        let language = LanguageName::new_static("Rust");
-        let settings = LanguageSettings::resolve(buffer.map(|b| b.read(cx)), Some(&language), cx);
-        let package_to_run = settings.tasks.variables.get(DEFAULT_RUN_NAME_STR).cloned();
-        let custom_target_dir = settings.tasks.variables.get(CUSTOM_TARGET_DIR).cloned();
-        let run_task_args = if let Some(package_to_run) = package_to_run {
-            vec!["run".into(), "-p".into(), package_to_run]
-        } else {
-            vec!["run".into()]
-        };
-        let mut task_templates = vec![
-            TaskTemplate {
-                label: format!(
-                    "Check (package: {})",
-                    RUST_PACKAGE_TASK_VARIABLE.template_value(),
-                ),
-                command: "cargo".into(),
-                args: vec![
-                    "check".into(),
-                    "-p".into(),
-                    RUST_PACKAGE_TASK_VARIABLE.template_value(),
-                ],
-                cwd: Some("$CODECRAFT_DIRNAME".to_owned()),
-                ..TaskTemplate::default()
-            },
-            TaskTemplate {
-                label: "Check all targets (workspace)".into(),
-                command: "cargo".into(),
-                args: vec!["check".into(), "--workspace".into(), "--all-targets".into()],
-                cwd: Some("$CODECRAFT_DIRNAME".to_owned()),
-                ..TaskTemplate::default()
-            },
-            TaskTemplate {
-                label: format!(
-                    "Test '{}' (package: {})",
-                    RUST_TEST_NAME_TASK_VARIABLE.template_value(),
-                    RUST_PACKAGE_TASK_VARIABLE.template_value(),
-                ),
-                command: "cargo".into(),
-                args: vec![
-                    "test".into(),
-                    "-p".into(),
-                    RUST_PACKAGE_TASK_VARIABLE.template_value(),
-                    "--".into(),
-                    "--nocapture".into(),
-                    "--include-ignored".into(),
-                    RUST_TEST_NAME_TASK_VARIABLE.template_value(),
-                ],
-                tags: vec!["rust-test".to_owned()],
-                cwd: Some(RUST_MANIFEST_DIRNAME_TASK_VARIABLE.template_value()),
-                ..TaskTemplate::default()
-            },
-            TaskTemplate {
-                label: format!(
-                    "Doc test '{}' (package: {})",
-                    RUST_DOC_TEST_NAME_TASK_VARIABLE.template_value(),
-                    RUST_PACKAGE_TASK_VARIABLE.template_value(),
-                ),
-                command: "cargo".into(),
-                args: vec![
-                    "test".into(),
-                    "--doc".into(),
-                    "-p".into(),
-                    RUST_PACKAGE_TASK_VARIABLE.template_value(),
-                    "--".into(),
-                    "--nocapture".into(),
-                    "--include-ignored".into(),
-                    RUST_DOC_TEST_NAME_TASK_VARIABLE.template_value(),
-                ],
-                tags: vec!["rust-doc-test".to_owned()],
-                cwd: Some(RUST_MANIFEST_DIRNAME_TASK_VARIABLE.template_value()),
-                ..TaskTemplate::default()
-            },
-            TaskTemplate {
-                label: format!(
-                    "Test mod '{}' (package: {})",
-                    VariableName::Stem.template_value(),
-                    RUST_PACKAGE_TASK_VARIABLE.template_value(),
-                ),
-                command: "cargo".into(),
-                args: vec![
-                    "test".into(),
-                    "-p".into(),
-                    RUST_PACKAGE_TASK_VARIABLE.template_value(),
-                    "--".into(),
-                    RUST_TEST_FRAGMENT_TASK_VARIABLE.template_value(),
-                ],
-                tags: vec!["rust-mod-test".to_owned()],
-                cwd: Some(RUST_MANIFEST_DIRNAME_TASK_VARIABLE.template_value()),
-                ..TaskTemplate::default()
-            },
-            TaskTemplate {
-                label: format!(
-                    "Run {} {} (package: {})",
-                    RUST_BIN_KIND_TASK_VARIABLE.template_value(),
-                    RUST_BIN_NAME_TASK_VARIABLE.template_value(),
-                    RUST_PACKAGE_TASK_VARIABLE.template_value(),
-                ),
-                command: "cargo".into(),
-                args: vec![
-                    "run".into(),
-                    "-p".into(),
-                    RUST_PACKAGE_TASK_VARIABLE.template_value(),
-                    format!("--{}", RUST_BIN_KIND_TASK_VARIABLE.template_value()),
-                    RUST_BIN_NAME_TASK_VARIABLE.template_value(),
-                    RUST_BIN_REQUIRED_FEATURES_FLAG_TASK_VARIABLE.template_value(),
-                    RUST_BIN_REQUIRED_FEATURES_TASK_VARIABLE.template_value(),
-                ],
-                cwd: Some(RUST_MANIFEST_DIRNAME_TASK_VARIABLE.template_value()),
-                tags: vec!["rust-main".to_owned()],
-                ..TaskTemplate::default()
-            },
-            TaskTemplate {
-                label: format!(
-                    "Test (package: {})",
-                    RUST_PACKAGE_TASK_VARIABLE.template_value()
-                ),
-                command: "cargo".into(),
-                args: vec![
-                    "test".into(),
-                    "-p".into(),
-                    RUST_PACKAGE_TASK_VARIABLE.template_value(),
-                ],
-                cwd: Some(RUST_MANIFEST_DIRNAME_TASK_VARIABLE.template_value()),
-                ..TaskTemplate::default()
-            },
-            TaskTemplate {
-                label: "Run".into(),
-                command: "cargo".into(),
-                args: run_task_args,
-                cwd: Some(RUST_MANIFEST_DIRNAME_TASK_VARIABLE.template_value()),
-                ..TaskTemplate::default()
-            },
-            TaskTemplate {
-                label: "Clean".into(),
-                command: "cargo".into(),
-                args: vec!["clean".into()],
-                cwd: Some(RUST_MANIFEST_DIRNAME_TASK_VARIABLE.template_value()),
-                ..TaskTemplate::default()
-            },
-        ];
-
-        if let Some(custom_target_dir) = custom_target_dir {
-            task_templates = task_templates
-                .into_iter()
-                .map(|mut task_template| {
-                    let mut args = task_template.args.split_off(1);
-                    task_template.args.append(&mut vec![
-                        "--target-dir".to_string(),
-                        custom_target_dir.clone(),
-                    ]);
-                    task_template.args.append(&mut args);
-
-                    task_template
-                })
-                .collect();
-        }
-
-        Task::ready(Some(TaskTemplates(task_templates)))
-    }
-
-    fn lsp_task_source(&self) -> Option<LanguageServerName> {
-        Some(SERVER_NAME)
-    }
-}
-
-/// Part of the data structure of Cargo metadata
-#[derive(Debug, serde::Deserialize)]
-struct CargoMetadata {
-    packages: Vec<CargoPackage>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct CargoPackage {
-    id: String,
-    targets: Vec<CargoTarget>,
-    manifest_path: Arc<Path>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct CargoTarget {
-    name: String,
-    kind: Vec<String>,
-    src_path: String,
-    #[serde(rename = "required-features", default)]
-    required_features: Vec<String>,
-}
-
-#[derive(Debug, PartialEq)]
-enum TargetKind {
-    Bin,
-    Example,
-}
-
-impl Display for TargetKind {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            TargetKind::Bin => write!(f, "bin"),
-            TargetKind::Example => write!(f, "example"),
-        }
-    }
-}
-
-impl TryFrom<&str> for TargetKind {
-    type Error = ();
-    fn try_from(value: &str) -> Result<Self, ()> {
-        match value {
-            "bin" => Ok(Self::Bin),
-            "example" => Ok(Self::Example),
-            _ => Err(()),
-        }
-    }
-}
-/// Which package and binary target are we in?
-#[derive(Debug, PartialEq)]
-struct TargetInfo {
-    package_name: String,
-    target_name: String,
-    target_kind: TargetKind,
-    required_features: Vec<String>,
-}
-
-async fn target_info_from_abs_path(
-    abs_path: &Path,
-    project_env: Option<&HashMap<String, String>>,
-) -> Result<Option<(Option<TargetInfo>, Arc<Path>)>> {
-    let directory = abs_path
-        .parent()
-        .ok_or_else(|| anyhow::anyhow!("failed to get parent directory"))?;
-    if !has_cargo_manifest(directory).await? {
-        return Ok(None);
-    }
-
-    let mut command = util::command::new_command("cargo");
-    if let Some(envs) = project_env {
-        command.envs(envs);
-    }
-    let output = command
-        .current_dir(directory)
-        .arg("metadata")
-        .arg("--no-deps")
-        .arg("--format-version")
-        .arg("1")
-        .output()
-        .await?;
-
-    if !output.status.success() {
-        let stderr_msg = String::from_utf8_lossy(&output.stderr);
-        anyhow::bail!("Cargo metadata failed\n {stderr_msg}");
-    }
-
-    let metadata: CargoMetadata = serde_json::from_slice(&output.stdout)?;
-    Ok(target_info_from_metadata(metadata, abs_path))
-}
-
-async fn has_cargo_manifest(directory: &Path) -> Result<bool> {
-    let resolved_directory = fs::canonicalize(directory).await?;
-    for ancestor in resolved_directory.ancestors() {
-        match fs::metadata(ancestor.join("Cargo.toml")).await {
-            Ok(_) => return Ok(true),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
-    }
-    Ok(false)
-}
-
-fn target_info_from_metadata(
-    metadata: CargoMetadata,
-    abs_path: &Path,
-) -> Option<(Option<TargetInfo>, Arc<Path>)> {
-    let mut manifest_path = None;
-    for package in metadata.packages {
-        let Some(manifest_dir_path) = package.manifest_path.parent() else {
-            continue;
-        };
-
-        let Some(path_from_manifest_dir) = abs_path.strip_prefix(manifest_dir_path).ok() else {
-            continue;
-        };
-        let candidate_path_length = path_from_manifest_dir.components().count();
-        // Pick the most specific manifest path
-        if let Some((path, current_length)) = &mut manifest_path {
-            if candidate_path_length > *current_length {
-                *path = Arc::from(manifest_dir_path);
-                *current_length = candidate_path_length;
-            }
-        } else {
-            manifest_path = Some((Arc::from(manifest_dir_path), candidate_path_length));
-        };
-
-        for target in package.targets {
-            let Some(bin_kind) = target
-                .kind
-                .iter()
-                .find_map(|kind| TargetKind::try_from(kind.as_ref()).ok())
-            else {
-                continue;
-            };
-            let target_path = PathBuf::from(target.src_path);
-            if target_path == abs_path {
-                return manifest_path.map(|(path, _)| {
-                    (
-                        package_name_from_pkgid(&package.id).map(|package_name| TargetInfo {
-                            package_name: package_name.to_owned(),
-                            target_name: target.name,
-                            required_features: target.required_features,
-                            target_kind: bin_kind,
-                        }),
-                        path,
-                    )
-                });
-            }
-        }
-    }
-
-    manifest_path.map(|(path, _)| (None, path))
-}
-
-async fn human_readable_package_name(
-    package_directory: &Path,
-    project_env: Option<&HashMap<String, String>>,
-) -> Option<String> {
-    let mut command = util::command::new_command("cargo");
-    if let Some(envs) = project_env {
-        command.envs(envs);
-    }
-    let pkgid = String::from_utf8(
-        command
-            .current_dir(package_directory)
-            .arg("pkgid")
-            .output()
-            .await
-            .log_err()?
-            .stdout,
-    )
-    .ok()?;
-    Some(package_name_from_pkgid(&pkgid)?.to_owned())
-}
-
 // For providing local `cargo check -p $pkgid` task, we do not need most of the information we have returned.
 // Output example in the root of CodeCraft project:
 // ```sh
@@ -1349,25 +857,6 @@ async fn human_readable_package_name(
 //
 // Extracts the package name from the output according to the spec:
 // https://doc.rust-lang.org/cargo/reference/pkgid-spec.html#specification-grammar
-fn package_name_from_pkgid(pkgid: &str) -> Option<&str> {
-    fn split_off_suffix(input: &str, suffix_start: char) -> &str {
-        match input.rsplit_once(suffix_start) {
-            Some((without_suffix, _)) => without_suffix,
-            None => input,
-        }
-    }
-
-    let (version_prefix, version_suffix) = pkgid.trim().rsplit_once('#')?;
-    let package_name = match version_suffix.rsplit_once('@') {
-        Some((custom_package_name, _version)) => custom_package_name,
-        None => {
-            let host_and_path = split_off_suffix(version_prefix, '?');
-            let (_, package_name) = host_and_path.rsplit_once('/')?;
-            package_name
-        }
-    };
-    Some(package_name)
-}
 
 async fn get_cached_server_binary(container_dir: PathBuf) -> Option<LanguageServerBinary> {
     let binary_result = maybe!(async {
@@ -1413,29 +902,6 @@ async fn get_cached_server_binary(container_dir: PathBuf) -> Option<LanguageServ
     }
 }
 
-fn test_fragment(variables: &TaskVariables, path: &Path, stem: &str) -> String {
-    let fragment = if stem == "lib" {
-        // This isn't quite right---it runs the tests for the entire library, rather than
-        // just for the top-level `mod tests`. But we don't really have the means here to
-        // filter out just that module.
-        Some("--lib".to_owned())
-    } else if stem == "mod" {
-        maybe!({ Some(path.parent()?.file_name()?.to_string_lossy().into_owned()) })
-    } else if stem == "main" {
-        if let (Some(bin_name), Some(bin_kind)) = (
-            variables.get(&RUST_BIN_NAME_TASK_VARIABLE),
-            variables.get(&RUST_BIN_KIND_TASK_VARIABLE),
-        ) {
-            Some(format!("--{bin_kind}={bin_name}"))
-        } else {
-            None
-        }
-    } else {
-        Some(stem.to_owned())
-    };
-    fragment.unwrap_or_else(|| "--".to_owned())
-}
-
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroU32;
@@ -1447,7 +913,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use settings::SettingsStore;
     use theme::SyntaxTheme;
-    use util::{path, paths::SanitizedPath};
+    use util::path;
 
     #[gpui::test]
     async fn test_process_rust_diagnostics() {
@@ -2118,7 +1584,7 @@ mod tests {
                 .await,
             Some(CodeLabel::new(
                 "extern crate codecraft".to_string(),
-                13..16,
+                13..22,
                 vec![(0..6, highlight_keyword), (7..12, highlight_keyword),],
             ))
         );
@@ -2212,255 +1678,6 @@ mod tests {
 
             buffer
         });
-    }
-
-    #[gpui::test]
-    fn test_rust_doc_test_runnables(cx: &mut TestAppContext) {
-        let source = indoc::indoc! {r#"
-            /// ```
-            /// one();
-            /// ```
-            pub fn one() {}
-
-            struct Unrelated;
-
-            /// ```
-            /// two();
-            /// ```
-            /* block comment */
-            #[inline]
-            // line comment
-            #[must_use]
-            pub fn two() {}
-
-            /// ```
-            /// three!();
-            /// ```
-            // line comment
-            macro_rules! three { () => {}; }
-        "#};
-        let language = language("rust", tree_sitter_rust::LANGUAGE.into());
-        let buffer = cx.new(|cx| Buffer::local(source, cx).with_language(language, cx));
-        cx.executor().run_until_parked();
-
-        let doc_tests = buffer.read_with(cx, |buffer, _| {
-            let snapshot = buffer.snapshot();
-            let ranges = snapshot.runnable_ranges(0..source.len());
-            ranges
-                .filter_map(|range| {
-                    let row = snapshot.offset_to_point(range.run_range.start).row;
-                    Some((row, range.extra_captures.get("_doc_test_name")?.clone()))
-                })
-                .collect::<Vec<_>>()
-        });
-        assert_eq!(
-            doc_tests,
-            [(0, "one"), (7, "two"), (16, "three")].map(|(row, name)| (row, name.to_string()))
-        );
-    }
-
-    #[test]
-    fn test_package_name_from_pkgid() {
-        for (input, expected) in [
-            (
-                "path+file:///absolute/path/to/project/codecraft/crates/codecraft#0.131.0",
-                "codecraft",
-            ),
-            (
-                "path+file:///absolute/path/to/project/custom-package#my-custom-package@0.1.0",
-                "my-custom-package",
-            ),
-        ] {
-            assert_eq!(package_name_from_pkgid(input), Some(expected));
-        }
-    }
-
-    #[test]
-    fn test_target_info_from_metadata() {
-        for (input, absolute_path, expected) in [
-            (
-                r#"{"packages":[{"id":"path+file:///absolute/path/to/project/codecraft/crates/codecraft#0.131.0","manifest_path":"/path/to/codecraft/Cargo.toml","targets":[{"name":"codecraft","kind":["bin"],"src_path":"/path/to/codecraft/src/main.rs"}]}]}"#,
-                "/path/to/codecraft/src/main.rs",
-                Some((
-                    Some(TargetInfo {
-                        package_name: "codecraft".into(),
-                        target_name: "codecraft".into(),
-                        required_features: Vec::new(),
-                        target_kind: TargetKind::Bin,
-                    }),
-                    Arc::from("/path/to/codecraft".as_ref()),
-                )),
-            ),
-            (
-                r#"{"packages":[{"id":"path+file:///path/to/custom-package#my-custom-package@0.1.0","manifest_path":"/path/to/custom-package/Cargo.toml","targets":[{"name":"my-custom-bin","kind":["bin"],"src_path":"/path/to/custom-package/src/main.rs"}]}]}"#,
-                "/path/to/custom-package/src/main.rs",
-                Some((
-                    Some(TargetInfo {
-                        package_name: "my-custom-package".into(),
-                        target_name: "my-custom-bin".into(),
-                        required_features: Vec::new(),
-                        target_kind: TargetKind::Bin,
-                    }),
-                    Arc::from("/path/to/custom-package".as_ref()),
-                )),
-            ),
-            (
-                r#"{"packages":[{"id":"path+file:///path/to/custom-package#my-custom-package@0.1.0","targets":[{"name":"my-custom-bin","kind":["example"],"src_path":"/path/to/custom-package/src/main.rs"}],"manifest_path":"/path/to/custom-package/Cargo.toml"}]}"#,
-                "/path/to/custom-package/src/main.rs",
-                Some((
-                    Some(TargetInfo {
-                        package_name: "my-custom-package".into(),
-                        target_name: "my-custom-bin".into(),
-                        required_features: Vec::new(),
-                        target_kind: TargetKind::Example,
-                    }),
-                    Arc::from("/path/to/custom-package".as_ref()),
-                )),
-            ),
-            (
-                r#"{"packages":[{"id":"path+file:///path/to/custom-package#my-custom-package@0.1.0","manifest_path":"/path/to/custom-package/Cargo.toml","targets":[{"name":"my-custom-bin","kind":["example"],"src_path":"/path/to/custom-package/src/main.rs","required-features":["foo","bar"]}]}]}"#,
-                "/path/to/custom-package/src/main.rs",
-                Some((
-                    Some(TargetInfo {
-                        package_name: "my-custom-package".into(),
-                        target_name: "my-custom-bin".into(),
-                        required_features: vec!["foo".to_owned(), "bar".to_owned()],
-                        target_kind: TargetKind::Example,
-                    }),
-                    Arc::from("/path/to/custom-package".as_ref()),
-                )),
-            ),
-            (
-                r#"{"packages":[{"id":"path+file:///path/to/custom-package#my-custom-package@0.1.0","targets":[{"name":"my-custom-bin","kind":["example"],"src_path":"/path/to/custom-package/src/main.rs","required-features":[]}],"manifest_path":"/path/to/custom-package/Cargo.toml"}]}"#,
-                "/path/to/custom-package/src/main.rs",
-                Some((
-                    Some(TargetInfo {
-                        package_name: "my-custom-package".into(),
-                        target_name: "my-custom-bin".into(),
-                        required_features: vec![],
-                        target_kind: TargetKind::Example,
-                    }),
-                    Arc::from("/path/to/custom-package".as_ref()),
-                )),
-            ),
-            (
-                r#"{"packages":[{"id":"path+file:///path/to/custom-package#my-custom-package@0.1.0","targets":[{"name":"my-custom-package","kind":["lib"],"src_path":"/path/to/custom-package/src/main.rs"}],"manifest_path":"/path/to/custom-package/Cargo.toml"}]}"#,
-                "/path/to/custom-package/src/main.rs",
-                Some((None, Arc::from("/path/to/custom-package".as_ref()))),
-            ),
-        ] {
-            let metadata: CargoMetadata = serde_json::from_str(input).context(input).unwrap();
-
-            let absolute_path = Path::new(absolute_path);
-
-            assert_eq!(target_info_from_metadata(metadata, absolute_path), expected);
-        }
-    }
-
-    #[test]
-    fn target_info_from_abs_path_without_manifest() -> Result<()> {
-        let temporary_directory = tempfile::tempdir()?;
-        let project_root = temporary_directory.path().canonicalize()?;
-        let project_root = SanitizedPath::new(&project_root);
-
-        for relative_path in ["main.rs", "nested/src/main.rs"] {
-            let source_path = project_root.join(relative_path);
-            std::fs::create_dir_all(source_path.parent().context("source has no parent")?)?;
-            std::fs::write(&source_path, "fn main() {}")?;
-
-            assert_eq!(
-                smol::block_on(target_info_from_abs_path(&source_path, None))?,
-                None
-            );
-        }
-
-        Ok(())
-    }
-
-    #[test]
-    fn target_info_from_abs_path_with_ancestor_manifest() -> Result<()> {
-        let temporary_directory = tempfile::tempdir()?;
-        let project_root = temporary_directory.path().canonicalize()?;
-        let project_root = SanitizedPath::new(&project_root);
-        let source_directory = project_root.join("src/nested");
-        let source_path = source_directory.join("main.rs");
-        std::fs::create_dir_all(&source_directory)?;
-        std::fs::write(&source_path, "fn main() {}")?;
-        std::fs::write(
-            project_root.join("Cargo.toml"),
-            r#"
-[package]
-name = "task-context-package"
-version = "0.1.0"
-edition = "2021"
-
-[[bin]]
-name = "task-context-bin"
-path = "src/nested/main.rs"
-
-[workspace]
-"#,
-        )?;
-
-        assert_eq!(
-            smol::block_on(target_info_from_abs_path(&source_path, None))?,
-            Some((
-                Some(TargetInfo {
-                    package_name: "task-context-package".into(),
-                    target_name: "task-context-bin".into(),
-                    target_kind: TargetKind::Bin,
-                    required_features: Vec::new(),
-                }),
-                Arc::from(project_root.as_path()),
-            ))
-        );
-
-        Ok(())
-    }
-
-    #[test]
-    fn target_info_from_abs_path_failed() {
-        let project_root = tempfile::tempdir().unwrap();
-        let cargo_toml_path = project_root.path().join("Cargo.toml");
-        let src_dir = project_root.path().join("src");
-        let main_rs_path = src_dir.join("main.rs");
-
-        std::fs::create_dir_all(&src_dir).unwrap();
-        std::fs::write(&cargo_toml_path, "invalid_toml = {[[{").unwrap();
-        std::fs::write(&main_rs_path, "// rust").unwrap();
-
-        let e = smol::block_on(target_info_from_abs_path(&main_rs_path, None)).unwrap_err();
-        assert!(e.to_string().contains("Cargo metadata failed"));
-    }
-
-    #[test]
-    fn test_rust_test_fragment() {
-        #[track_caller]
-        fn check(
-            variables: impl IntoIterator<Item = (VariableName, &'static str)>,
-            path: &str,
-            expected: &str,
-        ) {
-            let path = Path::new(path);
-            let found = test_fragment(
-                &TaskVariables::from_iter(variables.into_iter().map(|(k, v)| (k, v.to_owned()))),
-                path,
-                path.file_stem().unwrap().to_str().unwrap(),
-            );
-            assert_eq!(expected, found);
-        }
-
-        check([], "/project/src/lib.rs", "--lib");
-        check([], "/project/src/foo/mod.rs", "foo");
-        check(
-            [
-                (RUST_BIN_KIND_TASK_VARIABLE.clone(), "bin"),
-                (RUST_BIN_NAME_TASK_VARIABLE, "x"),
-            ],
-            "/project/src/main.rs",
-            "--bin=x",
-        );
-        check([], "/project/src/main.rs", "--");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! This crate defines resources managed by CodeCraft.
 //!
-//! In order to function properly, CodeCraft has to fetch and invoke various binaries; language servers, node runtime, debuggers and a bunch of others.
+//! In order to function properly, CodeCraft has to fetch and invoke various binaries; language servers, node runtime and a bunch of others.
 //! In the past, it did so without consulting the user. Which binary was ran was not really clear to users, as discussed in e.g. #12589.
 //!
 //! This crate attempts to define a common entry point for all external entities we need to interface with in order to implement core CodeCraft functionalities.
@@ -47,7 +47,6 @@ impl Default for ShellEnvironmentLoaded {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ExecutionBillRoot {
     Extension { id: SharedString },
-    Debugger { name: SharedString },
     LanguageServer { name: SharedString },
     Formatter { name: SharedString },
     AgentServer { name: SharedString },
@@ -214,7 +213,6 @@ impl ResourcePermissionRequest {
         };
         let requester = match &bill.root {
             ExecutionBillRoot::Extension { id } => format!("Extension {id}"),
-            ExecutionBillRoot::Debugger { name } => format!("Debugger {name}"),
             ExecutionBillRoot::LanguageServer { name } => format!("Language server {name}"),
             ExecutionBillRoot::Formatter { name } => format!("Formatter {name}"),
             ExecutionBillRoot::AgentServer { name } => format!("Agent server {name}"),

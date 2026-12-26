@@ -424,10 +424,6 @@ pub struct LanguageSettingsContent {
     ///
     /// Default: true
     pub auto_indent_on_paste: Option<bool>,
-    /// Task configuration for this language.
-    ///
-    /// Default: {}
-    pub tasks: Option<LanguageTaskSettingsContent>,
     /// Whether to pop the completions menu while typing in an editor without
     /// explicitly requesting it.
     ///
@@ -440,10 +436,6 @@ pub struct LanguageSettingsContent {
     pub show_completion_documentation: Option<bool>,
     /// Controls how completions are processed for this language.
     pub completions: Option<CompletionSettingsContent>,
-    /// Preferred debuggers for this language.
-    ///
-    /// Default: []
-    pub debuggers: Option<Vec<String>>,
     /// Whether to enable word diff highlighting in the editor.
     ///
     /// When enabled, changed words within modified lines are highlighted
@@ -922,23 +914,6 @@ pub struct IndentGuideSettingsContent {
     ///
     /// Default: Disabled
     pub background_coloring: Option<IndentGuideBackgroundColoring>,
-}
-
-/// The task settings for a particular language.
-#[with_fallible_options]
-#[derive(Debug, Clone, Default, Deserialize, PartialEq, Serialize, JsonSchema, MergeFrom)]
-pub struct LanguageTaskSettingsContent {
-    /// Extra task variables to set for a particular language.
-    pub variables: Option<HashMap<String, String>>,
-    pub enabled: Option<bool>,
-    /// Use LSP tasks over CodeCraft language extension ones.
-    /// If no LSP tasks are returned due to error/timeout or regular execution,
-    /// CodeCraft language extension tasks will be used instead.
-    ///
-    /// Other CodeCraft tasks will still be shown:
-    /// * CodeCraft task from either of the task config file
-    /// * CodeCraft task from history (e.g. one-off task was spawned before)
-    pub prefer_lsp: Option<bool>,
 }
 
 /// Map from language name to settings.

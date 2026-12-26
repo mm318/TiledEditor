@@ -321,7 +321,7 @@ mod tests {
             parsed_remote,
             ParsedGitRemote {
                 owner: "zed-industries".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             }
         );
     }
@@ -336,7 +336,7 @@ mod tests {
             parsed_remote,
             ParsedGitRemote {
                 owner: "zed-industries".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             }
         );
     }
@@ -354,14 +354,14 @@ mod tests {
             parsed_remote,
             ParsedGitRemote {
                 owner: "zed-industries".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             }
         );
     }
 
     #[test]
     fn test_parse_remote_url_given_self_hosted_https_url_with_subgroup() {
-        let remote_url = "https://gitlab.my-enterprise.com/group/subgroup/codecraft.git";
+        let remote_url = "https://gitlab.my-enterprise.com/group/subgroup/zed.git";
         let parsed_remote = Gitlab::from_remote_url(remote_url)
             .unwrap()
             .parse_remote_url(remote_url)
@@ -371,7 +371,7 @@ mod tests {
             parsed_remote,
             ParsedGitRemote {
                 owner: "group/subgroup".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             }
         );
     }
@@ -381,7 +381,7 @@ mod tests {
         let permalink = Gitlab::public_instance().build_permalink(
             ParsedGitRemote {
                 owner: "zed-industries".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             },
             BuildPermalinkParams::new(
                 "e6ebe7974deb6bb6cc0e2595c8ec31f0c71084b7",
@@ -399,7 +399,7 @@ mod tests {
         let permalink = Gitlab::public_instance().build_permalink(
             ParsedGitRemote {
                 owner: "zed-industries".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             },
             BuildPermalinkParams::new(
                 "e6ebe7974deb6bb6cc0e2595c8ec31f0c71084b7",
@@ -417,7 +417,7 @@ mod tests {
         let permalink = Gitlab::public_instance().build_permalink(
             ParsedGitRemote {
                 owner: "zed-industries".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             },
             BuildPermalinkParams::new(
                 "e6ebe7974deb6bb6cc0e2595c8ec31f0c71084b7",
@@ -434,7 +434,7 @@ mod tests {
     fn test_build_gitlab_create_pr_url() {
         let remote = ParsedGitRemote {
             owner: "zed-industries".into(),
-            repo: "codecraft".into(),
+            repo: "zed".into(),
         };
 
         let provider = Gitlab::public_instance();
@@ -457,7 +457,7 @@ mod tests {
         let permalink = gitlab.build_permalink(
             ParsedGitRemote {
                 owner: "zed-industries".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             },
             BuildPermalinkParams::new(
                 "e6ebe7974deb6bb6cc0e2595c8ec31f0c71084b7",
@@ -478,11 +478,11 @@ mod tests {
         let permalink = gitlab.build_permalink(
             ParsedGitRemote {
                 owner: "zed-industries".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             },
             BuildPermalinkParams::new(
                 "b2efec9824c45fcc90c9a7eb107a50d1772a60aa",
-                &repo_path("crates/codecraft/src/main.rs"),
+                &repo_path("crates/zed/src/main.rs"),
                 None,
             ),
         );
@@ -495,7 +495,7 @@ mod tests {
     fn test_build_create_pull_request_url() {
         let remote = ParsedGitRemote {
             owner: "zed-industries".into(),
-            repo: "codecraft".into(),
+            repo: "zed".into(),
         };
 
         let github = Gitlab::public_instance();
@@ -508,7 +508,7 @@ mod tests {
             "https://gitlab.com/zed-industries/zed/-/merge_requests/new?merge_request%5Bsource_branch%5D=feature%2Fnew-feature"
         );
 
-        let base_url = Url::parse("https://gitlab.codecraft.com").unwrap();
+        let base_url = Url::parse("https://gitlab.zed.com").unwrap();
         let github = Gitlab::new("GitLab Self-Hosted", base_url);
         let url = github
             .build_create_pull_request_url(&remote, "feature/new-feature")
@@ -524,7 +524,7 @@ mod tests {
     fn test_extract_merge_request_from_squash_commit() {
         let remote = ParsedGitRemote {
             owner: "zed-industries".into(),
-            repo: "codecraft".into(),
+            repo: "zed".into(),
         };
 
         let provider = Gitlab::public_instance();
@@ -544,7 +544,7 @@ mod tests {
     fn test_extract_merge_request_from_squash_commit_with_body() {
         let remote = ParsedGitRemote {
             owner: "zed-industries".into(),
-            repo: "codecraft".into(),
+            repo: "zed".into(),
         };
 
         let provider = Gitlab::public_instance();
@@ -563,7 +563,7 @@ mod tests {
     fn test_extract_merge_request_ignores_reference_in_body() {
         let remote = ParsedGitRemote {
             owner: "zed-industries".into(),
-            repo: "codecraft".into(),
+            repo: "zed".into(),
         };
 
         let provider = Gitlab::public_instance();
@@ -578,7 +578,7 @@ mod tests {
     fn test_extract_merge_request_prefers_merge_commit_reference() {
         let remote = ParsedGitRemote {
             owner: "zed-industries".into(),
-            repo: "codecraft".into(),
+            repo: "zed".into(),
         };
 
         let provider = Gitlab::public_instance();
@@ -593,7 +593,7 @@ mod tests {
     fn test_extract_merge_request_from_merge_commit() {
         let remote = ParsedGitRemote {
             owner: "zed-industries".into(),
-            repo: "codecraft".into(),
+            repo: "zed".into(),
         };
 
         let provider = Gitlab::public_instance();
@@ -634,7 +634,7 @@ mod tests {
     fn test_extract_merge_request_no_match() {
         let remote = ParsedGitRemote {
             owner: "zed-industries".into(),
-            repo: "codecraft".into(),
+            repo: "zed".into(),
         };
 
         let provider = Gitlab::public_instance();

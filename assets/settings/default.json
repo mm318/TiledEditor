@@ -746,12 +746,8 @@
   "gutter": {
     // Whether to show line numbers in the gutter.
     "line_numbers": true,
-    // Whether to show runnables buttons in the gutter.
-    "runnables": true,
     // Whether to show bookmarks in the gutter.
     "bookmarks": true,
-    // Whether to show breakpoints in the gutter.
-    "breakpoints": true,
     // Whether to show fold buttons in the gutter.
     "folds": true,
     // Minimum number of characters to reserve space for in the gutter.
@@ -1003,72 +999,6 @@
       // Whether to automatically open files dropped from external sources.
       "on_drop": true,
     },
-  },
-  "outline_panel": {
-    // Whether to show the outline panel button in the status bar
-    "button": true,
-    // Default width of the outline panel.
-    "default_width": 300,
-    // Where to dock the outline panel. Can be 'left' or 'right'.
-    "dock": "right",
-    // Whether to show file icons in the outline panel.
-    "file_icons": true,
-    // What to show for directories in the outline panel.
-    //
-    // 1. A folder icon:
-    //   "icon"
-    // 2. A disclosure chevron:
-    //   "chevron"
-    // 3. A disclosure chevron followed by a folder icon:
-    //   "both"
-    "folder_indicator": "icon",
-    // Whether to show the git status in the outline panel.
-    "git_status": true,
-    // Amount of indentation for nested items.
-    "indent_size": 20,
-    // Whether to reveal it in the outline panel automatically,
-    // when a corresponding outline entry becomes active.
-    // Gitignored entries are never auto revealed.
-    "auto_reveal_entries": true,
-    // Whether to fold directories automatically
-    // when a directory has only one directory inside.
-    "auto_fold_dirs": true,
-    // Settings related to indent guides in the outline panel.
-    "indent_guides": {
-      // When to show indent guides in the outline panel.
-      // This setting can take two values:
-      //
-      // 1. Always show indent guides:
-      //    "always"
-      // 2. Never show indent guides:
-      //    "never"
-      "show": "always",
-    },
-    // Scrollbar-related settings
-    "scrollbar": {
-      // When to show the scrollbar in the project panel.
-      // This setting can take five values:
-      //
-      // 1. null (default): Inherit editor settings
-      // 2. Show the scrollbar if there's important information or
-      //    follow the system's configured behavior (default):
-      //   "auto"
-      // 3. Match the system's configured behavior:
-      //    "system"
-      // 4. Always show the scrollbar:
-      //    "always"
-      // 5. Never show the scrollbar:
-      //    "never"
-      "show": null,
-    },
-    // Default depth to expand outline items in the current file.
-    // Set to 0 to collapse all items that have children, 1 or higher to collapse items at that depth or deeper.
-    "expand_outlines_with_depth": 100,
-    // Whether to hide symbols, excerpts and search matches in the outline panel
-    // when a multi-buffer view (e.g. a diff or search results) is active,
-    // showing only files and directories.
-    // Does not affect single-file views.
-    "multi_buffer_hide_symbols": false,
   },
   "collaboration_panel": {
     // Whether to show the collaboration panel button in the status bar.
@@ -1720,8 +1650,6 @@
   //
   // A value of 0 disables modelines support.
   "modeline_lines": 5,
-  // What debuggers are preferred by default for all languages.
-  "debuggers": [],
   // Whether to enable word diff highlighting in the editor.
   //
   // When enabled, changed words within modified lines are highlighted
@@ -2255,21 +2183,6 @@
     "bell": "off",
   },
   "code_actions_on_format": {},
-  // Settings related to running tasks.
-  "tasks": {
-    "variables": {},
-    "enabled": true,
-    // Use LSP tasks over CodeCraft language extension ones.
-    // If no LSP tasks are returned due to error/timeout or regular execution,
-    // CodeCraft language extension tasks will be used instead.
-    //
-    // Other CodeCraft tasks will still be shown:
-    // * CodeCraft task from either of the task config file
-    // * CodeCraft task from history (e.g. one-off task was spawned before)
-    //
-    // Default: true
-    "prefer_lsp": true,
-  },
   // An object whose keys are language names, and whose values
   // are arrays of filenames or extensions of files that should
   // use those languages.
@@ -2286,7 +2199,7 @@
     "JSONC": [
       "**/.codecraft/*.json",
       "**/.vscode/**/*.json",
-      "**/{codecraft,CodeCraft}/{settings,keymap,tasks,debug}.json",
+      "**/{codecraft,CodeCraft}/{settings,keymap,tasks}.json",
       "tsconfig*.json",
     ],
     "Markdown": [".rules", ".cursorrules", ".windsurfrules", ".clinerules"],
@@ -2445,7 +2358,6 @@
       "code_actions_on_format": {
         "source.organizeImports": true,
       },
-      "debuggers": ["Delve"],
     },
     "GraphQL": {
       "format_on_save": "on",
@@ -2541,7 +2453,6 @@
           "name": "ruff",
         },
       },
-      "debuggers": ["Debugpy"],
       "language_servers": ["basedpyright", "ruff", "!ty", "!pyrefly", "!pyright", "!pylsp", "..."],
     },
     "Ruby": {
@@ -2558,7 +2469,6 @@
     },
     "Rust": {
       "format_on_save": "on",
-      "debuggers": ["CodeLLDB"],
     },
     "SCSS": {
       "prettier": {
@@ -2722,15 +2632,6 @@
     //         }
     //     }
     // }
-  },
-  // DAP Specific settings.
-  "dap": {
-    // Specify the DAP name as a key here.
-    "CodeLLDB": {
-      "env": {
-        "RUST_LOG": "info",
-      },
-    },
   },
   // Common language server settings.
   "global_lsp_settings": {
@@ -2939,17 +2840,6 @@
   "context_servers": {},
   // Configures agent servers available in the agent panel.
   "agent_servers": {},
-  "debugger": {
-    "stepping_granularity": "line",
-    "save_breakpoints": true,
-    "timeout": 2000,
-    "dock": "bottom",
-    "default_width": 300,
-    "default_height": 300,
-    "log_dap_communications": true,
-    "format_dap_log_messages": true,
-    "button": true,
-  },
   // Configures any number of settings profiles that are temporarily applied
   // when selected from `settings profile selector: toggle`.
   //

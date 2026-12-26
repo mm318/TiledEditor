@@ -2531,7 +2531,6 @@ async fn test_remote_code_action_resolve(cx: &mut TestAppContext, server_cx: &mu
         editor.toggle_code_actions(
             &ToggleCodeActions {
                 deployed_from: None,
-                quick_launch: false,
             },
             window,
             cx,
@@ -3281,7 +3280,6 @@ async fn test_remote_code_lens_resolve(cx: &mut TestAppContext, server_cx: &mut 
         editor.toggle_code_actions(
             &ToggleCodeActions {
                 deployed_from: None,
-                quick_launch: false,
             },
             window,
             cx,

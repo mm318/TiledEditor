@@ -563,7 +563,6 @@ impl Project {
                             &args,
                             &env,
                             None,
-                            None,
                             Interactive::No,
                         )?;
                         let mut command = new_std_command(command_template.program);

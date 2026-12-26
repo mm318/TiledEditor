@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -14,8 +13,7 @@ use lsp::LanguageServerName;
 use path::PathExt as _;
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use util::paths::PathStyle;
-use util::rel_path::{RelPath, RelPathBuf};
+use util::rel_path::RelPathBuf;
 
 use crate::ExtensionCapability;
 
@@ -119,10 +117,6 @@ pub struct ExtensionManifest {
     #[serde(default)]
     pub capabilities: Vec<ExtensionCapability>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub debug_adapters: BTreeMap<Arc<str>, DebugAdapterManifestEntry>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub debug_locators: BTreeMap<Arc<str>, DebugLocatorManifestEntry>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub language_model_providers: BTreeMap<Arc<str>, LanguageModelProviderManifestEntry>,
 }
 
@@ -158,10 +152,6 @@ impl ExtensionManifest {
             provides.insert(ExtensionProvides::Snippets);
         }
 
-        if !self.debug_adapters.is_empty() {
-            provides.insert(ExtensionProvides::DebugAdapters);
-        }
-
         provides
     }
 
@@ -191,10 +181,7 @@ impl ExtensionManifest {
     }
 
     pub fn remote_load(&self) -> Option<RemoteLoad<'_>> {
-        (!self.language_servers.is_empty()
-            || !self.debug_adapters.is_empty()
-            || !self.debug_locators.is_empty())
-        .then_some(RemoteLoad { manifest: self })
+        (!self.language_servers.is_empty()).then_some(RemoteLoad { manifest: self })
     }
 }
 
@@ -208,21 +195,6 @@ impl RemoteLoad<'_> {
             .language_servers
             .values()
             .flat_map(|language_server_config| language_server_config.languages())
-    }
-}
-
-pub fn build_debug_adapter_schema_path(
-    adapter_name: &Arc<str>,
-    meta: &DebugAdapterManifestEntry,
-) -> anyhow::Result<RelPathBuf> {
-    match &meta.schema_path {
-        Some(path) => Ok(path.clone()),
-        None => RelPath::new(
-            &Path::new("debug_adapter_schemas")
-                .join(Path::new(adapter_name.as_ref()).with_extension("json")),
-            PathStyle::local(),
-        )
-        .map(Cow::into_owned),
     }
 }
 
@@ -301,14 +273,6 @@ pub struct SlashCommandManifestEntry {
     pub description: String,
     pub requires_argument: bool,
 }
-
-#[derive(Clone, Default, PartialEq, Eq, Debug, Deserialize, Serialize)]
-pub struct DebugAdapterManifestEntry {
-    pub schema_path: Option<RelPathBuf>,
-}
-
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize, Serialize)]
-pub struct DebugLocatorManifestEntry {}
 
 /// Manifest entry for a language model provider.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize, Serialize)]
@@ -519,8 +483,6 @@ fn manifest_from_old_manifest(
         slash_commands: BTreeMap::default(),
         snippets: None,
         capabilities: Vec::new(),
-        debug_adapters: Default::default(),
-        debug_locators: Default::default(),
         language_model_providers: Default::default(),
     }
 }
@@ -528,7 +490,6 @@ fn manifest_from_old_manifest(
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
-    use util::rel_path::rel_path_buf;
 
     use crate::ProcessExecCapability;
 
@@ -553,30 +514,8 @@ mod tests {
             slash_commands: BTreeMap::default(),
             snippets: None,
             capabilities: vec![],
-            debug_adapters: Default::default(),
-            debug_locators: Default::default(),
             language_model_providers: BTreeMap::default(),
         }
-    }
-
-    #[test]
-    fn test_build_adapter_schema_path_with_schema_path() {
-        let adapter_name = Arc::from("my_adapter");
-        let entry = DebugAdapterManifestEntry {
-            schema_path: Some(rel_path_buf("foo/bar")),
-        };
-
-        let path = build_debug_adapter_schema_path(&adapter_name, &entry).unwrap();
-        assert_eq!(path, rel_path_buf("foo/bar"));
-    }
-
-    #[test]
-    fn test_build_adapter_schema_path_without_schema_path() {
-        let adapter_name = Arc::from("my_adapter");
-        let entry = DebugAdapterManifestEntry::default();
-
-        let path = build_debug_adapter_schema_path(&adapter_name, &entry).unwrap();
-        assert_eq!(path, rel_path_buf("debug_adapter_schemas/my_adapter.json"));
     }
 
     #[test]

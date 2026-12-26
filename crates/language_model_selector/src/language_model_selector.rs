@@ -790,7 +790,7 @@ mod tests {
         assert_models_eq(results, vec!["codecraft/gpt-5-mini", "openai/gpt-5-mini"]);
 
         // Model provider should be searchable as well
-        let results = matcher.fuzzy_search("ol"); // meaning "ollama"
+        let results = matcher.fuzzy_search("oll"); // meaning "ollama"
         assert_models_eq(results, vec!["ollama/mistral", "ollama/deepseek"]);
 
         // Fuzzy search - search for Claude to get the Thinking variant

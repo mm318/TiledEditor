@@ -7,7 +7,6 @@ license = "GPL-3.0-or-later"
 
 [features]
 test-support = [
-    "gpui/test-support",
     "util/test-support"
 ]
 
@@ -21,9 +20,7 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 collections.workspace = true
-gpui.workspace = true
 hex.workspace = true
-log.workspace = true
 proto.workspace = true
 schemars.workspace = true
 serde.workspace = true
@@ -35,5 +32,3 @@ util.workspace = true
 codecraft_actions.workspace = true
 
 [dev-dependencies]
-gpui = { workspace = true, features = ["test-support"] }
-pretty_assertions.workspace = true

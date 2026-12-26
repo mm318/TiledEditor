@@ -61,10 +61,6 @@ pub struct ProjectSettingsContent {
 
     pub terminal: Option<ProjectTerminalSettingsContent>,
 
-    /// Configuration for Debugger-related features
-    #[serde(default)]
-    pub dap: HashMap<Arc<str>, DapSettingsContent>,
-
     /// Settings for context servers used for AI-related features.
     #[serde(default)]
     pub context_servers: HashMap<Arc<str>, ContextServerSettingsContent>,
@@ -92,7 +88,7 @@ crate::fallible_options::flattened_deserialize!(ProjectSettingsContent {
     options: {
         terminal, context_server_timeout, load_direnv, git_hosting_providers, disable_ai,
     },
-    defaults: { lsp, dap, context_servers },
+    defaults: { lsp, context_servers },
 });
 
 /// When to scan content of linked directories.
@@ -285,11 +281,6 @@ pub struct LspSettings {
     ///
     /// Consult the documentation for the specific language server to see which settings are supported.
     pub settings: Option<serde_json::Value>,
-    /// If the server supports sending tasks over LSP extensions,
-    /// this setting can be used to enable or disable them in CodeCraft.
-    /// Default: true
-    #[serde(default = "default_true")]
-    pub enable_lsp_tasks: bool,
     pub fetch: Option<FetchSettings>,
 }
 
@@ -299,7 +290,6 @@ impl Default for LspSettings {
             binary: None,
             initialization_options: None,
             settings: None,
-            enable_lsp_tasks: true,
             fetch: None,
         }
     }
@@ -472,15 +462,6 @@ pub enum SemanticTokenFontStyle {
     #[default]
     Normal,
     Italic,
-}
-
-#[with_fallible_options]
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, MergeFrom)]
-#[serde(rename_all = "snake_case")]
-pub struct DapSettingsContent {
-    pub binary: Option<String>,
-    pub args: Option<Vec<String>>,
-    pub env: Option<HashMap<String, String>>,
 }
 
 #[with_fallible_options]

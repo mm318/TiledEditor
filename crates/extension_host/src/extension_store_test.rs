@@ -14,10 +14,8 @@ use async_trait::async_trait;
 use client::{AnyProtoClient, TypedEnvelope, proto};
 use collections::{BTreeMap, HashMap, HashSet};
 use extension::{
-    BuildTaskTemplate, CodeLabel, Command, Completion, ContextServerConfiguration,
-    DebugAdapterBinary, DebugRequest, DebugScenario, DebugTaskDefinition, Extension,
-    ExtensionHostProxy, KeyValueStoreDelegate, LibManifestEntry, ProjectDelegate,
-    StartDebuggingRequestArgumentsRequest, Symbol, WorktreeDelegate,
+    CodeLabel, Command, Completion, ContextServerConfiguration, Extension, ExtensionHostProxy,
+    KeyValueStoreDelegate, LibManifestEntry, ProjectDelegate, Symbol, WorktreeDelegate,
 };
 use fs::{FakeFs, Fs, RealFs, RemoveOptions};
 use futures::{AsyncReadExt, FutureExt, StreamExt, io::BufReader};
@@ -47,7 +45,6 @@ use std::{
     },
     time::{Duration, SystemTime},
 };
-use task::{CodecraftDebugConfig, SpawnInTerminal};
 use theme::ThemeRegistry;
 use util::{rel_path::rel_path_buf, test::TempTree};
 
@@ -253,28 +250,6 @@ fn remote_sync_keeps_remote_loadable_extensions_without_language_dependency() {
     assert_eq!(remote_sync_extension_ids(&index), ["foo"]);
 }
 
-#[test]
-fn remote_sync_keeps_debug_adapters() {
-    let index = ExtensionIndex {
-        extensions: [(
-            "foo".into(),
-            remote_sync_entry(
-                "foo",
-                r#"
-                [debug_adapters.foo]
-                "#,
-            ),
-        )]
-        .into_iter()
-        .collect(),
-        languages: BTreeMap::default(),
-        themes: BTreeMap::default(),
-        icon_themes: BTreeMap::default(),
-    };
-
-    assert_eq!(remote_sync_extension_ids(&index), ["foo"]);
-}
-
 #[gpui::test]
 async fn test_extension_store(cx: &mut TestAppContext) {
     init_test(cx);
@@ -407,8 +382,6 @@ async fn test_extension_store(cx: &mut TestAppContext) {
                         slash_commands: BTreeMap::default(),
                         snippets: None,
                         capabilities: Vec::new(),
-                        debug_adapters: Default::default(),
-                        debug_locators: Default::default(),
                         language_model_providers: BTreeMap::default(),
                     }),
                     dev: false,
@@ -438,8 +411,6 @@ async fn test_extension_store(cx: &mut TestAppContext) {
                         slash_commands: BTreeMap::default(),
                         snippets: None,
                         capabilities: Vec::new(),
-                        debug_adapters: Default::default(),
-                        debug_locators: Default::default(),
                         language_model_providers: BTreeMap::default(),
                     }),
                     dev: false,
@@ -623,8 +594,6 @@ async fn test_extension_store(cx: &mut TestAppContext) {
                 slash_commands: BTreeMap::default(),
                 snippets: None,
                 capabilities: Vec::new(),
-                debug_adapters: Default::default(),
-                debug_locators: Default::default(),
                 language_model_providers: BTreeMap::default(),
             }),
             dev: false,
@@ -2979,8 +2948,6 @@ async fn test_headless_dev_reload_replaces_registrations(cx: &mut TestAppContext
             LanguageServerName("foo-lsp".into()),
             LanguageName::new("Foo"),
         )],
-        debug_adapters: Vec::new(),
-        debug_locators: Vec::new(),
         wasm_extension: Some(Arc::new(FakeExtension)),
         content_fingerprint: None,
     };
@@ -4197,8 +4164,6 @@ impl Extension for FakeExtension {
             slash_commands: BTreeMap::default(),
             snippets: None,
             capabilities: Vec::new(),
-            debug_adapters: BTreeMap::default(),
-            debug_locators: BTreeMap::default(),
             language_model_providers: BTreeMap::default(),
         })
     }
@@ -4316,49 +4281,6 @@ impl Extension for FakeExtension {
         _package_name: Arc<str>,
         _kv_store: Arc<dyn KeyValueStoreDelegate>,
     ) -> anyhow::Result<()> {
-        anyhow::bail!("not supported by FakeExtension")
-    }
-
-    async fn get_dap_binary(
-        &self,
-        _dap_name: Arc<str>,
-        _config: DebugTaskDefinition,
-        _user_installed_path: Option<PathBuf>,
-        _worktree: Arc<dyn WorktreeDelegate>,
-    ) -> anyhow::Result<DebugAdapterBinary> {
-        anyhow::bail!("not supported by FakeExtension")
-    }
-
-    async fn dap_request_kind(
-        &self,
-        _dap_name: Arc<str>,
-        _config: serde_json::Value,
-    ) -> anyhow::Result<StartDebuggingRequestArgumentsRequest> {
-        anyhow::bail!("not supported by FakeExtension")
-    }
-
-    async fn dap_config_to_scenario(
-        &self,
-        _config: CodecraftDebugConfig,
-    ) -> anyhow::Result<DebugScenario> {
-        anyhow::bail!("not supported by FakeExtension")
-    }
-
-    async fn dap_locator_create_scenario(
-        &self,
-        _locator_name: String,
-        _build_config_template: BuildTaskTemplate,
-        _resolved_label: String,
-        _debug_adapter_name: String,
-    ) -> anyhow::Result<Option<DebugScenario>> {
-        anyhow::bail!("not supported by FakeExtension")
-    }
-
-    async fn run_dap_locator(
-        &self,
-        _locator_name: String,
-        _config: SpawnInTerminal,
-    ) -> anyhow::Result<DebugRequest> {
         anyhow::bail!("not supported by FakeExtension")
     }
 }

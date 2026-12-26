@@ -6029,7 +6029,7 @@ pub mod tests {
         fs.insert_tree(
             path!("/dir"),
             json!({
-                "one.rs": "z.d\ncodecraft\n",
+                "one.rs": "z.d\nzed\n",
             }),
         )
         .await;

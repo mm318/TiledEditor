@@ -491,7 +491,6 @@ impl RemoteConnection for SshRemoteConnection {
         input_args: &[String],
         input_env: &HashMap<String, String>,
         working_dir: Option<String>,
-        port_forward: Option<(u16, String, u16)>,
         interactive: Interactive,
     ) -> Result<CommandTemplate> {
         let Self {
@@ -509,7 +508,6 @@ impl RemoteConnection for SshRemoteConnection {
                 input_args,
                 input_env,
                 working_dir,
-                port_forward,
                 env,
                 *ssh_path_style,
                 ssh_shell,
@@ -524,7 +522,6 @@ impl RemoteConnection for SshRemoteConnection {
                 input_args,
                 input_env,
                 working_dir,
-                port_forward,
                 env,
                 *ssh_path_style,
                 ssh_shell,
@@ -546,7 +543,6 @@ impl RemoteConnection for SshRemoteConnection {
                 &command.args,
                 &HashMap::default(),
                 command.working_dir,
-                None,
                 Interactive::No,
             )?;
             return Ok((template, Vec::new()));
@@ -568,7 +564,6 @@ impl RemoteConnection for SshRemoteConnection {
         )?);
         let template = ssh_command_template(
             self.socket.ssh_command_options(),
-            None,
             Interactive::No,
             self.socket.connection_options.ssh_destination_args(),
             exec,
@@ -599,7 +594,6 @@ impl RemoteConnection for SshRemoteConnection {
         )?);
         Ok(ssh_command_template(
             self.socket.ssh_command_options(),
-            None,
             interactive,
             self.socket.connection_options.ssh_destination_args(),
             exec,
@@ -2182,7 +2176,6 @@ fn build_command_posix(
     input_args: &[String],
     input_env: &HashMap<String, String>,
     working_dir: Option<String>,
-    port_forward: Option<(u16, String, u16)>,
     ssh_env: HashMap<String, String>,
     ssh_path_style: PathStyle,
     ssh_shell: &str,
@@ -2220,7 +2213,6 @@ fn build_command_posix(
 
     Ok(ssh_command_template(
         ssh_options,
-        port_forward,
         interactive,
         ssh_destination_args,
         exec,
@@ -2271,7 +2263,6 @@ fn posix_working_dir_prefix(
 
 fn ssh_command_template(
     ssh_options: Vec<String>,
-    port_forward: Option<(u16, String, u16)>,
     interactive: Interactive,
     ssh_destination_args: Vec<String>,
     exec: String,
@@ -2279,16 +2270,6 @@ fn ssh_command_template(
 ) -> CommandTemplate {
     let mut args = Vec::new();
     args.extend(ssh_options);
-
-    if let Some((local_port, host, remote_port)) = port_forward {
-        args.push("-L".into());
-        args.push(format!(
-            "{}:{}:{}",
-            local_port,
-            bracket_ipv6(&host),
-            remote_port
-        ));
-    }
 
     // LogLevel=ERROR suppresses the "Connection to ... closed." message while
     // preserving SSH errors.
@@ -2315,7 +2296,6 @@ fn build_command_windows(
     input_args: &[String],
     _input_env: &HashMap<String, String>,
     working_dir: Option<String>,
-    port_forward: Option<(u16, String, u16)>,
     ssh_env: HashMap<String, String>,
     ssh_path_style: PathStyle,
     ssh_shell: &str,
@@ -2374,16 +2354,6 @@ fn build_command_windows(
 
     let mut args = Vec::new();
     args.extend(ssh_options);
-
-    if let Some((local_port, host, remote_port)) = port_forward {
-        args.push("-L".into());
-        args.push(format!(
-            "{}:{}:{}",
-            local_port,
-            bracket_ipv6(&host),
-            remote_port
-        ));
-    }
 
     // LogLevel=ERROR suppresses the "Connection to ... closed." message while
     // preserving SSH errors.
@@ -2609,7 +2579,6 @@ mod tests {
             &command.args,
             &HashMap::default(),
             command.working_dir.clone(),
-            None,
             Interactive::No,
         )?;
         let (template, payload) = connection.build_stdio_command(command)?;
@@ -2966,7 +2935,6 @@ mod tests {
             &["arg1".to_string(), "arg2".to_string()],
             &input_env,
             Some("~/work".to_string()),
-            None,
             env.clone(),
             PathStyle::Unix,
             "/bin/bash",
@@ -2991,7 +2959,6 @@ mod tests {
             &["arg1".to_string(), "arg2".to_string()],
             &input_env,
             Some("~/work".to_string()),
-            None,
             env.clone(),
             PathStyle::Unix,
             "/bin/fish",
@@ -3034,7 +3001,6 @@ mod tests {
             &[],
             &input_env,
             None,
-            Some((1, "foo".to_owned(), 2)),
             env.clone(),
             PathStyle::Unix,
             "/bin/fish",
@@ -3055,8 +3021,6 @@ mod tests {
             [
                 "-p",
                 "2222",
-                "-L",
-                "1:foo:2",
                 "-o",
                 "LogLevel=ERROR",
                 "-t",
@@ -3094,7 +3058,6 @@ mod tests {
             &["arg1".to_string(), "arg2".to_string()],
             &input_env,
             Some(r"C:\work".to_string()),
-            None,
             env.clone(),
             PathStyle::Windows,
             "nu.exe",
@@ -3138,7 +3101,6 @@ mod tests {
             &[],
             &input_env,
             Some(r"D:\code\test_python".to_string()),
-            Some((1, "foo".to_owned(), 2)),
             env.clone(),
             PathStyle::Windows,
             "nu.exe",
@@ -3163,8 +3125,6 @@ mod tests {
             [
                 "-p",
                 "2222",
-                "-L",
-                "1:foo:2",
                 "-o",
                 "LogLevel=ERROR",
                 "-t",
@@ -3189,7 +3149,6 @@ mod tests {
             Some("remote_program".to_string()),
             &[],
             &input_env,
-            None,
             None,
             HashMap::default(),
             PathStyle::Unix,
@@ -3508,37 +3467,6 @@ mod tests {
             args.iter().any(|arg| arg == "-L[::1]:8080:[::1]:80"),
             "expected bracketed IPv6 in -L flag: {args:?}"
         );
-    }
-
-    #[test]
-    fn test_build_command_with_ipv6_port_forward() -> Result<()> {
-        let command = build_command_posix(
-            None,
-            &[],
-            &HashMap::default(),
-            None,
-            Some((8080, "::1".to_owned(), 80)),
-            HashMap::default(),
-            PathStyle::Unix,
-            "/bin/bash",
-            ShellKind::Posix,
-            vec![],
-            vec![
-                "-l".to_string(),
-                "user".to_string(),
-                "--".to_string(),
-                "host".to_string(),
-            ],
-            Interactive::No,
-        )?;
-
-        assert!(
-            command.args.iter().any(|arg| arg == "8080:[::1]:80"),
-            "expected bracketed IPv6 in port forward arg: {:?}",
-            command.args
-        );
-
-        Ok(())
     }
 
     #[test]

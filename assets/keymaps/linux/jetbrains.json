@@ -6,14 +6,6 @@
       "ctrl-}": "pane::ActivateNextItem",
       "shift-escape": null, // Unmap workspace::zoom
       "ctrl-~": "git::Branch",
-      "ctrl-f2": "debugger::Stop",
-      "f6": "debugger::Pause",
-      "f7": "debugger::StepInto",
-      "f8": "debugger::StepOver",
-      "shift-f8": "debugger::StepOut",
-      "f9": "debugger::Continue",
-      "shift-f9": "debugger::Start",
-      "alt-shift-f9": "debugger::Start",
     },
   },
   {
@@ -64,8 +56,6 @@
       "alt-right": "editor::MoveToNextSubwordEnd",
       "shift-alt-left": "editor::SelectToPreviousSubwordStart",
       "shift-alt-right": "editor::SelectToNextSubwordEnd",
-      "ctrl-f8": "editor::ToggleBreakpoint",
-      "ctrl-shift-f8": "editor::EditLogBreakpoint",
       "ctrl-shift-u": "editor::ToggleCase",
     },
   },
@@ -118,9 +108,6 @@
     "bindings": {
       "ctrl-shift-f12": "workspace::ToggleAllDocks",
       "ctrl-shift-r": ["pane::DeploySearch", { "replace_enabled": true }],
-      "alt-shift-f10": "task::Spawn",
-      "shift-f10": "task::Spawn",
-      "ctrl-f5": "task::Rerun",
       "ctrl-e": "file_finder::Toggle",
       "ctrl-k": "git_panel::FocusEditor",
       "ctrl-shift-n": "file_finder::Toggle",
@@ -131,9 +118,7 @@
       "ctrl-alt-shift-n": "project_symbols::Toggle",
       "alt-0": "git_panel::ToggleFocus",
       "alt-1": "project_panel::ToggleFocus",
-      "alt-5": "debug_panel::ToggleFocus",
       "alt-6": "diagnostics::Deploy",
-      "alt-7": "outline_panel::ToggleFocus",
     },
   },
   {
@@ -143,9 +128,7 @@
       "alt-2": null, // Bookmarks (left dock)
       "alt-3": null, // Find Panel (bottom dock)
       "alt-4": null, // Run Panel (bottom dock)
-      "alt-5": "debug_panel::ToggleFocus",
       "alt-6": "diagnostics::Deploy",
-      "alt-7": "outline_panel::ToggleFocus",
       "alt-8": null, // Services (bottom dock)
       "alt-9": null, // Git History (bottom dock)
       "alt-0": "git_panel::ToggleFocus",
@@ -203,12 +186,6 @@
     "bindings": {
       "ctrl-alt-l": null,
       "shift-alt-l": "agent::OpenRulesLibrary",
-    },
-  },
-  {
-    "context": "Dock || Workspace || OutlinePanel || ProjectPanel || CollabPanel",
-    "bindings": {
-      "escape": "editor::ToggleFocus",
     },
   },
   {

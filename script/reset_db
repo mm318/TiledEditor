@@ -1,2 +1,0 @@
-psql postgres -c "DROP DATABASE codecraft WITH (FORCE);"
-script/bootstrap

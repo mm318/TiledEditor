@@ -4777,7 +4777,7 @@ mod tests {
         init_globals(cx);
 
         let cx = cx.add_empty_window();
-        let buffer = cx.new(|cx| Buffer::local("codecraft\nzedfoo\ncodecraft", cx));
+        let buffer = cx.new(|cx| Buffer::local("foo\nfoobar\nfoo", cx));
         let editor =
             cx.new_window_entity(|window, cx| Editor::for_buffer(buffer.clone(), None, window, cx));
 

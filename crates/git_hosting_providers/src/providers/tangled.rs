@@ -115,14 +115,14 @@ mod tests {
     #[test]
     fn test_parse_remote_url_given_ssh_url() {
         let parsed_remote = Tangled::public_instance()
-            .parse_remote_url("git@tangled.org:user.tngl.sh/codecraft")
+            .parse_remote_url("git@tangled.org:user.tngl.sh/zed")
             .unwrap();
 
         assert_eq!(
             parsed_remote,
             ParsedGitRemote {
                 owner: "user.tngl.sh".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             }
         );
     }
@@ -145,14 +145,14 @@ mod tests {
     #[test]
     fn test_parse_remote_url_given_https_url() {
         let parsed_remote = Tangled::public_instance()
-            .parse_remote_url("https://tangled.org/user.tngl.sh/codecraft")
+            .parse_remote_url("https://tangled.org/user.tngl.sh/zed")
             .unwrap();
 
         assert_eq!(
             parsed_remote,
             ParsedGitRemote {
                 owner: "user.tngl.sh".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             }
         );
     }
@@ -160,14 +160,14 @@ mod tests {
     #[test]
     fn test_parse_remote_url_given_https_url_with_at_prefixed_owner() {
         let parsed_remote = Tangled::public_instance()
-            .parse_remote_url("https://tangled.org/@user.tngl.sh/codecraft")
+            .parse_remote_url("https://tangled.org/@user.tngl.sh/zed")
             .unwrap();
 
         assert_eq!(
             parsed_remote,
             ParsedGitRemote {
                 owner: "user.tngl.sh".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             }
         );
     }
@@ -192,14 +192,15 @@ mod tests {
         let permalink = Tangled::public_instance().build_commit_permalink(
             &ParsedGitRemote {
                 owner: "user.tngl.sh".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             },
             BuildCommitPermalinkParams {
                 sha: "faa6f979be417239b2e070dbbf6392b909224e0b",
             },
         );
 
-        let expected_url = "https://tangled.org/user.tngl.sh/codecraft/commit/faa6f979be417239b2e070dbbf6392b909224e0b";
+        let expected_url =
+            "https://tangled.org/user.tngl.sh/zed/commit/faa6f979be417239b2e070dbbf6392b909224e0b";
         assert_eq!(permalink.to_string(), expected_url.to_string())
     }
 
@@ -208,7 +209,7 @@ mod tests {
         let permalink = Tangled::public_instance().build_permalink(
             ParsedGitRemote {
                 owner: "user.tngl.sh".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             },
             BuildPermalinkParams::new(
                 "faa6f979be417239b2e070dbbf6392b909224e0b",
@@ -217,7 +218,7 @@ mod tests {
             ),
         );
 
-        let expected_url = "https://tangled.org/user.tngl.sh/codecraft/blob/faa6f979be417239b2e070dbbf6392b909224e0b/crates/editor/src/git/permalink.rs";
+        let expected_url = "https://tangled.org/user.tngl.sh/zed/blob/faa6f979be417239b2e070dbbf6392b909224e0b/crates/editor/src/git/permalink.rs";
         assert_eq!(permalink.to_string(), expected_url.to_string())
     }
 
@@ -244,7 +245,7 @@ mod tests {
         let permalink = Tangled::public_instance().build_permalink(
             ParsedGitRemote {
                 owner: "user.tngl.sh".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             },
             BuildPermalinkParams::new(
                 "faa6f979be417239b2e070dbbf6392b909224e0b",
@@ -253,7 +254,7 @@ mod tests {
             ),
         );
 
-        let expected_url = "https://tangled.org/user.tngl.sh/codecraft/blob/faa6f979be417239b2e070dbbf6392b909224e0b/crates/editor/src/git/permalink.rs#L7";
+        let expected_url = "https://tangled.org/user.tngl.sh/zed/blob/faa6f979be417239b2e070dbbf6392b909224e0b/crates/editor/src/git/permalink.rs#L7";
         assert_eq!(permalink.to_string(), expected_url.to_string())
     }
 
@@ -262,7 +263,7 @@ mod tests {
         let permalink = Tangled::public_instance().build_permalink(
             ParsedGitRemote {
                 owner: "user.tngl.sh".into(),
-                repo: "codecraft".into(),
+                repo: "zed".into(),
             },
             BuildPermalinkParams::new(
                 "faa6f979be417239b2e070dbbf6392b909224e0b",
@@ -271,7 +272,7 @@ mod tests {
             ),
         );
 
-        let expected_url = "https://tangled.org/user.tngl.sh/codecraft/blob/faa6f979be417239b2e070dbbf6392b909224e0b/crates/editor/src/git/permalink.rs#L24-48";
+        let expected_url = "https://tangled.org/user.tngl.sh/zed/blob/faa6f979be417239b2e070dbbf6392b909224e0b/crates/editor/src/git/permalink.rs#L24-48";
         assert_eq!(permalink.to_string(), expected_url.to_string())
     }
 }

@@ -99,7 +99,7 @@ impl Repository {
                 }
             }
             Self::Git(_) => {
-                if name.starts_with("codecraft-") {
+                if name.starts_with("codecraft-") || name.starts_with("zed-") {
                     name.to_owned()
                 } else {
                     format!("codecraft-{name}")

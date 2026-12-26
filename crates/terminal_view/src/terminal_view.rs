@@ -31,12 +31,10 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use task::TaskId;
 use terminal::{
     Clear, Copy, Event, HoveredWord, MaybeNavigationTarget, Modes, MouseInputMode, Paste,
     PasteText, Range, ScrollLineDown, ScrollLineUp, ScrollPageDown, ScrollPageUp, ScrollToBottom,
-    ScrollToTop, Search, ShowCharacterPalette, TaskState, TaskStatus, Terminal, TerminalBounds,
-    ToggleViMode,
+    ScrollToTop, Search, ShowCharacterPalette, TaskStatus, Terminal, TerminalBounds, ToggleViMode,
     terminal_settings::{CursorShape, TerminalSettings},
 };
 use terminal_element::TerminalElement;
@@ -80,8 +78,6 @@ pub struct SendKeystroke(String);
 actions!(
     terminal,
     [
-        /// Reruns the last executed task in the terminal.
-        RerunTask,
         /// Opens the terminal output in a new untitled buffer.
         OpenOutputInEditor,
         /// Opens the selected terminal text in a new untitled buffer.
@@ -687,19 +683,6 @@ impl TerminalView {
         cx.notify();
     }
 
-    fn rerun_task(&mut self, _: &RerunTask, window: &mut Window, cx: &mut Context<Self>) {
-        if self.read_only {
-            return;
-        }
-        let task = self
-            .terminal
-            .read(cx)
-            .task()
-            .map(|task| terminal_rerun_override(&task.spawned_task.id))
-            .unwrap_or_default();
-        window.dispatch_action(Box::new(task), cx);
-    }
-
     fn clear(&mut self, _: &Clear, _: &mut Window, cx: &mut Context<Self>) {
         if self.read_only {
             return;
@@ -1104,34 +1087,6 @@ impl TerminalView {
             subscribe_for_terminal_events(&terminal, self.workspace.clone(), window, cx);
         self.terminal = terminal;
     }
-
-    fn rerun_button(&self, task: &TaskState) -> Option<IconButton> {
-        if self.read_only || !task.spawned_task.show_rerun {
-            return None;
-        }
-
-        let task_id = task.spawned_task.id.clone();
-        Some(
-            IconButton::new("rerun-icon", IconName::Rerun)
-                .icon_size(IconSize::Small)
-                .size(ButtonSize::Compact)
-                .icon_color(Color::Default)
-                .shape(ui::IconButtonShape::Square)
-                .tooltip(move |_window, cx| Tooltip::for_action("Rerun task", &RerunTask, cx))
-                .on_click(move |_, window, cx| {
-                    window.dispatch_action(Box::new(terminal_rerun_override(&task_id)), cx);
-                }),
-        )
-    }
-}
-
-fn terminal_rerun_override(task: &TaskId) -> codecraft_actions::Rerun {
-    codecraft_actions::Rerun {
-        task_id: Some(task.0.clone()),
-        allow_concurrent_runs: Some(true),
-        use_new_terminal: Some(false),
-        reevaluate_context: false,
-    }
 }
 
 fn subscribe_for_terminal_events(
@@ -1418,7 +1373,6 @@ impl Render for TerminalView {
             .on_action(cx.listener(TerminalView::open_selection_in_editor))
             .on_action(cx.listener(TerminalView::show_character_palette))
             .on_action(cx.listener(TerminalView::select_all))
-            .on_action(cx.listener(TerminalView::rerun_task))
             .on_action(cx.listener(TerminalView::rename_terminal))
             .on_key_down(cx.listener(Self::key_down))
             .on_mouse_down(
@@ -1537,35 +1491,19 @@ impl Item for TerminalView {
             .cloned()
             .unwrap_or_else(|| terminal.title(true));
 
-        let (icon, icon_color, rerun_button) = match terminal.task() {
+        let (icon, icon_color) = match terminal.task() {
             Some(terminal_task) => match &terminal_task.status {
-                TaskStatus::Running => (
-                    IconName::PlayFilled,
-                    Color::Disabled,
-                    self.rerun_button(terminal_task),
-                ),
-                TaskStatus::Unknown => (
-                    IconName::Warning,
-                    Color::Warning,
-                    self.rerun_button(terminal_task),
-                ),
-                TaskStatus::Completed { success } => {
-                    let rerun_button = self.rerun_button(terminal_task);
-
-                    if *success {
-                        (IconName::Check, Color::Success, rerun_button)
-                    } else {
-                        (IconName::XCircle, Color::Error, rerun_button)
-                    }
-                }
+                TaskStatus::Running => (IconName::PlayFilled, Color::Disabled),
+                TaskStatus::Unknown => (IconName::Warning, Color::Warning),
+                TaskStatus::Completed { success: true } => (IconName::Check, Color::Success),
+                TaskStatus::Completed { success: false } => (IconName::XCircle, Color::Error),
             },
-            None => (IconName::Terminal, Color::Muted, None),
+            None => (IconName::Terminal, Color::Muted),
         };
 
         let self_handle = self.self_handle.clone();
         h_flex()
             .gap_1()
-            .group("term-tab-icon")
             .when(!params.selected, |this| {
                 this.track_focus(&self.focus_handle)
             })
@@ -1574,25 +1512,7 @@ impl Item for TerminalView {
                     .update(cx, |this, cx| this.rename_terminal(action, window, cx))
                     .ok();
             })
-            .child(
-                h_flex()
-                    .group("term-tab-icon")
-                    .child(
-                        div()
-                            .when(rerun_button.is_some(), |this| {
-                                this.hover(|style| style.invisible().w_0())
-                            })
-                            .child(Icon::new(icon).color(icon_color)),
-                    )
-                    .when_some(rerun_button, |this, rerun_button| {
-                        this.child(
-                            div()
-                                .absolute()
-                                .visible_on_hover("term-tab-icon")
-                                .child(rerun_button),
-                        )
-                    }),
-            )
+            .child(Icon::new(icon).color(icon_color))
             .child(
                 div()
                     .relative()
@@ -2563,13 +2483,6 @@ mod tests {
     async fn read_only_blocks_input_actions_and_preserves_output(cx: &mut TestAppContext) {
         let (project, _workspace, window_handle) = init_test_with_window(cx).await;
         cx.update(load_default_keymap);
-        let rerun_count = std::rc::Rc::new(std::cell::Cell::new(0));
-        cx.update(|cx| {
-            cx.on_action({
-                let rerun_count = rerun_count.clone();
-                move |_: &codecraft_actions::Rerun, _| rerun_count.set(rerun_count.get() + 1)
-            });
-        });
         let (pane, terminal, terminal_view) =
             add_display_only_terminal(&project, window_handle, true, true, cx);
         let mut cx = VisualTestContext::from_window(window_handle.into(), cx);
@@ -2598,7 +2511,6 @@ mod tests {
                 Box::new(PasteText),
                 Box::new(Clear),
                 Box::new(ShowCharacterPalette),
-                Box::new(RerunTask),
             ];
             for action in actions {
                 cx.update(|window, cx| window.dispatch_action(action, cx));
@@ -2620,7 +2532,6 @@ mod tests {
                 });
             });
         }
-        assert_eq!(rerun_count.get(), 0);
     }
 
     #[gpui::test]

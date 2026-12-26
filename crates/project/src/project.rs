@@ -5,7 +5,6 @@ pub mod buffer_store;
 pub mod color_extractor;
 pub mod context_server_store;
 pub mod debounced_delay;
-pub mod debugger;
 pub mod git_store;
 pub mod image_store;
 pub mod lsp_command;
@@ -34,7 +33,6 @@ use git_store::{Repository, RepositoryId};
 pub mod search_history;
 pub mod yarn;
 
-use dap::inline_value::{InlineValueLocation, VariableLookupKind, VariableScope};
 use itertools::{Either, Itertools};
 
 use crate::{
@@ -64,16 +62,8 @@ use client::{
 };
 use clock::ReplicaId;
 
-use dap::{VariableReference, client::SessionId};
-
 use collections::{BTreeSet, HashMap, HashSet, IndexSet};
 use debounced_delay::DebouncedDelay;
-pub use debugger::breakpoint_store::BreakpointWithPosition;
-use debugger::{
-    breakpoint_store::{ActiveStackFrame, BreakpointStore},
-    dap_store::{DapStore, DapStoreEvent},
-    session::Session,
-};
 
 pub use environment::ProjectEnvironment;
 
@@ -137,8 +127,7 @@ use std::{
 
 use task_store::TaskStore;
 use terminals::Terminals;
-use text::{Anchor, BufferId, Point, Rope};
-use toolchain_store::EmptyToolchainStore;
+use text::{Anchor, BufferId, Rope};
 use util::{
     ResultExt as _, canonical_float_bits, maybe,
     path_list::PathList,
@@ -159,10 +148,7 @@ pub use language::Location;
 pub use prettier::FORMAT_SUFFIX as TEST_PRETTIER_FORMAT_SUFFIX;
 #[cfg(any(test, feature = "test-support"))]
 pub use prettier::RANGE_FORMAT_SUFFIX as TEST_PRETTIER_RANGE_FORMAT_SUFFIX;
-pub use task_inventory::{
-    BasicContextProvider, ContextProviderWithTasks, DebugScenarioContext, GIT_COMMAND_TASK_TAG,
-    Inventory, TaskContexts, TaskSourceKind,
-};
+pub use task_inventory::Inventory;
 
 pub use buffer_store::ProjectTransaction;
 pub use lsp_command::{CallHierarchyItem, IncomingCall, OutgoingCall};
@@ -218,11 +204,9 @@ pub struct Project {
     active_entry: Option<ProjectEntryId>,
     buffer_ordered_messages_tx: mpsc::UnboundedSender<BufferOrderedMessage>,
     languages: Arc<LanguageRegistry>,
-    dap_store: Entity<DapStore>,
     agent_server_store: Entity<AgentServerStore>,
 
     bookmark_store: Entity<BookmarkStore>,
-    breakpoint_store: Entity<BreakpointStore>,
     collab_client: Arc<client::Client>,
     join_project_response_message_id: u32,
     task_store: Entity<TaskStore>,
@@ -512,7 +496,6 @@ pub enum PrepareRenameResponse {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum InlayId {
-    DebuggerValue(usize),
     ReplResult(usize),
     // LSP
     Hint(usize),
@@ -522,7 +505,6 @@ pub enum InlayId {
 impl InlayId {
     pub fn id(&self) -> usize {
         match self {
-            Self::DebuggerValue(id) => *id,
             Self::Hint(id) => *id,
             Self::Color(id) => *id,
             Self::ReplResult(id) => *id,
@@ -633,10 +615,6 @@ pub enum CompletionSource {
         lsp_defaults: Option<Arc<lsp::CompletionListItemDefaults>>,
         /// Whether this completion has been resolved, to ensure it happens once per completion.
         resolved: bool,
-    },
-    Dap {
-        /// The sort text for this completion.
-        sort_text: String,
     },
     Custom,
     BufferWord {
@@ -952,57 +930,6 @@ pub enum HoverBlockKind {
     Code { language: String },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DebuggerHoverVariable {
-    pub name: String,
-    pub evaluate_name: Option<String>,
-    pub value: String,
-    pub type_name: Option<String>,
-    pub variables_reference: VariableReference,
-}
-
-impl DebuggerHoverVariable {
-    fn from_evaluate_response(expression: String, response: &dap::EvaluateResponse) -> Self {
-        Self {
-            evaluate_name: Some(expression.clone()),
-            name: expression,
-            value: response.result.clone(),
-            type_name: response
-                .type_
-                .clone()
-                .filter(|type_name| !type_name.is_empty()),
-            variables_reference: response.variables_reference,
-        }
-    }
-
-    fn from_dap_variable(variable: dap::Variable) -> Self {
-        Self {
-            evaluate_name: variable.evaluate_name.filter(|name| !name.is_empty()),
-            name: variable.name,
-            value: variable.value,
-            type_name: variable.type_.filter(|type_name| !type_name.is_empty()),
-            variables_reference: variable.variables_reference,
-        }
-    }
-
-    pub fn has_children(&self) -> bool {
-        self.variables_reference != 0
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DebuggerHoverData {
-    pub session_id: SessionId,
-    pub session_name: SharedString,
-    pub root: DebuggerHoverVariable,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DebuggerHover {
-    pub range: Range<language::Anchor>,
-    pub data: DebuggerHoverData,
-}
-
 #[derive(Debug, Clone)]
 pub struct Hover {
     pub contents: Vec<HoverBlock>,
@@ -1023,8 +950,6 @@ enum EntitySubscription {
     WorktreeStore(PendingEntitySubscription<WorktreeStore>),
     LspStore(PendingEntitySubscription<LspStore>),
     SettingsObserver(PendingEntitySubscription<SettingsObserver>),
-    DapStore(PendingEntitySubscription<DapStore>),
-    BreakpointStore(PendingEntitySubscription<BreakpointStore>),
 }
 
 #[derive(Debug, Clone)]
@@ -1285,10 +1210,7 @@ impl Project {
         LspStore::init(&client);
         GitStore::init(&client);
         SettingsObserver::init(&client);
-        TaskStore::init(Some(&client));
         ToolchainStore::init(&client);
-        DapStore::init(&client, cx);
-        BreakpointStore::init(&client);
         context_server_store::init(cx);
     }
 
@@ -1352,24 +1274,6 @@ impl Project {
             let bookmark_store =
                 cx.new(|cx| BookmarkStore::new(worktree_store.clone(), buffer_store.clone(), cx));
 
-            let breakpoint_store =
-                cx.new(|_| BreakpointStore::local(worktree_store.clone(), buffer_store.clone()));
-
-            let dap_store = cx.new(|cx| {
-                DapStore::new_local(
-                    client.http_client(),
-                    node.clone(),
-                    fs.clone(),
-                    environment.clone(),
-                    toolchain_store.read(cx).as_language_toolchain_store(),
-                    worktree_store.clone(),
-                    breakpoint_store.clone(),
-                    false,
-                    cx,
-                )
-            });
-            cx.subscribe(&dap_store, Self::on_dap_store_event).detach();
-
             let image_store = cx.new(|cx| ImageStore::local(worktree_store.clone(), cx));
             cx.subscribe(&image_store, Self::on_image_store_event)
                 .detach();
@@ -1395,16 +1299,7 @@ impl Project {
             });
             git_store.update(cx, |git_store, _| git_store.set_project(weak_self.clone()));
 
-            let task_store = cx.new(|cx| {
-                TaskStore::local(
-                    buffer_store.downgrade(),
-                    worktree_store.clone(),
-                    toolchain_store.read(cx).as_language_toolchain_store(),
-                    environment.clone(),
-                    git_store.clone(),
-                    cx,
-                )
-            });
+            let task_store = cx.new(|cx| TaskStore::new(cx));
 
             let settings_observer = cx.new(|cx| {
                 SettingsObserver::new_local(
@@ -1472,8 +1367,6 @@ impl Project {
                 fs,
                 remote_client: None,
                 bookmark_store,
-                breakpoint_store,
-                dap_store,
                 agent_server_store,
 
                 buffers_needing_diff: Default::default(),
@@ -1607,28 +1500,6 @@ impl Project {
             let bookmark_store =
                 cx.new(|cx| BookmarkStore::new(worktree_store.clone(), buffer_store.clone(), cx));
 
-            let breakpoint_store = cx.new(|_| {
-                BreakpointStore::remote(
-                    REMOTE_SERVER_PROJECT_ID,
-                    remote_proto.clone(),
-                    buffer_store.clone(),
-                    worktree_store.clone(),
-                )
-            });
-
-            let dap_store = cx.new(|cx| {
-                DapStore::new_remote(
-                    REMOTE_SERVER_PROJECT_ID,
-                    remote.clone(),
-                    breakpoint_store.clone(),
-                    worktree_store.clone(),
-                    node.clone(),
-                    client.http_client(),
-                    fs.clone(),
-                    cx,
-                )
-            });
-
             let git_store = cx.new(|cx| {
                 GitStore::remote(
                     &worktree_store,
@@ -1640,17 +1511,7 @@ impl Project {
             });
             git_store.update(cx, |git_store, _| git_store.set_project(weak_self.clone()));
 
-            let task_store = cx.new(|cx| {
-                TaskStore::remote(
-                    buffer_store.downgrade(),
-                    worktree_store.clone(),
-                    toolchain_store.read(cx).as_language_toolchain_store(),
-                    remote.read(cx).proto_client(),
-                    REMOTE_SERVER_PROJECT_ID,
-                    git_store.clone(),
-                    cx,
-                )
-            });
+            let task_store = cx.new(|cx| TaskStore::new(cx));
 
             let settings_observer = cx.new(|cx| {
                 SettingsObserver::new_remote(
@@ -1684,8 +1545,6 @@ impl Project {
                 lsp_store,
                 context_server_store,
                 bookmark_store,
-                breakpoint_store,
-                dap_store,
                 join_project_response_message_id: 0,
                 client_state: ProjectClientState::Local,
                 git_store,
@@ -1743,8 +1602,6 @@ impl Project {
             remote_proto.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &this.buffer_store);
             remote_proto.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &this.worktree_store);
             remote_proto.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &this.lsp_store);
-            remote_proto.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &this.dap_store);
-            remote_proto.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &this.breakpoint_store);
             remote_proto.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &this.settings_observer);
             remote_proto.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &this.git_store);
             remote_proto.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &this.agent_server_store);
@@ -1772,10 +1629,7 @@ impl Project {
             WorktreeStore::init_remote(&remote_proto);
             LspStore::init(&remote_proto);
             SettingsObserver::init(&remote_proto);
-            TaskStore::init(Some(&remote_proto));
             ToolchainStore::init(&remote_proto);
-            DapStore::init(&remote_proto, cx);
-            BreakpointStore::init(&remote_proto);
             GitStore::init(&remote_proto);
             AgentServerStore::init_remote(&remote_proto);
 
@@ -1804,10 +1658,6 @@ impl Project {
             EntitySubscription::SettingsObserver(
                 client.subscribe_to_entity::<SettingsObserver>(remote_id)?,
             ),
-            EntitySubscription::DapStore(client.subscribe_to_entity::<DapStore>(remote_id)?),
-            EntitySubscription::BreakpointStore(
-                client.subscribe_to_entity::<BreakpointStore>(remote_id)?,
-            ),
         ];
         let committer = get_git_committer(&cx).await;
         let response = client
@@ -1825,7 +1675,6 @@ impl Project {
             response,
             subscriptions,
             client,
-            false,
             user_store,
             languages,
             fs,
@@ -1836,9 +1685,8 @@ impl Project {
 
     async fn from_join_project_response(
         response: TypedEnvelope<proto::JoinProjectResponse>,
-        subscriptions: [EntitySubscription; 8],
+        subscriptions: [EntitySubscription; 6],
         client: Arc<Client>,
-        run_tasks: bool,
         user_store: Entity<UserStore>,
         languages: Arc<LanguageRegistry>,
         fs: Arc<dyn Fs>,
@@ -1875,25 +1723,6 @@ impl Project {
         let bookmark_store =
             cx.new(|cx| BookmarkStore::new(worktree_store.clone(), buffer_store.clone(), cx));
 
-        let breakpoint_store = cx.new(|_| {
-            BreakpointStore::remote(
-                remote_id,
-                client.clone().into(),
-                buffer_store.clone(),
-                worktree_store.clone(),
-            )
-        });
-        let dap_store = cx.new(|cx| {
-            DapStore::new_collab(
-                remote_id,
-                client.clone().into(),
-                breakpoint_store.clone(),
-                worktree_store.clone(),
-                fs.clone(),
-                cx,
-            )
-        });
-
         let lsp_store = cx.new(|cx| {
             LspStore::new_remote(
                 buffer_store.clone(),
@@ -1916,21 +1745,7 @@ impl Project {
             )
         });
 
-        let task_store = cx.new(|cx| {
-            if run_tasks {
-                TaskStore::remote(
-                    buffer_store.downgrade(),
-                    worktree_store.clone(),
-                    Arc::new(EmptyToolchainStore),
-                    client.clone().into(),
-                    remote_id,
-                    git_store.clone(),
-                    cx,
-                )
-            } else {
-                TaskStore::Noop
-            }
-        });
+        let task_store = cx.new(|cx| TaskStore::new(cx));
 
         let settings_observer = cx.new(|cx| {
             SettingsObserver::new_remote(
@@ -1981,8 +1796,6 @@ impl Project {
             cx.subscribe(&settings_observer, Self::on_settings_observer_event)
                 .detach();
 
-            cx.subscribe(&dap_store, Self::on_dap_store_event).detach();
-
             let mut project = Self {
                 buffer_ordered_messages_tx: tx,
                 buffer_store: buffer_store.clone(),
@@ -2011,8 +1824,6 @@ impl Project {
                     replica_id,
                 },
                 bookmark_store: bookmark_store.clone(),
-                breakpoint_store: breakpoint_store.clone(),
-                dap_store: dap_store.clone(),
                 git_store: git_store.clone(),
                 agent_server_store,
                 buffers_needing_diff: Default::default(),
@@ -2066,12 +1877,6 @@ impl Project {
                 EntitySubscription::Project(subscription) => subscription.set_entity(&project, &cx),
                 EntitySubscription::LspStore(subscription) => {
                     subscription.set_entity(&lsp_store, &cx)
-                }
-                EntitySubscription::DapStore(subscription) => {
-                    subscription.set_entity(&dap_store, &cx)
-                }
-                EntitySubscription::BreakpointStore(subscription) => {
-                    subscription.set_entity(&breakpoint_store, &cx)
                 }
             })
             .collect::<Vec<_>>();
@@ -2297,27 +2102,8 @@ impl Project {
     }
 
     #[inline]
-    pub fn dap_store(&self) -> Entity<DapStore> {
-        self.dap_store.clone()
-    }
-
-    #[inline]
     pub fn bookmark_store(&self) -> Entity<BookmarkStore> {
         self.bookmark_store.clone()
-    }
-
-    #[inline]
-    pub fn breakpoint_store(&self) -> Entity<BreakpointStore> {
-        self.breakpoint_store.clone()
-    }
-
-    pub fn active_debug_session(&self, cx: &App) -> Option<(Entity<Session>, ActiveStackFrame)> {
-        let active_position = self.breakpoint_store.read(cx).active_position()?;
-        let session = self
-            .dap_store
-            .read(cx)
-            .session_by_id(active_position.session_id)?;
-        Some((session, active_position.clone()))
     }
 
     #[inline]
@@ -2929,12 +2715,6 @@ impl Project {
                 .set_entity(&self.settings_observer, &cx.to_async()),
             self.collab_client
                 .subscribe_to_entity(project_id)?
-                .set_entity(&self.dap_store, &cx.to_async()),
-            self.collab_client
-                .subscribe_to_entity(project_id)?
-                .set_entity(&self.breakpoint_store, &cx.to_async()),
-            self.collab_client
-                .subscribe_to_entity(project_id)?
                 .set_entity(&self.git_store, &cx.to_async()),
         ]);
 
@@ -2946,15 +2726,6 @@ impl Project {
         });
         self.lsp_store.update(cx, |lsp_store, cx| {
             lsp_store.shared(project_id, self.collab_client.clone().into(), cx)
-        });
-        self.breakpoint_store.update(cx, |breakpoint_store, _| {
-            breakpoint_store.shared(project_id, self.collab_client.clone().into())
-        });
-        self.dap_store.update(cx, |dap_store, cx| {
-            dap_store.shared(project_id, self.collab_client.clone().into(), cx);
-        });
-        self.task_store.update(cx, |task_store, cx| {
-            task_store.shared(project_id, self.collab_client.clone().into(), cx);
         });
         self.settings_observer.update(cx, |settings_observer, cx| {
             settings_observer.shared(project_id, self.collab_client.clone().into(), cx)
@@ -3051,15 +2822,6 @@ impl Project {
             self.buffer_store.update(cx, |buffer_store, cx| {
                 buffer_store.forget_shared_buffers();
                 buffer_store.unshared(cx)
-            });
-            self.task_store.update(cx, |task_store, cx| {
-                task_store.unshared(cx);
-            });
-            self.breakpoint_store.update(cx, |breakpoint_store, cx| {
-                breakpoint_store.unshared(cx);
-            });
-            self.dap_store.update(cx, |dap_store, cx| {
-                dap_store.unshared(cx);
             });
             self.settings_observer.update(cx, |settings_observer, cx| {
                 settings_observer.unshared(cx);
@@ -3779,21 +3541,6 @@ impl Project {
         }
     }
 
-    fn on_dap_store_event(
-        &mut self,
-        _: Entity<DapStore>,
-        event: &DapStoreEvent,
-        cx: &mut Context<Self>,
-    ) {
-        if let DapStoreEvent::Notification(message) = event {
-            cx.emit(Event::Toast {
-                notification_id: "dap".into(),
-                message: message.clone(),
-                link: None,
-            });
-        }
-    }
-
     fn on_lsp_store_event(
         &mut self,
         _: Entity<LspStore>,
@@ -4051,23 +3798,7 @@ impl Project {
                 }),
                 Err(_) => {}
             },
-            SettingsObserverEvent::LocalDebugScenariosUpdated(result) => match result {
-                Err(InvalidSettingsError::Debug { message, path }) => {
-                    let message =
-                        format!("Failed to set local debug scenarios in {path:?}:\n{message}");
-                    cx.emit(Event::Toast {
-                        notification_id: format!("local-debug-scenarios-{path:?}").into(),
-                        link: None,
-                        message,
-                    });
-                }
-                Ok(path) => cx.emit(Event::HideToast {
-                    notification_id: format!("local-debug-scenarios-{path:?}").into(),
-                }),
-                Err(_) => {}
-            },
-            SettingsObserverEvent::GlobalTasksUpdated(_)
-            | SettingsObserverEvent::GlobalDebugScenariosUpdated(_) => {}
+            SettingsObserverEvent::GlobalTasksUpdated(_) => {}
         }
     }
 
@@ -4730,75 +4461,6 @@ impl Project {
             .update(cx, |lsp_store, cx| lsp_store.hover(buffer, position, cx))
     }
 
-    pub fn debugger_hover<T: ToPointUtf16>(
-        &self,
-        buffer: &Entity<Buffer>,
-        position: T,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<DebuggerHover>> {
-        let Some((session, active_stack_frame)) = self.active_debug_session(cx) else {
-            return Task::ready(None);
-        };
-        // The frame's source has already been resolved to a buffer. Its reported path
-        // may differ from the local path, for example when debugging a relocated build.
-        if buffer.read(cx).remote_id() != active_stack_frame.position.buffer_id {
-            return Task::ready(None);
-        }
-
-        let snapshot = buffer.read(cx).snapshot();
-        let position = position.to_point_utf16(buffer.read(cx));
-        let Some((expression, range)) = hovered_debug_expression(&snapshot, position) else {
-            return Task::ready(None);
-        };
-        let session_id = session.read(cx).session_id();
-        let session_name = session
-            .read(cx)
-            .label()
-            .unwrap_or_else(|| session.read(cx).adapter().0);
-        let evaluate = session.update(cx, |session, cx| {
-            session.evaluate_hover_expression(
-                active_stack_frame.stack_frame_id,
-                expression.clone(),
-                cx,
-            )
-        });
-
-        cx.background_spawn(async move {
-            let response = evaluate.await?;
-            Some(DebuggerHover {
-                range,
-                data: DebuggerHoverData {
-                    session_id,
-                    session_name,
-                    root: DebuggerHoverVariable::from_evaluate_response(expression, &response),
-                },
-            })
-        })
-    }
-
-    pub fn load_debugger_hover_children(
-        &self,
-        session_id: SessionId,
-        variables_reference: VariableReference,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<Vec<DebuggerHoverVariable>>> {
-        let Some(session) = self.dap_store.read(cx).session_by_id(session_id) else {
-            return Task::ready(Err(anyhow!("debug session is no longer available")));
-        };
-
-        let task = session.update(cx, |session, cx| {
-            session.load_hover_children(variables_reference, cx)
-        });
-
-        cx.spawn(async move |_, _| {
-            let variables = task.await?;
-            Ok(variables
-                .into_iter()
-                .map(DebuggerHoverVariable::from_dap_variable)
-                .collect())
-        })
-    }
-
     pub fn linked_edits(
         &self,
         buffer: &Entity<Buffer>,
@@ -4919,42 +4581,6 @@ impl Project {
     ) -> Option<Task<Result<Option<Transaction>>>> {
         self.lsp_store.update(cx, |lsp_store, cx| {
             lsp_store.on_type_format(buffer, position, trigger, push_to_history, cx)
-        })
-    }
-
-    pub fn inline_values(
-        &mut self,
-        session: Entity<Session>,
-        active_stack_frame: ActiveStackFrame,
-        buffer_handle: Entity<Buffer>,
-        range: Range<text::Anchor>,
-        cx: &mut Context<Self>,
-    ) -> Task<anyhow::Result<Vec<InlayHint>>> {
-        let snapshot = buffer_handle.read(cx).snapshot();
-
-        let captures =
-            snapshot.debug_variables_query(Anchor::min_for_buffer(snapshot.remote_id())..range.end);
-
-        let row = snapshot
-            .summary_for_anchor::<text::PointUtf16>(&range.end)
-            .row as usize;
-
-        let inline_value_locations = provide_inline_values(captures, &snapshot, row);
-
-        let stack_frame_id = active_stack_frame.stack_frame_id;
-        cx.spawn(async move |this, cx| {
-            this.update(cx, |project, cx| {
-                project.dap_store().update(cx, |dap_store, cx| {
-                    dap_store.resolve_inline_value_locations(
-                        session,
-                        stack_frame_id,
-                        buffer_handle,
-                        inline_value_locations,
-                        cx,
-                    )
-                })
-            })?
-            .await
         })
     }
 
@@ -5727,7 +5353,6 @@ impl Project {
             this.buffer_store.update(cx, |buffer_store, _| {
                 buffer_store.forget_shared_buffers_for(&collaborator.peer_id);
             });
-            this.breakpoint_store.read(cx).broadcast();
             cx.emit(Event::CollaboratorJoined(collaborator.peer_id));
             this.collaborators
                 .insert(collaborator.peer_id, collaborator);
@@ -7324,182 +6949,6 @@ fn proto_to_prompt(level: proto::language_server_prompt_request::Level) -> gpui:
         proto::language_server_prompt_request::Level::Warning(_) => gpui::PromptLevel::Warning,
         proto::language_server_prompt_request::Level::Critical(_) => gpui::PromptLevel::Critical,
     }
-}
-
-fn hovered_debug_expression(
-    snapshot: &language::BufferSnapshot,
-    position: PointUtf16,
-) -> Option<(String, Range<Anchor>)> {
-    hovered_debug_variable_expression(snapshot, position)
-        .or_else(|| hovered_debug_member_expression(snapshot, position))
-        .or_else(|| hovered_debug_identifier_expression(snapshot, position))
-}
-
-fn hovered_debug_identifier_expression(
-    snapshot: &language::BufferSnapshot,
-    position: PointUtf16,
-) -> Option<(String, Range<Anchor>)> {
-    let offset = snapshot.point_utf16_to_offset(position);
-    let (range, _) = snapshot.surrounding_word(offset, None);
-    if range.is_empty() || !range.contains(&offset) {
-        return None;
-    }
-    let node = snapshot.syntax_ancestor(offset..offset)?;
-    if node.kind() != "identifier" || node.byte_range() != range {
-        return None;
-    }
-    let expression = snapshot.text_for_range(range.clone()).collect::<String>();
-    if !expression
-        .chars()
-        .next()
-        .is_some_and(|character| character.is_alphabetic() || character == '_')
-        || !expression
-            .chars()
-            .all(|character| character.is_alphanumeric() || character == '_')
-    {
-        return None;
-    }
-    Some((
-        expression,
-        snapshot.anchor_before(range.start)..snapshot.anchor_after(range.end),
-    ))
-}
-
-fn hovered_debug_variable_expression(
-    snapshot: &language::BufferSnapshot,
-    position: PointUtf16,
-) -> Option<(String, Range<Anchor>)> {
-    let offset = snapshot.point_utf16_to_offset(position);
-
-    snapshot
-        .debug_variables_query(offset..offset)
-        .filter_map(|(range, capture_kind)| {
-            (capture_kind == language::DebuggerTextObject::Variable
-                && range.start <= offset
-                && offset <= range.end)
-                .then(|| {
-                    let expression = snapshot.text_for_range(range.clone()).collect::<String>();
-                    let anchor_range =
-                        snapshot.anchor_before(range.start)..snapshot.anchor_after(range.end);
-                    (expression, anchor_range, range.end - range.start)
-                })
-        })
-        .min_by_key(|(_, _, len)| *len)
-        .map(|(expression, range, _)| (expression, range))
-}
-
-fn hovered_debug_member_expression(
-    snapshot: &language::BufferSnapshot,
-    position: PointUtf16,
-) -> Option<(String, Range<Anchor>)> {
-    let offset = snapshot.point_utf16_to_offset(position);
-    let mut node = snapshot.syntax_ancestor(offset..offset)?;
-    let mut best_match = None;
-
-    loop {
-        let byte_range = node.byte_range();
-        if byte_range.start > offset || offset > byte_range.end {
-            break;
-        }
-
-        let expression = snapshot
-            .text_for_range(byte_range.clone())
-            .collect::<String>();
-        if looks_like_debug_hover_member_expression(&expression) {
-            best_match = Some((
-                expression,
-                snapshot.anchor_before(byte_range.start)..snapshot.anchor_after(byte_range.end),
-            ));
-        }
-
-        let Some(parent) = node.parent() else {
-            break;
-        };
-        node = parent;
-    }
-
-    best_match
-}
-
-fn looks_like_debug_hover_member_expression(expression: &str) -> bool {
-    !expression.is_empty()
-        && expression.len() <= 128
-        && !expression.contains(char::is_whitespace)
-        && (expression.contains('.') || expression.contains('[') || expression.contains("->"))
-        && expression.chars().all(|char| {
-            char.is_alphanumeric()
-                || matches!(
-                    char,
-                    '_' | '.' | '[' | ']' | '(' | ')' | '"' | '\'' | '-' | '>'
-                )
-        })
-}
-
-fn provide_inline_values(
-    captures: impl Iterator<Item = (Range<usize>, language::DebuggerTextObject)>,
-    snapshot: &language::BufferSnapshot,
-    max_row: usize,
-) -> Vec<InlineValueLocation> {
-    let mut variables = Vec::new();
-    let mut variable_position = HashSet::default();
-    let mut scopes = Vec::new();
-
-    let active_debug_line_offset = snapshot.point_to_offset(Point::new(max_row as u32, 0));
-
-    for (capture_range, capture_kind) in captures {
-        match capture_kind {
-            language::DebuggerTextObject::Variable => {
-                let variable_name = snapshot
-                    .text_for_range(capture_range.clone())
-                    .collect::<String>();
-                let point = snapshot.offset_to_point(capture_range.end);
-
-                while scopes
-                    .last()
-                    .is_some_and(|scope: &Range<_>| !scope.contains(&capture_range.start))
-                {
-                    scopes.pop();
-                }
-
-                if point.row as usize > max_row {
-                    break;
-                }
-
-                let scope = if scopes
-                    .last()
-                    .is_none_or(|scope| !scope.contains(&active_debug_line_offset))
-                {
-                    VariableScope::Global
-                } else {
-                    VariableScope::Local
-                };
-
-                if variable_position.insert(capture_range.end) {
-                    variables.push(InlineValueLocation {
-                        variable_name,
-                        scope,
-                        lookup: VariableLookupKind::Variable,
-                        row: point.row as usize,
-                        column: point.column as usize,
-                    });
-                }
-            }
-            language::DebuggerTextObject::Scope => {
-                while scopes.last().map_or_else(
-                    || false,
-                    |scope: &Range<usize>| {
-                        !(scope.contains(&capture_range.start)
-                            && scope.contains(&capture_range.end))
-                    },
-                ) {
-                    scopes.pop();
-                }
-                scopes.push(capture_range);
-            }
-        }
-    }
-
-    variables
 }
 
 #[cfg(test)]

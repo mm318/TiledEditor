@@ -10602,7 +10602,7 @@ impl ThreadView {
                                                     .pr_0p5()
                                                     .tooltip(Tooltip::text("Paused"))
                                                     .child(
-                                                        Icon::new(IconName::DebugPause)
+                                                        Icon::new(IconName::Pause)
                                                             .color(Color::Muted)
                                                             .size(IconSize::Small),
                                                     ),

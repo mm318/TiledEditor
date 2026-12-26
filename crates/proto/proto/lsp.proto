@@ -360,13 +360,13 @@ message Completion {
   optional Anchor buffer_word_end = 10;
   Anchor old_insert_start = 11;
   Anchor old_insert_end = 12;
-  optional string sort_text = 13;
+  reserved 13;
 
   enum Source {
     Lsp = 0;
     Custom = 1;
     BufferWord = 2;
-    Dap = 3;
+    reserved 3;
   }
 }
 
@@ -1094,22 +1094,6 @@ message StopLanguageServers {
   repeated uint64 buffer_ids = 2;
   repeated LanguageServerSelector also_servers = 3;
   bool all = 4;
-}
-
-message LspExtRunnables {
-  uint64 project_id = 1;
-  uint64 buffer_id = 2;
-  optional Anchor position = 3;
-  uint64 server_id = 4;
-}
-
-message LspExtRunnablesResponse {
-  repeated LspRunnable runnables = 1;
-}
-
-message LspRunnable {
-  bytes task_template = 1;
-  optional LocationLink location = 2;
 }
 
 message LspExtCancelFlycheck {

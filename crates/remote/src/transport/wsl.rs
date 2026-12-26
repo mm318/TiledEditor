@@ -4,7 +4,7 @@ use crate::{
     remote_client::{CommandTemplate, Interactive, RemoteConnection, RemoteConnectionOptions},
     transport::{HOME_DIR_ARGS, HOME_DIR_PROGRAM, parse_home_dir, parse_platform, parse_shell},
 };
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow};
 use async_trait::async_trait;
 use collections::HashMap;
 use futures::channel::mpsc::{Sender, UnboundedReceiver, UnboundedSender};
@@ -565,23 +565,14 @@ impl RemoteConnection for WslRemoteConnection {
         false
     }
 
-    fn shares_network_interface(&self) -> bool {
-        true
-    }
-
     fn build_command(
         &self,
         program: Option<String>,
         args: &[String],
         env: &HashMap<String, String>,
         working_dir: Option<String>,
-        port_forward: Option<(u16, String, u16)>,
         _interactive: Interactive,
     ) -> Result<CommandTemplate> {
-        if port_forward.is_some() {
-            bail!("WSL shares the network interface with the host system");
-        }
-
         let shell_kind = self.shell_kind;
         let working_dir = working_dir
             .map(|working_dir| RemotePathBuf::new(working_dir, PathStyle::Unix).to_string())

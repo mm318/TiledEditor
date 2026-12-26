@@ -433,7 +433,7 @@ mod tests {
             "git+https://github.com/zed-industries/fork?rev=abc#abc",
             "git+https://github.com/zed-industries/fork.git?branch=main#abc",
             "git+ssh://git@github.com/zed-industries/fork?tag=v1#abc",
-            "git+https://github.com/CodeCraft-Industries/fork#abc",
+            "git+https://github.com/Zed-Industries/fork#abc",
         ] {
             assert!(
                 is_codecraft_fork(PackageSource::External(source)),

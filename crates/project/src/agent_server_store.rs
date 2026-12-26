@@ -768,7 +768,6 @@ impl AgentServerStore {
                 .payload
                 .root_dir
                 .unwrap_or_else(|| paths::home_dir().to_string_lossy().to_string()),
-            login: None,
         })
     }
 

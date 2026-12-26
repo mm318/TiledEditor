@@ -13,7 +13,7 @@ use settings::{RegisterSetting, Settings};
 )]
 pub enum BaseKeymap {
     #[default]
-    Codecraft,
+    CodeCraft,
     VSCode,
     JetBrains,
     SublimeText,
@@ -27,7 +27,7 @@ pub enum BaseKeymap {
 impl From<BaseKeymapContent> for BaseKeymap {
     fn from(value: BaseKeymapContent) -> Self {
         match value {
-            BaseKeymapContent::Codecraft => Self::Codecraft,
+            BaseKeymapContent::CodeCraft => Self::CodeCraft,
             BaseKeymapContent::VSCode => Self::VSCode,
             BaseKeymapContent::JetBrains => Self::JetBrains,
             BaseKeymapContent::SublimeText => Self::SublimeText,
@@ -42,7 +42,7 @@ impl From<BaseKeymapContent> for BaseKeymap {
 impl Into<BaseKeymapContent> for BaseKeymap {
     fn into(self) -> BaseKeymapContent {
         match self {
-            BaseKeymap::Codecraft => BaseKeymapContent::Codecraft,
+            BaseKeymap::CodeCraft => BaseKeymapContent::CodeCraft,
             BaseKeymap::VSCode => BaseKeymapContent::VSCode,
             BaseKeymap::JetBrains => BaseKeymapContent::JetBrains,
             BaseKeymap::SublimeText => BaseKeymapContent::SublimeText,
@@ -58,7 +58,7 @@ impl Into<BaseKeymapContent> for BaseKeymap {
 impl Display for BaseKeymap {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
-            BaseKeymap::Codecraft => write!(f, "CodeCraft"),
+            BaseKeymap::CodeCraft => write!(f, "CodeCraft"),
             BaseKeymap::VSCode => write!(f, "VS Code"),
             BaseKeymap::JetBrains => write!(f, "JetBrains"),
             BaseKeymap::SublimeText => write!(f, "Sublime Text"),
@@ -74,7 +74,7 @@ impl Display for BaseKeymap {
 impl BaseKeymap {
     #[cfg(target_os = "macos")]
     pub const OPTIONS: [(&'static str, Self); 8] = [
-        ("CodeCraft (Default)", Self::Codecraft),
+        ("CodeCraft (Default)", Self::CodeCraft),
         ("VS Code", Self::VSCode),
         ("Atom", Self::Atom),
         ("JetBrains", Self::JetBrains),
@@ -86,7 +86,7 @@ impl BaseKeymap {
 
     #[cfg(not(target_os = "macos"))]
     pub const OPTIONS: [(&'static str, Self); 7] = [
-        ("CodeCraft (Default)", Self::Codecraft),
+        ("CodeCraft (Default)", Self::CodeCraft),
         ("VS Code", Self::VSCode),
         ("Atom", Self::Atom),
         ("JetBrains", Self::JetBrains),
@@ -105,7 +105,7 @@ impl BaseKeymap {
             BaseKeymap::Emacs => Some("keymaps/macos/emacs.json"),
             BaseKeymap::Cursor => Some("keymaps/macos/cursor.json"),
             BaseKeymap::VSCode => Some("keymaps/macos/vscode.json"),
-            BaseKeymap::Codecraft => None,
+            BaseKeymap::CodeCraft => None,
             BaseKeymap::None => None,
         }
 
@@ -118,7 +118,7 @@ impl BaseKeymap {
             BaseKeymap::Cursor => Some("keymaps/linux/cursor.json"),
             BaseKeymap::TextMate => None,
             BaseKeymap::VSCode => Some("keymaps/linux/vscode.json"),
-            BaseKeymap::Codecraft => None,
+            BaseKeymap::CodeCraft => None,
             BaseKeymap::None => None,
         }
     }

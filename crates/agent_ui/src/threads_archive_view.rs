@@ -1957,15 +1957,15 @@ mod tests {
         let workspaces = [
             workspace(
                 1,
-                path!("/work/codecraft"),
-                path!("/work/codecraft-worktrees/fix-crash"),
+                path!("/work/zen"),
+                path!("/work/zen-worktrees/fix-crash"),
             ),
             workspace(2, path!("/work/zendesk-data"), path!("/work/zendesk-data")),
         ];
         let candidates = Arc::new(sibling_candidates(workspaces.iter().enumerate()));
 
         let mut matched_fields = Vec::new();
-        for query in ["codecraft", "fix", "data", "missing"] {
+        for query in ["zen", "fix", "data", "missing"] {
             let (rows, folder_positions) =
                 match_siblings(candidates.clone(), query, false, cx.executor()).await;
             matched_fields.push(

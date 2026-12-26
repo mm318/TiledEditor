@@ -1421,9 +1421,7 @@ fn initialize_new_editor(
         editor.hide_minimap_by_default(window, cx);
         editor.set_text(content, window, cx);
         editor.set_show_git_diff_gutter(false, cx);
-        editor.set_show_runnables(false, cx);
         editor.set_show_bookmarks(false, cx);
-        editor.set_show_breakpoints(false, cx);
         editor.set_read_only(true);
         editor.set_soft_wrap_mode(SoftWrap::EditorWidth, cx);
         if move_to_end {

@@ -11,9 +11,6 @@ extend-exclude = [
     "crates/extension_suggest/src/extension_suggest.rs",
     "crates/theme/src/icon_theme.rs",
 
-    # Suppress false positives in database schema.
-    "crates/collab/migrations/20251208000000_test_schema.sql",
-
     # Vendored JSON schemas from SchemaStore.
     "crates/json_schema_store/src/schemas/",
 

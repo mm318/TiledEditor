@@ -9,8 +9,8 @@ use anyhow::{Context as _, Result};
 use client::{TypedEnvelope, proto};
 use collections::{BTreeMap, FxHasher, HashSet};
 use extension::{
-    Event, Extension, ExtensionDebugAdapterProviderProxy, ExtensionEvents, ExtensionHostProxy,
-    ExtensionLanguageProxy, ExtensionLanguageServerProxy, ExtensionManifest,
+    Event, Extension, ExtensionEvents, ExtensionHostProxy, ExtensionLanguageProxy,
+    ExtensionLanguageServerProxy, ExtensionManifest,
 };
 use fs::{Fs, RemoveOptions, RenameOptions};
 use futures::{
@@ -52,8 +52,6 @@ pub(crate) struct LoadedExtension {
     pub version: Arc<str>,
     pub languages: Vec<(LanguageName, LanguageConfig)>,
     pub language_servers: Vec<(LanguageServerName, LanguageName)>,
-    pub debug_adapters: Vec<(Arc<str>, PathBuf)>,
-    pub debug_locators: Vec<Arc<str>>,
     pub wasm_extension: Option<Arc<dyn Extension>>,
     pub content_fingerprint: Option<u64>,
 }
@@ -231,7 +229,6 @@ impl HeadlessExtensionStore {
         let loaded = Self::prepare_extension(
             fs,
             wasm_host,
-            extension_dir.clone(),
             extension_dir,
             extension,
             content_fingerprint,
@@ -251,7 +248,6 @@ impl HeadlessExtensionStore {
         fs: Arc<dyn Fs>,
         wasm_host: Arc<WasmHost>,
         load_dir: PathBuf,
-        installed_dir: PathBuf,
         extension: &ExtensionVersion,
         content_fingerprint: Option<u64>,
         cx: &mut AsyncApp,
@@ -277,8 +273,6 @@ impl HeadlessExtensionStore {
         }
 
         let mut language_servers = Vec::new();
-        let mut debug_adapters = Vec::new();
-        let mut debug_locators = Vec::new();
         let mut wasm_extension: Option<Arc<dyn Extension>> = None;
         if manifest.allow_remote_load() {
             wasm_extension = Some(Arc::new(
@@ -290,21 +284,12 @@ impl HeadlessExtensionStore {
                     language_servers.push((language_server_id.clone(), language));
                 }
             }
-
-            for (debug_adapter, meta) in &manifest.debug_adapters {
-                let schema_path = extension::build_debug_adapter_schema_path(debug_adapter, meta)?;
-                debug_adapters.push((debug_adapter.clone(), installed_dir.join(schema_path)));
-            }
-
-            debug_locators = manifest.debug_locators.keys().cloned().collect();
         }
 
         Ok(LoadedExtension {
             version: extension.version.as_str().into(),
             languages,
             language_servers,
-            debug_adapters,
-            debug_locators,
             wasm_extension,
             content_fingerprint,
         })
@@ -359,45 +344,6 @@ impl HeadlessExtensionStore {
                     );
                 }
             }
-
-            for (adapter_name, _) in &previous.debug_adapters {
-                if current.as_ref().is_some_and(|current| {
-                    current
-                        .debug_adapters
-                        .iter()
-                        .any(|(name, _)| name == adapter_name)
-                }) {
-                    continue;
-                }
-                match self.surviving_debug_adapter(adapter_name) {
-                    Some((schema_path, extension)) => {
-                        self.proxy.register_debug_adapter(
-                            extension,
-                            adapter_name.clone(),
-                            &schema_path,
-                        );
-                    }
-                    None => self.proxy.unregister_debug_adapter(adapter_name.clone()),
-                }
-            }
-
-            for locator_name in &previous.debug_locators {
-                if current.as_ref().is_some_and(|current| {
-                    current
-                        .debug_locators
-                        .iter()
-                        .any(|name| name == locator_name)
-                }) {
-                    continue;
-                }
-                match self.surviving_debug_locator(locator_name) {
-                    Some(extension) => {
-                        self.proxy
-                            .register_debug_locator(extension, locator_name.clone());
-                    }
-                    None => self.proxy.unregister_debug_locator(locator_name.clone()),
-                }
-            }
         }
 
         if let Some(current) = &current {
@@ -412,19 +358,6 @@ impl HeadlessExtensionStore {
                         language.clone(),
                     );
                     log::info!("Loaded language server: {server_name}");
-                }
-                for (adapter_name, schema_path) in &current.debug_adapters {
-                    self.proxy.register_debug_adapter(
-                        wasm_extension.clone(),
-                        adapter_name.clone(),
-                        schema_path,
-                    );
-                    log::info!("Loaded debug adapter: {adapter_name}");
-                }
-                for locator_name in &current.debug_locators {
-                    self.proxy
-                        .register_debug_locator(wasm_extension.clone(), locator_name.clone());
-                    log::info!("Loaded debug locator: {locator_name}");
                 }
             }
         }
@@ -455,31 +388,6 @@ impl HeadlessExtensionStore {
                 .language_servers
                 .iter()
                 .any(|(name, language_name)| name == server_name && language_name == language)
-                .then_some(wasm_extension)
-        })
-    }
-
-    fn surviving_debug_adapter(
-        &self,
-        adapter_name: &Arc<str>,
-    ) -> Option<(PathBuf, Arc<dyn Extension>)> {
-        self.loaded_extensions.values().find_map(|extension| {
-            let wasm_extension = extension.wasm_extension.clone()?;
-            extension
-                .debug_adapters
-                .iter()
-                .find(|(name, _)| name == adapter_name)
-                .map(|(_, schema_path)| (schema_path.clone(), wasm_extension))
-        })
-    }
-
-    fn surviving_debug_locator(&self, locator_name: &Arc<str>) -> Option<Arc<dyn Extension>> {
-        self.loaded_extensions.values().find_map(|extension| {
-            let wasm_extension = extension.wasm_extension.clone()?;
-            extension
-                .debug_locators
-                .iter()
-                .any(|name| name == locator_name)
                 .then_some(wasm_extension)
         })
     }
@@ -555,7 +463,6 @@ impl HeadlessExtensionStore {
                     fs.clone(),
                     wasm_host,
                     tmp_path.clone(),
-                    path.clone(),
                     &extension,
                     content_fingerprint,
                     cx,
@@ -797,7 +704,6 @@ fn language_registration_from_config(config: LanguageConfig) -> language::Langua
                 Ok(LoadedLanguage {
                     config,
                     queries: LanguageQueries::default(),
-                    context_provider: None,
                     toolchain_provider: None,
                     manifest_name: None,
                 })

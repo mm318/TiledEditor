@@ -331,7 +331,7 @@ fn render_telemetry_section(tab_index: &mut isize, cx: &App) -> impl IntoElement
 
 fn render_base_keymap_section(tab_index: &mut isize, cx: &mut App) -> impl IntoElement {
     let base_keymap = match BaseKeymap::get_global(cx) {
-        BaseKeymap::Codecraft => Some(0),
+        BaseKeymap::CodeCraft => Some(0),
         BaseKeymap::VSCode => Some(1),
         BaseKeymap::JetBrains => Some(2),
         BaseKeymap::SublimeText => Some(3),
@@ -347,7 +347,7 @@ fn render_base_keymap_section(tab_index: &mut isize, cx: &mut App) -> impl IntoE
             "base_keymap_selection",
             [
                 ToggleButtonWithIcon::new("CodeCraft", IconName::AiCodecraft, |_, _, cx| {
-                    write_keymap_base(BaseKeymap::Codecraft, cx);
+                    write_keymap_base(BaseKeymap::CodeCraft, cx);
                 }),
                 ToggleButtonWithIcon::new("VS Code", IconName::EditorVsCode, |_, _, cx| {
                     write_keymap_base(BaseKeymap::VSCode, cx);

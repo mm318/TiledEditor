@@ -512,7 +512,6 @@ async fn path_exists(connection: &Arc<dyn RemoteConnection>, path: &Path) -> boo
         &["-e".to_owned(), path.to_string_lossy().to_string()],
         &Default::default(),
         None,
-        None,
         Interactive::No,
     ) else {
         return false;

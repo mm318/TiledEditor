@@ -240,17 +240,11 @@ pub(crate) fn request_resource_approval(
                     project.lsp_store().entity_id() == source
                         || project.environment().entity_id() == source
                         || project.agent_server_store().entity_id() == source
-                        || project.dap_store().entity_id() == source
                         || project
                             .lsp_store()
                             .read(cx)
                             .prettier_store()
                             .is_some_and(|store| store.entity_id() == source)
-                        || project
-                            .dap_store()
-                            .read(cx)
-                            .sessions()
-                            .any(|session| session.entity_id() == source)
                 })
                 .cloned()
         })
@@ -2284,7 +2278,6 @@ mod tests {
                 project.lsp_store().entity_id(),
                 project.environment().entity_id(),
                 project.agent_server_store().entity_id(),
-                project.dap_store().entity_id(),
             ]
         });
         for source in sources.into_iter().map(Some).chain([None]) {

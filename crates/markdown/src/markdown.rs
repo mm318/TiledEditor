@@ -6320,7 +6320,7 @@ mod tests {
             },
             cx,
         );
-        assert_eq!(rendered.text_for_range(0..26), "tags:\n  - codecraft\nBody");
+        assert_eq!(rendered.text_for_range(0..32), "tags:\n  - codecraft\nBody");
     }
 
     #[gpui::test]

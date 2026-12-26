@@ -41,7 +41,6 @@ use std::{
     cell::RefCell,
     collections::VecDeque,
     fmt,
-    net::SocketAddr,
     ops::ControlFlow,
     path::PathBuf,
     sync::{
@@ -1048,11 +1047,6 @@ impl RemoteClient {
             })
     }
 
-    pub fn shares_network_interface(&self) -> bool {
-        self.remote_connection()
-            .map_or(false, |connection| connection.shares_network_interface())
-    }
-
     pub fn has_wsl_interop(&self) -> bool {
         self.remote_connection()
             .map_or(false, |connection| connection.has_wsl_interop())
@@ -1064,13 +1058,12 @@ impl RemoteClient {
         args: &[String],
         env: &HashMap<String, String>,
         working_dir: Option<String>,
-        port_forward: Option<(u16, String, u16)>,
         interactive: Interactive,
     ) -> Result<CommandTemplate> {
         let Some(connection) = self.remote_connection() else {
             return Err(anyhow!("no remote connection"));
         };
-        connection.build_command(program, args, env, working_dir, port_forward, interactive)
+        connection.build_command(program, args, env, working_dir, interactive)
     }
 
     pub fn build_stdio_command(
@@ -1179,17 +1172,6 @@ impl RemoteClient {
         } else {
             Task::ready(Err(anyhow!("no remote connection")))
         }
-    }
-
-    pub fn tcp_proxy_commands(
-        &self,
-        address: SocketAddr,
-        timeout: u64,
-        program: Option<&str>,
-        args: &[String],
-    ) -> Result<Option<(CommandTemplate, CommandTemplate)>> {
-        let connection = self.remote_connection().context("no remote connection")?;
-        connection.tcp_proxy_commands(address, timeout, program, args)
     }
 
     pub fn build_forward_ports_command(
@@ -1684,27 +1666,12 @@ pub trait RemoteConnection: Send + Sync {
     ) -> Task<Result<()>>;
     async fn kill(&self) -> Result<()>;
     fn has_been_killed(&self) -> bool;
-    fn shares_network_interface(&self) -> bool {
-        false
-    }
-    /// Returns the launch and attach commands for exposing TCP over stdio.
-    /// The attach command connects to the existing adapter without starting another one.
-    fn tcp_proxy_commands(
-        &self,
-        _address: SocketAddr,
-        _timeout: u64,
-        _program: Option<&str>,
-        _args: &[String],
-    ) -> Result<Option<(CommandTemplate, CommandTemplate)>> {
-        Ok(None)
-    }
     fn build_command(
         &self,
         program: Option<String>,
         args: &[String],
         env: &HashMap<String, String>,
         working_dir: Option<String>,
-        port_forward: Option<(u16, String, u16)>,
         interactive: Interactive,
     ) -> Result<CommandTemplate>;
     fn build_stdio_command(&self, _command: RemoteCommand) -> Result<(CommandTemplate, Vec<u8>)> {
@@ -1775,14 +1742,7 @@ fn prepare_staged_command(
 > {
     if connection.remote_platform().os.is_windows() {
         return Ok(PreparedStagedCommand::Direct(StagedLaunch {
-            command: connection.build_command(
-                program,
-                &args,
-                &env,
-                working_dir,
-                None,
-                interactive,
-            )?,
+            command: connection.build_command(program, &args, &env, working_dir, interactive)?,
             reservation: None,
         }));
     }

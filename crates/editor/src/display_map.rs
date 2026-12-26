@@ -3249,7 +3249,7 @@ pub mod tests {
                     vec![
                         Inlay::mock_hint(0, position, " é界🙂 "),
                         Inlay::mock_hint(1, position, "λ"),
-                        Inlay::mock_hint(0, position, "P"),
+                        Inlay::repl_result(0, position, "P"),
                         Inlay::mock_hint(2, end_position, "z"),
                     ],
                     cx,

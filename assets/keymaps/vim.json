@@ -582,18 +582,6 @@
       // View mode
       "z c": "editor::ScrollCursorCenter",
 
-      // Debug mode (Helix space G)
-      "space shift-g l": "debugger::Start",
-      "space shift-g r": "debugger::Restart",
-      "space shift-g b": "editor::ToggleBreakpoint",
-      "space shift-g c": "debugger::Continue",
-      "space shift-g h": "debugger::Pause",
-      "space shift-g i": "debugger::StepInto",
-      "space shift-g o": "debugger::StepOut",
-      "space shift-g n": "debugger::StepOver",
-      "space shift-g t": "debugger::Stop",
-      "space shift-g ctrl-l": "editor::EditLogBreakpoint",
-
       // Other
       ":": "command_palette::Toggle",
       "m": "vim::PushHelixMatch",
@@ -1022,20 +1010,6 @@
     },
   },
   {
-    "context": "Editor && DebuggerHover && VimControl && (vim_mode == normal || vim_mode == helix_normal)",
-    "bindings": {
-      "escape": "editor::Cancel",
-      "h": "editor::DebuggerHoverCollapseSelected",
-      "j": "editor::DebuggerHoverSelectNext",
-      "k": "editor::DebuggerHoverSelectPrevious",
-      "l": "editor::DebuggerHoverExpandSelected",
-      "left": "editor::DebuggerHoverCollapseSelected",
-      "down": "editor::DebuggerHoverSelectNext",
-      "up": "editor::DebuggerHoverSelectPrevious",
-      "right": "editor::DebuggerHoverExpandSelected"
-    }
-  },
-  {
     // netrw compatibility
     "context": "ProjectPanel && not_editing",
     "bindings": {
@@ -1085,44 +1059,6 @@
       "7": ["vim::Number", 7],
       "8": ["vim::Number", 8],
       "9": ["vim::Number", 9],
-    },
-  },
-  {
-    "context": "OutlinePanel && not_editing",
-    "bindings": {
-      "h": "outline_panel::CollapseSelectedEntry",
-      "j": "vim::MenuSelectNext",
-      "k": "vim::MenuSelectPrevious",
-      "down": "vim::MenuSelectNext",
-      "up": "vim::MenuSelectPrevious",
-      "l": "outline_panel::ExpandSelectedEntry",
-      "shift-g": "menu::SelectLast",
-      "g g": "menu::SelectFirst",
-      "-": "outline_panel::SelectParent",
-      "enter": "editor::ToggleFocus",
-      "/": "menu::Cancel",
-      "ctrl-u": "outline_panel::ScrollUp",
-      "ctrl-d": "outline_panel::ScrollDown",
-      "z t": "outline_panel::ScrollCursorTop",
-      "z z": "outline_panel::ScrollCursorCenter",
-      "z c": "outline_panel::ScrollCursorCenter",
-      "z b": "outline_panel::ScrollCursorBottom",
-      "0": ["vim::Number", 0],
-      "1": ["vim::Number", 1],
-      "2": ["vim::Number", 2],
-      "3": ["vim::Number", 3],
-      "4": ["vim::Number", 4],
-      "5": ["vim::Number", 5],
-      "6": ["vim::Number", 6],
-      "7": ["vim::Number", 7],
-      "8": ["vim::Number", 8],
-      "9": ["vim::Number", 9],
-    },
-  },
-  {
-    "context": "OutlinePanel && editing",
-    "bindings": {
-      "enter": "menu::Cancel",
     },
   },
   {

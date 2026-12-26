@@ -1404,7 +1404,7 @@ mod tests {
     use gpui::{App, Task, TestAppContext};
     use language::language_settings::AllLanguageSettings;
     use project::project_settings::ProjectSettings;
-    use project::task_store::{TaskSettingsLocation, TaskStore};
+    use project::task_store::TaskSettingsLocation;
     use project::{FakeFs, WorktreeSettings};
     use serde_json::json;
     use settings::{SettingsLocation, SettingsStore};
@@ -1451,7 +1451,6 @@ mod tests {
             ProjectSettings::register(cx);
             WorktreeSettings::register(cx);
             WorkspaceSettings::register(cx);
-            TaskStore::init(None);
         });
     }
 
@@ -1478,15 +1477,12 @@ mod tests {
                 return;
             }
 
-            let Some(task_inventory) = project
+            let task_inventory = project
                 .read(cx)
                 .task_store()
                 .read(cx)
                 .task_inventory()
-                .cloned()
-            else {
-                return;
-            };
+                .clone();
             task_inventory.update(cx, |inventory, _| {
                 inventory
                     .update_file_based_tasks(

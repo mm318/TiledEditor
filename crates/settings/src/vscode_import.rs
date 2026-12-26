@@ -195,7 +195,6 @@ impl VsCodeSettings {
                 }),
             copilot: None,
             credentials_url: None,
-            debugger: None,
             diagnostics: None,
             editor: self.editor_settings_content(),
             experimental: Default::default(),
@@ -219,7 +218,6 @@ impl VsCodeSettings {
             log: None,
             node: self.node_binary_settings(),
 
-            outline_panel: self.outline_panel_settings_content(),
             preview_tabs: self.preview_tabs_settings_content(),
             project: self.project_settings_content(),
             project_panel: self.project_panel_settings_content(),
@@ -363,8 +361,6 @@ impl VsCodeSettings {
                 _ => None,
             }),
             min_line_number_digits: None,
-            runnables: None,
-            breakpoints: None,
             bookmarks: None,
             folds: self.read_enum("editor.showFoldingControls", |s| match s {
                 "always" | "mouseover" => Some(true),
@@ -543,7 +539,6 @@ impl VsCodeSettings {
             worktree: self.worktree_settings_content(),
             lsp: Default::default(),
             terminal: None,
-            dap: Default::default(),
             context_servers: self.context_servers(),
             context_server_timeout: None,
             load_direnv: None,
@@ -576,7 +571,6 @@ impl VsCodeSettings {
                 }),
                 ..Default::default()
             }),
-            debuggers: None,
             enable_language_server: None,
             ensure_final_newline_on_save: self.read_bool("files.insertFinalNewline"),
             line_ending: self.read_enum("files.eol", |s| match s {
@@ -648,7 +642,6 @@ impl VsCodeSettings {
             tab_size: self
                 .read_u32("editor.tabSize")
                 .and_then(|n| NonZeroU32::new(n)),
-            tasks: None,
             use_auto_surround: self.read_enum("editor.autoSurround", |s| match s {
                 "languageDefined" | "quotes" | "brackets" => Some(true),
                 "never" => Some(false),
@@ -682,21 +675,6 @@ impl VsCodeSettings {
                 .insert(k.clone());
         }
         skip_default(FileTypeMap(associations))
-    }
-
-    fn outline_panel_settings_content(&self) -> Option<OutlinePanelSettingsContent> {
-        skip_default(OutlinePanelSettingsContent {
-            file_icons: self.read_bool("outline.icons"),
-            folder_indicator: self.read_bool("outline.icons").map(|icons| {
-                if icons {
-                    FolderIndicator::Icon
-                } else {
-                    FolderIndicator::Chevron
-                }
-            }),
-            git_status: self.read_bool("git.decorations.enabled"),
-            ..Default::default()
-        })
     }
 
     fn node_binary_settings(&self) -> Option<NodeBinarySettings> {

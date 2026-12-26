@@ -9,8 +9,8 @@ use util::serde::default_true;
 use util::{ResultExt, truncate_and_remove_front};
 
 use crate::{
-    AttachRequest, CODECRAFT_VARIABLE_NAME_PREFIX, ResolvedTask, RevealTarget, Shell,
-    SpawnInTerminal, TaskContext, TaskId, VariableName, serde_helpers::non_empty_string_vec,
+    CODECRAFT_VARIABLE_NAME_PREFIX, ResolvedTask, RevealTarget, Shell, SpawnInTerminal,
+    TaskContext, TaskId, VariableName,
 };
 
 /// A template definition of a CodeCraft task to run.
@@ -58,11 +58,6 @@ pub struct TaskTemplate {
     /// * `on_success` — hide the terminal tab on task success only, otherwise behaves similar to `always`.
     #[serde(default)]
     pub hide: HideStrategy,
-    /// Represents the tags which this template attaches to.
-    /// Adding this removes this task from other UI and gives you ability to run it by tag.
-    #[serde(default, deserialize_with = "non_empty_string_vec")]
-    #[schemars(length(min = 1))]
-    pub tags: Vec<String>,
     /// Which shell to use when spawning the task.
     #[serde(default)]
     pub shell: Shell,
@@ -78,15 +73,6 @@ pub struct TaskTemplate {
     /// Hooks that this task runs when emitted.
     #[serde(default)]
     pub hooks: HashSet<TaskHook>,
-}
-
-#[derive(Deserialize, Eq, PartialEq, Clone, Debug)]
-/// Use to represent debug request type
-pub enum DebugArgsRequest {
-    /// launch (program, cwd) are stored in TaskTemplate as (command, cwd)
-    Launch,
-    /// Attach
-    Attach(AttachRequest),
 }
 
 /// What to do with the terminal pane and tab, after the command was started.
@@ -297,7 +283,6 @@ impl TaskTemplate {
                 shell: self.shell.clone(),
                 show_summary: self.show_summary,
                 show_command: self.show_command,
-                show_rerun: true,
                 save: self.save,
             },
         })

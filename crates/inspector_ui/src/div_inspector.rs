@@ -504,9 +504,7 @@ impl DivInspector {
             editor.set_show_line_numbers(false, cx);
             editor.set_show_code_actions(false, cx);
             editor.set_show_bookmarks(false, cx);
-            editor.set_show_breakpoints(false, cx);
             editor.set_show_git_diff_gutter(false, cx);
-            editor.set_show_runnables(false, cx);
             editor.disable_mouse_wheel_zoom();
             editor.set_minimap_visibility(MinimapVisibility::Disabled, window, cx);
             editor
@@ -799,7 +797,6 @@ mod tests {
                                     ..LanguageConfig::default()
                                 },
                                 queries: LanguageQueries::default(),
-                                context_provider: None,
                                 toolchain_provider: None,
                                 manifest_name: None,
                             })
@@ -1021,7 +1018,6 @@ mod tests {
         let mut expected = baseline.to_vec();
         expected.extend([
             paths::tasks_file().clone(),
-            paths::debug_scenarios_file().clone(),
             PathBuf::from(CODECRAFT_INSPECTOR_STYLE_JSON),
         ]);
         expected.sort();

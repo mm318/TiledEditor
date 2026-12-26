@@ -1402,13 +1402,13 @@ mod test {
         cx.simulate_keystrokes("c s b [");
         cx.assert_state(indoc! {"ˇ[ bracketed ]"}, Mode::Normal);
 
-        cx.set_state(indoc! {"(<ˇCodecraft>)"}, Mode::Normal);
+        cx.set_state(indoc! {"(<ˇCodeCraft>)"}, Mode::Normal);
         cx.simulate_keystrokes("c s b )");
         cx.assert_state(indoc! {"(ˇ(CodeCraft))"}, Mode::Normal);
 
         cx.set_state(
             indoc! {"
-                (<ˇCodecraft>)
+                (<ˇCodeCraft>)
                 (<ˇDeltaDB>)
             "},
             Mode::Normal,

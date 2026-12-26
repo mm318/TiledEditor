@@ -26,7 +26,6 @@
 .wrangler
 .perf-runs
 /assets/*licenses.*
-/crates/collab/seed.json
 /crates/theme/schemas/theme.json
 /crates/codecraft/resources/flatpak/flatpak-cargo-sources.json
 /crates/project_panel/benches/linux_repo_snapshot.txt
