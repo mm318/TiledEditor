@@ -70,8 +70,8 @@ PY
 target="$1-pc-windows-msvc"
 build=(corgi build --locked --release --no-incremental --target "$target")
 "${build[@]}" -p explorer_command --lib --no-default-features --features "$RELEASE_CHANNEL"
-"${build[@]}" -p codecraft -p cli -p auto_update_helper -p remote_server \
-    --bin codecraft --bin cli --bin auto-update-helper --bin remote-server
+"${build[@]}" -p codecraft -p cli -p explorer_extension_helper -p remote_server \
+    --bin codecraft --bin cli --bin explorer-extension-helper --bin remote-server
 
 cd "target/$target/release"
 # ARM Windows can emulate x64 binaries, so a successful launch isn't sufficient.
@@ -89,7 +89,7 @@ def debug_info(path):
     return variant["arch"], variant["debug_id"]
 
 expected = {"aarch64": 0xaa64, "x86_64": 0x8664}[sys.argv[1]]
-for name in ("codecraft.exe", "cli.exe", "auto-update-helper.exe", "remote-server.exe", "explorer_command.dll"):
+for name in ("codecraft.exe", "cli.exe", "explorer-extension-helper.exe", "remote-server.exe", "explorer_command.dll"):
     with open(name, "rb") as image:
         assert image.read(2) == b"MZ"
         image.seek(0x3c)

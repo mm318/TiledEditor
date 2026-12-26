@@ -20,14 +20,6 @@ pub struct OpenBrowser {
     pub url: Arc<str>,
 }
 
-/// Opens a codecraft:// URL within the application.
-#[derive(Clone, PartialEq, Deserialize, JsonSchema, Action)]
-#[action(namespace = codecraft)]
-#[serde(deny_unknown_fields)]
-pub struct OpenCodecraftUrl {
-    pub url: Arc<str>,
-}
-
 /// Opens the keymap to either add a keybinding or change an existing one
 #[derive(PartialEq, Clone, Default, Action, JsonSchema, Serialize, Deserialize)]
 #[action(namespace = codecraft, no_json, no_register)]
@@ -59,8 +51,6 @@ actions!(
         /// Opens the keymap editor.
         #[action(deprecated_aliases = ["codecraft_actions::OpenKeymapEditor"])]
         OpenKeymap,
-        /// Opens account settings.
-        OpenAccountSettings,
         /// Opens server settings.
         OpenServerSettings,
         /// Quits the application.
@@ -71,18 +61,12 @@ actions!(
         OpenDocs,
         /// Views open source licenses.
         OpenLicenses,
-        /// Opens the CodeCraft status page.
-        OpenStatusPage,
-        /// Opens the CodeCraft merch store.
-        GetMerch,
         /// Opens the telemetry log.
         OpenTelemetryLog,
         /// Opens the performance profiler.
         OpenPerformanceProfiler,
         /// Opens the onboarding view.
         OpenOnboarding,
-        /// Shows the auto-update notification for testing.
-        ShowUpdateNotification,
     ]
 );
 
@@ -400,18 +384,6 @@ pub mod project_panel {
     );
 }
 
-pub mod auto_update {
-    use gpui::actions;
-
-    actions!(
-        auto_update,
-        [
-            /// Checks for available updates.
-            Check,
-        ]
-    );
-}
-
 pub mod feedback {
     use gpui::actions;
 
@@ -565,8 +537,6 @@ pub mod agent {
             /// Opens the agent settings UI.
             #[action(deprecated_aliases = ["agent::OpenConfiguration"])]
             OpenSettings,
-            /// Resets the agent onboarding state.
-            ResetOnboarding,
             /// Starts a chat conversation with the agent.
             Chat,
             /// Toggles the language model selector dropdown.

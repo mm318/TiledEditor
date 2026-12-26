@@ -56,7 +56,7 @@ pub use worktree_store::{DeltaClone, WorktreePaths};
 
 use anyhow::{Context as _, Result, anyhow};
 use buffer_store::{BufferStore, BufferStoreEvent};
-use client::{Client, ProjectId, TypedEnvelope, UserStore, proto};
+use client::Client;
 use clock::ReplicaId;
 
 use collections::{BTreeSet, HashMap, HashSet, IndexSet};
@@ -93,9 +93,11 @@ use project_settings::{ProjectSettings, SettingsObserver, SettingsObserverEvent}
 #[cfg(target_os = "windows")]
 use remote::wsl_path_to_windows_path;
 use remote::{RemoteClient, RemoteConnectionIdentity, RemoteConnectionOptions};
+#[cfg(any(test, feature = "test-support"))]
+use rpc::AnyProtoClient;
 use rpc::{
-    AnyProtoClient, ErrorCode,
-    proto::{LanguageServerPromptResponse, REMOTE_SERVER_PROJECT_ID},
+    ErrorCode, TypedEnvelope,
+    proto::{self, LanguageServerPromptResponse, REMOTE_SERVER_PROJECT_ID},
 };
 use search::{SearchInputKind, SearchQuery, SearchResult};
 use search_history::SearchHistory;
@@ -186,6 +188,15 @@ pub enum ProjectHost<'a> {
     Remote(&'a RemoteConnectionOptions),
 }
 
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy)]
+pub struct ProjectId(pub u64);
+
+impl ProjectId {
+    pub fn to_proto(self) -> u64 {
+        self.0
+    }
+}
+
 /// Semantics-aware entity that is relevant to one or more [`Worktree`] with the files.
 /// `Project` is responsible for tasks and LSP queries, synchronizing worktree states accordingly.
 /// Maps [`Worktree`] entries with its own logic using [`ProjectEntryId`] and [`ProjectPath`] structs.
@@ -199,7 +210,6 @@ pub struct Project {
     bookmark_store: Entity<BookmarkStore>,
     client: Arc<Client>,
     task_store: Entity<TaskStore>,
-    user_store: Entity<UserStore>,
     fs: Arc<dyn Fs>,
     remote_client: Option<Entity<RemoteClient>>,
     git_store: Entity<GitStore>,
@@ -1116,7 +1126,6 @@ impl Project {
     pub fn local(
         client: Arc<Client>,
         node: Entity<ManagedResourceStore>,
-        user_store: Entity<UserStore>,
         languages: Arc<LanguageRegistry>,
         fs: Arc<dyn Fs>,
         env: Option<HashMap<String, String>>,
@@ -1253,7 +1262,6 @@ impl Project {
                 languages,
                 client,
                 task_store,
-                user_store,
                 settings_observer,
                 fs,
                 remote_client: None,
@@ -1286,7 +1294,6 @@ impl Project {
         remote: Entity<RemoteClient>,
         client: Arc<Client>,
         node: Entity<ManagedResourceStore>,
-        user_store: Entity<UserStore>,
         languages: Arc<LanguageRegistry>,
         fs: Arc<dyn Fs>,
         init_worktree_trust: bool,
@@ -1455,7 +1462,6 @@ impl Project {
                 languages,
                 client,
                 task_store,
-                user_store,
                 settings_observer,
                 fs,
                 remote_client: Some(remote.clone()),
@@ -1563,12 +1569,10 @@ impl Project {
         let clock = Arc::new(FakeSystemClock::new());
         let http_client = http_client::FakeHttpClient::with_404_response();
         let client = cx.update(|cx| client::Client::new(clock, http_client.clone(), cx));
-        let user_store = cx.new(|cx| UserStore::new(client.clone(), cx));
         let project = cx.update(|cx| {
             Project::local(
                 client,
                 cx.new(|_| ManagedResourceStore::default()),
-                user_store,
                 Arc::new(languages),
                 fs,
                 None,
@@ -1623,12 +1627,10 @@ impl Project {
         let clock = Arc::new(FakeSystemClock::new());
         let http_client = http_client::FakeHttpClient::with_404_response();
         let client = cx.update(|cx| client::Client::new(clock, http_client.clone(), cx));
-        let user_store = cx.new(|cx| UserStore::new(client.clone(), cx));
         let project = cx.update(|cx| {
             Project::local(
                 client,
                 cx.new(|_| ManagedResourceStore::default()),
-                user_store,
                 Arc::new(languages),
                 fs,
                 None,
@@ -1659,7 +1661,22 @@ impl Project {
         cx: &mut gpui::TestAppContext,
         server_cx: &mut gpui::TestAppContext,
     ) -> Entity<Project> {
-        let (options, _, _) = RemoteClient::fake_server(cx, server_cx);
+        for cx in [&mut *cx, &mut *server_cx] {
+            cx.update(|cx| {
+                if release_channel::ReleaseChannel::try_global(cx).is_none() {
+                    release_channel::init(semver::Version::new(0, 0, 0), cx);
+                }
+            });
+        }
+        let (options, server, _) = RemoteClient::fake_server(cx, server_cx);
+        let ping_handler = server_cx.new(|_| ());
+        server.add_request_handler(ping_handler.downgrade(), {
+            // The server only holds weak handles, so the handler keeps its own entity alive.
+            move |_, _: TypedEnvelope<proto::Ping>, _| {
+                let _ping_handler = &ping_handler;
+                async { Ok(proto::Ack {}) }
+            }
+        });
         let remote_client = RemoteClient::connect_mock(options, cx).await;
         cx.update(|cx| {
             let client = Client::new(
@@ -1667,12 +1684,10 @@ impl Project {
                 http_client::FakeHttpClient::with_404_response(),
                 cx,
             );
-            let user_store = cx.new(|cx| UserStore::new(client.clone(), cx));
             Project::remote(
                 remote_client,
                 client,
                 cx.new(|_| ManagedResourceStore::default()),
-                user_store,
                 Arc::new(LanguageRegistry::test(cx.background_executor().clone())),
                 fs::FakeFs::new(cx.background_executor().clone()),
                 false,
@@ -1760,11 +1775,6 @@ impl Project {
     #[inline]
     pub fn remote_client(&self) -> Option<Entity<RemoteClient>> {
         self.remote_client.clone()
-    }
-
-    #[inline]
-    pub fn user_store(&self) -> Entity<UserStore> {
-        self.user_store.clone()
     }
 
     #[inline]

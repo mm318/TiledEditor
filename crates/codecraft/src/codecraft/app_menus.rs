@@ -67,7 +67,6 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
             disabled: false,
             items: vec![
                 MenuItem::action("About CodeCraft", codecraft_actions::About),
-                MenuItem::action("Check for Updates", auto_update::Check),
                 MenuItem::separator(),
                 MenuItem::submenu(Menu::new("Settings").items([
                     MenuItem::action("Open Settings", codecraft_actions::OpenSettings),
@@ -283,10 +282,6 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
             name: "Help".into(),
             disabled: false,
             items: vec![
-                MenuItem::action(
-                    "View Release Notes Locally",
-                    auto_update_ui::ViewReleaseNotesLocally,
-                ),
                 MenuItem::action("View Telemetry", codecraft_actions::OpenTelemetryLog),
                 MenuItem::action("View Dependency Licenses", codecraft_actions::OpenLicenses),
                 MenuItem::action("Show Welcome", onboarding::ShowWelcome),

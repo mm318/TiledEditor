@@ -85,7 +85,6 @@ pub async fn open_test_workspace(
         project::Project::local(
             app_state.client.clone(),
             app_state.managed_resources.clone(),
-            app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
             None,

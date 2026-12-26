@@ -1,10 +1,10 @@
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder};
 use anyhow::{Ok, Result};
-use client::proto;
 use fancy_regex::{Captures, Expander, Regex, RegexBuilder};
 use gpui::Entity;
 use itertools::Itertools as _;
 use language::{Buffer, BufferSnapshot, CharKind};
+use rpc::proto;
 use smol::future::yield_now;
 use std::{
     borrow::Cow,

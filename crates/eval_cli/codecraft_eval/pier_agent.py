@@ -190,9 +190,6 @@ class CodecraftPierAgent(BaseInstalledAgent):
             parts.append(
                 f"--instruction-suffix-file {shlex.quote(instruction_suffix_file)}"
             )
-        staff = self._get_env("EVAL_CLI_STAFF")
-        if staff and staff.lower() == "false":
-            parts.append("--no-staff")
         reasoning_effort = self._get_env("EVAL_CLI_REASONING_EFFORT")
         if reasoning_effort:
             parts.append(f"--reasoning-effort {shlex.quote(reasoning_effort)}")

@@ -3172,7 +3172,6 @@ mod tests {
 
         crate::tests::init_test(cx);
         cx.update(|cx| {
-            cx.update_flags(true, vec!["sandboxing".to_string()]);
             let mut settings = agent_settings::AgentSettings::get_global(cx).clone();
             settings.tool_permissions.default = settings::ToolPermissionMode::Allow;
             settings.tool_permissions.tools.remove(TerminalTool::NAME);
@@ -3269,7 +3268,6 @@ mod tests {
 
         crate::tests::init_test(cx);
         cx.update(|cx| {
-            cx.update_flags(true, vec!["sandboxing".to_string()]);
             let mut settings = agent_settings::AgentSettings::get_global(cx).clone();
             settings.tool_permissions.default = settings::ToolPermissionMode::Allow;
             settings.tool_permissions.tools.remove(TerminalTool::NAME);
@@ -3380,7 +3378,6 @@ mod tests {
         // settings.json that doesn't grant the path — e.g. after the user
         // removed it).
         cx.update(|cx| {
-            cx.update_flags(true, vec!["sandboxing".to_string()]);
             let mut settings = agent_settings::AgentSettings::get_global(cx).clone();
             settings.tool_permissions.default = settings::ToolPermissionMode::Allow;
             settings.tool_permissions.tools.remove(TerminalTool::NAME);
@@ -3502,11 +3499,8 @@ mod tests {
         crate::ToolCallEventStreamReceiver,
         std::rc::Rc<crate::tests::FakeThreadEnvironment>,
     ) {
-        use feature_flags::FeatureFlagAppExt as _;
-
         crate::tests::init_test(cx);
         cx.update(|cx| {
-            cx.update_flags(true, vec!["sandboxing".to_string()]);
             let mut settings = agent_settings::AgentSettings::get_global(cx).clone();
             settings.tool_permissions.default = settings::ToolPermissionMode::Allow;
             settings.tool_permissions.tools.remove(TerminalTool::NAME);

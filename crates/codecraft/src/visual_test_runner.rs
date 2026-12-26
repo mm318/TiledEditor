@@ -213,12 +213,7 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
             wrap_div_with_search_actions: search::buffer_search::register_pane_search_actions,
         });
         language_model::init(cx);
-        client::RefreshLlmTokenListener::register(
-            app_state.client.clone(),
-            app_state.user_store.clone(),
-            cx,
-        );
-        language_models::init(app_state.user_store.clone(), app_state.client.clone(), cx);
+        language_models::init(app_state.client.clone(), cx);
         project::AgentRegistryStore::init_global(
             cx,
             app_state.fs.clone(),
@@ -254,7 +249,6 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
         project::Project::local(
             app_state.client.clone(),
             app_state.managed_resources.clone(),
-            app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
             None,
@@ -943,7 +937,6 @@ fn init_app_state(cx: &mut App) -> Arc<AppState> {
     let http_client = http_client::FakeHttpClient::with_404_response();
     let client = client::Client::new(clock, http_client, cx);
     let session = cx.new(|cx| session::AppSession::new(Session::test(), cx));
-    let user_store = cx.new(|cx| client::UserStore::new(client.clone(), cx));
     let workspace_store = cx.new(|_| workspace::WorkspaceStore::default());
 
     theme_settings::init(theme::LoadThemes::JustBase, cx);
@@ -954,7 +947,6 @@ fn init_app_state(cx: &mut App) -> Arc<AppState> {
         managed_resources: AppState::create_managed_resources(fs.clone(), cx),
         fs,
         languages,
-        user_store,
         workspace_store,
         build_window_options: |_, _| Default::default(),
         session,
@@ -988,7 +980,6 @@ fn run_settings_ui_subpage_visual_tests(
         project::Project::local(
             app_state.client.clone(),
             app_state.managed_resources.clone(),
-            app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
             None,
@@ -1197,7 +1188,6 @@ fn run_agent_thread_view_test(
         project::Project::local(
             app_state.client.clone(),
             app_state.managed_resources.clone(),
-            app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
             None,
@@ -1523,7 +1513,6 @@ fn run_tool_permissions_visual_tests(
         project::Project::local(
             app_state.client.clone(),
             app_state.managed_resources.clone(),
-            app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
             None,
@@ -1729,7 +1718,6 @@ fn run_multi_workspace_sidebar_visual_tests(
         project::Project::local(
             app_state.client.clone(),
             app_state.managed_resources.clone(),
-            app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
             None,
@@ -1745,7 +1733,6 @@ fn run_multi_workspace_sidebar_visual_tests(
         project::Project::local(
             app_state.client.clone(),
             app_state.managed_resources.clone(),
-            app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
             None,
@@ -2513,7 +2500,6 @@ fn create_project_with_worktree(
         project::Project::local(
             app_state.client.clone(),
             app_state.managed_resources.clone(),
-            app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
             None,
@@ -2701,10 +2687,6 @@ fn run_sidebar_duplicate_project_names_visual_tests(
     std::fs::create_dir_all(&foo_codecraft)?;
     std::fs::create_dir_all(&bar_codecraft)?;
     std::fs::create_dir_all(&baz_codecraft)?;
-
-    cx.update(|cx| {
-        cx.update_flags(true, vec!["agent-v2".to_string()]);
-    });
 
     let mut has_baseline_update = None;
 

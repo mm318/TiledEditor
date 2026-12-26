@@ -1,4 +1,7 @@
-use std::io::Write;
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 use crate::{
     RemoteArch, RemoteOs, RemotePlatform,
@@ -11,6 +14,7 @@ use futures::{
     channel::mpsc::{Sender, UnboundedReceiver, UnboundedSender},
 };
 use gpui::{AppContext as _, AsyncApp, Task};
+use release_channel::ReleaseChannel;
 use rpc::proto::Envelope;
 use util::command::Child;
 
@@ -256,6 +260,62 @@ fn handle_rpc_messages_over_child_process_stdio(
             Err(error) => Err(error),
         }
     })
+}
+
+/// Returns the local remote server binary that has to be uploaded to a host, or
+/// `None` when the host already has an up-to-date one.
+///
+/// Dev builds all share one file name on the host, so for them an existing
+/// binary may be stale and gets replaced whenever a local one is available.
+async fn local_server_binary_to_upload(
+    platform: &crate::RemotePlatform,
+    release_channel: ReleaseChannel,
+    binary_exists_on_server: bool,
+) -> Result<Option<PathBuf>> {
+    if binary_exists_on_server && release_channel != ReleaseChannel::Dev {
+        return Ok(None);
+    }
+    match find_local_server_binary(platform).await {
+        Ok(path) => Ok(Some(path)),
+        Err(_) if binary_exists_on_server => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+async fn find_local_server_binary(platform: &crate::RemotePlatform) -> Result<PathBuf> {
+    if let Some(path) = std::env::var_os("CODECRAFT_COPY_REMOTE_SERVER") {
+        return Ok(PathBuf::from(path));
+    }
+
+    let file_name = format!(
+        "codecraft-remote-server-{}-{}.{}",
+        platform.os,
+        platform.arch,
+        if platform.os.is_windows() {
+            "zip"
+        } else {
+            "gz"
+        }
+    );
+    let bundled_path = std::env::current_exe()?
+        .parent()
+        .and_then(Path::parent)
+        .map(|app_dir| app_dir.join("lib").join("remote_servers").join(&file_name));
+    let user_path = paths::remote_servers_dir().join(&file_name);
+
+    for path in bundled_path.iter().chain([&user_path]) {
+        if smol::fs::metadata(path).await.is_ok() {
+            return Ok(path.clone());
+        }
+    }
+
+    anyhow::bail!(
+        "no remote server binary for {} {} found on this machine. \
+         Build one with the bundle script for that platform and copy it to {}",
+        platform.os,
+        platform.arch,
+        user_path.display()
+    )
 }
 
 #[cfg(any(debug_assertions, feature = "build-remote-server-binary"))]

@@ -1,5 +1,6 @@
 pub mod git_traversal;
 
+use crate::ProjectId;
 use crate::{
     Project, ProjectEnvironment, ProjectItem, ProjectPath,
     buffer_store::{BufferStore, BufferStoreEvent},
@@ -14,7 +15,6 @@ use askpass::{AskPassDelegate, EncryptedPassword, IKnowWhatIAmDoingAndIHaveReadT
 use buffer_diff::{
     BufferDiff, DiffHunk, DiffHunkSecondaryStatus, DiffOperations, PendingHunk, PendingSense,
 };
-use client::ProjectId;
 use collections::HashMap;
 use file_content::{decode_text, encode_text};
 use fs::{Fs, RemoveOptions};

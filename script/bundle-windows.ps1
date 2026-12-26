@@ -176,13 +176,13 @@ function GenerateLicenses {
 
 function BuildCodecraftAndItsFriends {
     Write-Output "Building CodeCraft and its friends, for channel: $channel"
-    # Build codecraft.exe, cli.exe and auto-update-helper.exe
+    # Build codecraft.exe, cli.exe and explorer-extension-helper.exe
     if (-not $prebuilt) {
-        cargo --config .cargo/bundle-config.toml build --release --package codecraft --package cli --package auto_update_helper --target $target
+        cargo --config .cargo/bundle-config.toml build --release --package codecraft --package cli --package explorer_extension_helper --target $target
     }
     Copy-Item -Path ".\$CargoOutDir\codecraft.exe" -Destination "$innoDir\CodeCraft.exe" -Force
     Copy-Item -Path ".\$CargoOutDir\cli.exe" -Destination "$innoDir\cli.exe" -Force
-    Copy-Item -Path ".\$CargoOutDir\auto-update-helper.exe" -Destination "$innoDir\auto_update_helper.exe" -Force
+    Copy-Item -Path ".\$CargoOutDir\explorer-extension-helper.exe" -Destination "$innoDir\explorer_extension_helper.exe" -Force
 }
 
 function Assert-ReleaseSignature([string]$Path) {
@@ -221,7 +221,7 @@ function ZipCodecraftAndItsFriendsDebug {
     $items = @(
         ".\$CargoOutDir\codecraft.pdb",
         ".\$CargoOutDir\cli.pdb",
-        ".\$CargoOutDir\auto_update_helper.pdb",
+        ".\$CargoOutDir\explorer_extension_helper.pdb",
         ".\$CargoOutDir\remote_server.pdb"
     )
     if ($explorerCommandClsid) {
@@ -297,7 +297,7 @@ function SignCodecraftAndItsFriends {
         return
     }
 
-    $files = "$innoDir\CodeCraft.exe,$innoDir\cli.exe,$innoDir\auto_update_helper.exe"
+    $files = "$innoDir\CodeCraft.exe,$innoDir\cli.exe,$innoDir\explorer_extension_helper.exe"
     if ($explorerCommandClsid) {
         $files += ",$innoDir\appx\explorer_command.dll,$innoDir\appx\CodeCraft.appx"
     }
@@ -320,7 +320,7 @@ function DownloadConpty {
 function CollectFiles {
     Move-Item -Path "$innoDir\cli.exe" -Destination "$innoDir\bin\codecraft.exe" -Force
     Move-Item -Path "$innoDir\codecraft.sh" -Destination "$innoDir\bin\codecraft" -Force
-    Move-Item -Path "$innoDir\auto_update_helper.exe" -Destination "$innoDir\tools\auto_update_helper.exe" -Force
+    Move-Item -Path "$innoDir\explorer_extension_helper.exe" -Destination "$innoDir\tools\explorer_extension_helper.exe" -Force
     if($Architecture -eq "aarch64") {
         New-Item -Type Directory -Path "$innoDir\arm64" -Force
         Move-Item -Path ".\conpty\build\native\runtimes\arm64\OpenConsole.exe" -Destination "$innoDir\arm64\OpenConsole.exe" -Force

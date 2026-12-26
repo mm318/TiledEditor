@@ -19,7 +19,6 @@ default = []
 [dependencies]
 anyhow.workspace = true
 client.workspace = true
-cloud_api_types.workspace = true
 collections.workspace = true
 component.workspace = true
 db.workspace = true
@@ -28,6 +27,7 @@ fs.workspace = true
 fuzzy.workspace = true
 gpui.workspace = true
 menu.workspace = true
+language_model.workspace = true
 notifications.workspace = true
 picker.workspace = true
 project.workspace = true

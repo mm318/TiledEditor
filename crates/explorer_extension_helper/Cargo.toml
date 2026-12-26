@@ -1,5 +1,5 @@
 [package]
-name = "auto_update_helper"
+name = "explorer_extension_helper"
 version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
@@ -9,8 +9,8 @@ license = "GPL-3.0-or-later"
 workspace = true
 
 [[bin]]
-name = "auto-update-helper"
-path = "src/auto_update_helper.rs"
+name = "explorer-extension-helper"
+path = "src/explorer_extension_helper.rs"
 doctest = false
 
 [target.'cfg(target_os = "windows")'.dependencies]
@@ -21,13 +21,8 @@ url.workspace = true
 windows = { workspace = true, features = [
     "Foundation",
     "Management_Deployment",
-    "Win32_System_RestartManager",
     "Win32_System_WinRT",
-    "Win32_UI_Controls",
 ] }
-
-[target.'cfg(target_os = "windows")'.dev-dependencies]
-tempfile.workspace = true
 
 [build-dependencies]
 windows_resources.workspace = true

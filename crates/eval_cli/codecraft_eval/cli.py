@@ -515,15 +515,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--suite-id", help="Explicit suite id for multi-benchmark runs"
     )
     run_cmd.add_argument(
-        "--staff",
-        action="store_true",
-        help=(
-            "Run the agent with staff mode ON (default OFF). Staff mode enables "
-            "the sandboxed terminal, which hangs inside Modal sandboxes, so keep "
-            "it off for remote runs."
-        ),
-    )
-    run_cmd.add_argument(
         "-y",
         "--yes",
         action="store_true",

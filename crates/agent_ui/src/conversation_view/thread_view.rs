@@ -20,11 +20,10 @@ use agent::{
 };
 use agent_settings::UserAgentsMd;
 use agent_skills::MAX_SKILL_DESCRIPTION_LEN;
-use cloud_api_types::{SubmitAgentThreadFeedbackBody, SubmitAgentThreadFeedbackCommentsBody};
 use editor::actions::OpenExcerpts;
 use sandbox::{SandboxFsPolicy, SandboxNetPolicy, SandboxPolicy};
 
-use crate::completion_provider::{AvailableSkill, PromptLocalCommand, pluralize};
+use crate::completion_provider::{AvailableSkill, pluralize};
 use crate::message_editor::SharedSessionCapabilities;
 use crate::ui::{
     SandboxGroup, SandboxRow, SandboxSection, SandboxStatusTooltip, TerminalSandboxWarning,
@@ -39,12 +38,11 @@ use gpui::TaskExt;
 use heapless::Vec as ArrayVec;
 use itertools::Itertools;
 use language_model::{
-    FastModeConfirmation, LanguageModel, LanguageModelEffortLevel, LanguageModelId,
-    LanguageModelProvider, LanguageModelProviderId, LanguageModelRegistry, Speed,
+    FastModeConfirmation, LanguageModelEffortLevel, LanguageModelId, LanguageModelProvider,
+    LanguageModelProviderId, LanguageModelRegistry, Speed,
 };
 use notifications::status_toast::StatusToast;
 use project::ResolvedPath;
-use settings::update_settings_file_with_completion;
 use ui::{
     ButtonLike, CalloutBorderPosition, Checkbox, Indicator, SpinnerLabel, SpinnerVariant,
     SplitButton, SplitButtonStyle, Tab, ToggleState,
@@ -74,8 +72,6 @@ pub(super) fn subagent_label(thread: &AcpThread) -> SharedString {
 /// Most agents echo an accepted prompt almost immediately, so the in-flight status row
 /// only appears for submissions that stay unsettled long enough to be worth reporting.
 pub(crate) const UNSETTLED_SUBMISSION_REVEAL_DELAY: Duration = Duration::from_secs(1);
-
-const DATA_RETENTION_LEARN_MORE_URL: &str = "https://support.claude.com/en/articles/15425996-data-retention-practices-for-mythos-class-models";
 
 pub(super) struct ThreadRecovery {
     pub session_id: acp_v2::SessionId,
@@ -128,157 +124,6 @@ impl ThreadRecovery {
                 .map(|submission| (submission.content.as_ref(), &submission.state))
                 .collect(),
         })?)
-    }
-}
-
-#[derive(Default)]
-struct ThreadFeedbackState {
-    feedback: Option<ThreadFeedback>,
-    comments_editor: Option<Entity<Editor>>,
-}
-
-impl ThreadFeedbackState {
-    pub fn submit(
-        &mut self,
-        thread: Entity<AcpThread>,
-        feedback: ThreadFeedback,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let Some(telemetry) = thread.read(cx).connection().telemetry() else {
-            return;
-        };
-
-        let project = thread.read(cx).project().read(cx);
-        let client = project.client();
-        let user_store = project.user_store();
-        let organization = user_store.read(cx).current_organization();
-
-        if self.feedback == Some(feedback) {
-            return;
-        }
-
-        self.feedback = Some(feedback);
-        match feedback {
-            ThreadFeedback::Positive => {
-                self.comments_editor = None;
-            }
-            ThreadFeedback::Negative => {
-                self.comments_editor = Some(Self::build_feedback_comments_editor(window, cx));
-            }
-        }
-        let session_id = thread.read(cx).session_id().clone();
-        let parent_session_id = thread.read(cx).parent_session_id().cloned();
-        let agent_telemetry_id = thread.read(cx).connection().telemetry_id();
-        let task = telemetry.thread_data(&session_id, cx);
-        let rating = match feedback {
-            ThreadFeedback::Positive => "positive",
-            ThreadFeedback::Negative => "negative",
-        };
-        cx.background_spawn(async move {
-            let organization_id = organization
-                .map(|organization| organization.id.clone())
-                .context("no organization selected")?;
-            let thread = task.await?;
-
-            client
-                .cloud_client()
-                .submit_agent_feedback(SubmitAgentThreadFeedbackBody {
-                    organization_id,
-                    agent: agent_telemetry_id.to_string(),
-                    session_id: session_id.to_string(),
-                    parent_session_id: parent_session_id.map(|id| id.to_string()),
-                    rating: rating.to_string(),
-                    thread,
-                })
-                .await?;
-
-            anyhow::Ok(())
-        })
-        .detach_and_log_err(cx);
-    }
-
-    pub fn submit_comments(&mut self, thread: Entity<AcpThread>, cx: &mut App) {
-        let Some(telemetry) = thread.read(cx).connection().telemetry() else {
-            return;
-        };
-
-        let Some(comments) = self
-            .comments_editor
-            .as_ref()
-            .map(|editor| editor.read(cx).text(cx))
-            .filter(|text| !text.trim().is_empty())
-        else {
-            return;
-        };
-
-        self.comments_editor.take();
-
-        let project = thread.read(cx).project().read(cx);
-        let client = project.client();
-        let user_store = project.user_store();
-        let organization = user_store.read(cx).current_organization();
-
-        let session_id = thread.read(cx).session_id().clone();
-        let agent_telemetry_id = thread.read(cx).connection().telemetry_id();
-        let task = telemetry.thread_data(&session_id, cx);
-        cx.background_spawn(async move {
-            let organization_id = organization
-                .map(|organization| organization.id.clone())
-                .context("no organization selected")?;
-            let thread = task.await?;
-
-            client
-                .cloud_client()
-                .submit_agent_feedback_comments(SubmitAgentThreadFeedbackCommentsBody {
-                    organization_id,
-                    agent: agent_telemetry_id.to_string(),
-                    session_id: session_id.to_string(),
-                    comments,
-                    thread,
-                })
-                .await?;
-
-            anyhow::Ok(())
-        })
-        .detach_and_log_err(cx);
-    }
-
-    pub fn clear(&mut self) {
-        *self = Self::default()
-    }
-
-    pub fn dismiss_comments(&mut self) {
-        self.comments_editor.take();
-    }
-
-    fn build_feedback_comments_editor(window: &mut Window, cx: &mut App) -> Entity<Editor> {
-        let buffer = cx.new(|cx| {
-            let empty_string = String::new();
-            MultiBuffer::singleton(cx.new(|cx| Buffer::local(empty_string, cx)), cx)
-        });
-
-        let editor = cx.new(|cx| {
-            let mut editor = Editor::new(
-                editor::EditorMode::AutoHeight {
-                    min_lines: 1,
-                    max_lines: Some(4),
-                },
-                buffer,
-                None,
-                window,
-                cx,
-            );
-            editor.set_placeholder_text(
-                "What went wrong? Share your feedback so we can improve.",
-                window,
-                cx,
-            );
-            editor
-        });
-
-        editor.read(cx).focus_handle(cx).focus(window, cx);
-        editor
     }
 }
 
@@ -757,7 +602,6 @@ pub struct ThreadView {
     pub thread_error_markdown: Option<Entity<Markdown>>,
     pub token_limit_callout_dismissed: bool,
     pub last_token_limit_telemetry: Option<acp_thread::TokenUsageRatio>,
-    thread_feedback: ThreadFeedbackState,
     pub list_state: ListState,
     pub session_capabilities: SharedSessionCapabilities,
     pub expanded_tool_call_raw_inputs: HashSet<acp_v2::ToolCallId>,
@@ -1373,7 +1217,6 @@ impl ThreadView {
             thread_error_markdown: None,
             token_limit_callout_dismissed: false,
             last_token_limit_telemetry: None,
-            thread_feedback: Default::default(),
             expanded_tool_call_raw_inputs: HashSet::default(),
             collapsed_sandbox_authorization_details: HashSet::default(),
             collapsed_sandbox_network_details: HashSet::default(),
@@ -1510,46 +1353,9 @@ impl ThreadView {
             }
             MessageEditorEvent::LostFocus => {}
             MessageEditorEvent::SlashAutocompleteOpened => {}
-            MessageEditorEvent::LocalCommandInvoked(command) => {
-                self.run_local_command(*command, window, cx);
-            }
             MessageEditorEvent::InputAttempted { .. } => {}
             MessageEditorEvent::Edited => {}
         }
-    }
-
-    fn run_local_command(
-        &mut self,
-        command: PromptLocalCommand,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match command {
-            PromptLocalCommand::ThumbsUp => {
-                self.handle_feedback_click(ThreadFeedback::Positive, window, cx);
-                self.show_local_command_toast("Thanks for your feedback!", cx);
-            }
-            PromptLocalCommand::ThumbsDown => {
-                self.handle_feedback_click(ThreadFeedback::Negative, window, cx);
-            }
-        }
-    }
-
-    fn show_local_command_toast(&self, message: impl Into<SharedString>, cx: &mut Context<Self>) {
-        // Shown after positive feedback, replacing the inline button state.
-        let Some(workspace) = self.workspace.upgrade() else {
-            return;
-        };
-        workspace.update(cx, |workspace, cx| {
-            let toast = StatusToast::new(message, cx, |this, _cx| {
-                this.icon(
-                    Icon::new(IconName::Check)
-                        .size(IconSize::Small)
-                        .color(Color::Success),
-                )
-            });
-            workspace.toggle_status_toast(toast, cx);
-        });
     }
 
     pub(crate) fn as_native_connection(
@@ -1702,7 +1508,6 @@ impl ThreadView {
             }
             ViewEvent::MessageEditorEvent(_editor, MessageEditorEvent::SlashAutocompleteOpened) => {
             }
-            ViewEvent::MessageEditorEvent(_editor, MessageEditorEvent::LocalCommandInvoked(_)) => {}
             ViewEvent::MessageEditorEvent(_editor, MessageEditorEvent::Edited) => {}
             ViewEvent::MessageEditorEvent(_editor, MessageEditorEvent::InputAttempted { .. }) => {}
             ViewEvent::OpenDiffLocation {
@@ -2410,7 +2215,6 @@ impl ThreadView {
         // reads the editor lazily, so clearing first would wipe the contents.
         let contents = self.resolve_message_contents(&message_editor, cx);
         self.thread_error.take();
-        self.thread_feedback.clear();
         self.editing_message.take();
 
         cx.spawn_in(window, async move |this, cx| {
@@ -2465,7 +2269,6 @@ impl ThreadView {
         let contents = self.resolve_message_contents(&message_editor, cx);
 
         self.thread_error.take();
-        self.thread_feedback.clear();
         self.editing_message.take();
         // Sending a message is active engagement: un-freeze the queue if it
         // was paused by a manual stop.
@@ -2748,12 +2551,6 @@ impl ThreadView {
     fn emit_thread_error_telemetry(&self, error: &ThreadError, cx: &mut Context<Self>) {
         let (error_kind, acp_error_code, message): (&str, Option<SharedString>, SharedString) =
             match error {
-                ThreadError::CodecraftPaymentRequired => (
-                    "payment_required",
-                    None,
-                    "You reached your free usage limit. Upgrade to CodeCraft Pro for more prompts."
-                        .into(),
-                ),
                 ThreadError::Refusal => {
                     let model_or_agent_name = self.current_model_name(cx);
                     let message = format!(
@@ -2761,13 +2558,6 @@ impl ThreadView {
                         model_or_agent_name
                     );
                     ("refusal", None, message.into())
-                }
-                ThreadError::DataRetentionConsentRequired => {
-                    let message = format!(
-                        "{} is not available with Zero Data Retention.",
-                        self.current_model_name(cx)
-                    );
-                    ("data_retention_consent_required", None, message.into())
                 }
                 ThreadError::AuthenticationRequired(message) => {
                     ("authentication_required", None, message.clone())
@@ -2970,7 +2760,6 @@ impl ThreadView {
                         return Err(error);
                     }
                     this.update_in(cx, |this, window, cx| {
-                        this.thread_feedback.clear();
                         this.message_queue.resume();
                         cx.emit(AcpThreadViewEvent::Interacted);
                         this.activation_focus_handle(cx).focus(window, cx);
@@ -8285,8 +8074,6 @@ impl ThreadView {
 
         let is_assistant = matches!(entry, AgentThreadEntry::AssistantMessage(_));
 
-        let comments_editor = self.thread_feedback.comments_editor.clone();
-
         let primary = if is_thread_bottom {
             v_flex()
                 .w_full()
@@ -8298,9 +8085,6 @@ impl ThreadView {
                         ThreadControlsPosition::ThreadBottom,
                         cx,
                     ))
-                })
-                .when_some(comments_editor, |this, editor| {
-                    this.child(Self::render_feedback_feedback_editor(editor, cx))
                 })
                 .into_any_element()
         } else {
@@ -8426,48 +8210,6 @@ impl ThreadView {
         )
     }
 
-    fn render_feedback_feedback_editor(editor: Entity<Editor>, cx: &Context<Self>) -> Div {
-        h_flex()
-            .key_context("AgentFeedbackMessageEditor")
-            .on_action(cx.listener(move |this, _: &menu::Cancel, _, cx| {
-                this.thread_feedback.dismiss_comments();
-                cx.notify();
-            }))
-            .on_action(cx.listener(move |this, _: &menu::Confirm, _window, cx| {
-                this.submit_feedback_message(cx);
-            }))
-            .p_2()
-            .mb_2()
-            .mx_5()
-            .gap_1()
-            .rounded_md()
-            .border_1()
-            .border_color(cx.theme().colors().border)
-            .bg(cx.theme().colors().editor_background)
-            .child(div().w_full().child(editor))
-            .child(
-                h_flex()
-                    .child(
-                        IconButton::new("dismiss-feedback-message", IconName::Close)
-                            .icon_color(Color::Error)
-                            .icon_size(IconSize::XSmall)
-                            .shape(ui::IconButtonShape::Square)
-                            .on_click(cx.listener(move |this, _, _window, cx| {
-                                this.thread_feedback.dismiss_comments();
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        IconButton::new("submit-feedback-message", IconName::Return)
-                            .icon_size(IconSize::XSmall)
-                            .shape(ui::IconButtonShape::Square)
-                            .on_click(cx.listener(move |this, _, _window, cx| {
-                                this.submit_feedback_message(cx);
-                            })),
-                    ),
-            )
-    }
-
     /// A turn ends when no further assistant output (message or tool call)
     /// follows before the next user message, and it's finalized once a user
     /// message follows it.
@@ -8585,64 +8327,6 @@ impl ThreadView {
             })
             .flatten();
 
-        let feedback_buttons = is_thread_bottom
-            .then(|| {
-                (self.is_subagent() && self.is_thread_feedback_enabled(cx)).then(|| {
-                    let feedback = self.thread_feedback.feedback;
-                    let tooltip_meta =
-                        "Rating the thread sends all of your current conversation to the CodeCraft team.";
-
-                    h_flex()
-                        .child(
-                            IconButton::new("feedback-thumbs-up", IconName::ThumbsUp)
-                                .icon_size(IconSize::Small)
-                                .icon_color(match feedback {
-                                    Some(ThreadFeedback::Positive) => Color::Accent,
-                                    _ => Color::Muted,
-                                })
-                                .tooltip(move |window, cx| match feedback {
-                                    Some(ThreadFeedback::Positive) => {
-                                        Tooltip::text("Thanks for your feedback!")(window, cx)
-                                    }
-                                    _ => Tooltip::with_meta(
-                                        "Helpful Response",
-                                        None,
-                                        tooltip_meta,
-                                        cx,
-                                    ),
-                                })
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.handle_feedback_click(ThreadFeedback::Positive, window, cx);
-                                })),
-                        )
-                        .child(
-                            IconButton::new("feedback-thumbs-down", IconName::ThumbsDown)
-                                .icon_size(IconSize::Small)
-                                .icon_color(match feedback {
-                                    Some(ThreadFeedback::Negative) => Color::Accent,
-                                    _ => Color::Muted,
-                                })
-                                .tooltip(move |window, cx| match feedback {
-                                    Some(ThreadFeedback::Negative) => Tooltip::text(
-                                        "We appreciate your feedback and will use it to improve in the future.",
-                                    )(
-                                        window, cx
-                                    ),
-                                    _ => Tooltip::with_meta(
-                                        "Not Helpful Response",
-                                        None,
-                                        tooltip_meta,
-                                        cx,
-                                    ),
-                                })
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.handle_feedback_click(ThreadFeedback::Negative, window, cx);
-                                })),
-                        )
-                })
-            })
-            .flatten();
-
         let separator_dots = || {
             Label::new("•")
                 .size(LabelSize::Small)
@@ -8673,47 +8357,10 @@ impl ThreadView {
                     )
                 },
             )
-            .when_some(feedback_buttons, |this, buttons| this.child(buttons))
             .when_some(copy_response_button, |this, button| this.child(button))
             .child(scroll_to_recent_user_prompt)
             .when_some(scroll_to_top, |this, button| this.child(button))
             .into_any_element()
-    }
-
-    fn is_thread_feedback_enabled(&self, cx: &App) -> bool {
-        util::maybe!({
-            let project = self.thread.read(cx).project().read(cx);
-            let user_store = project.user_store();
-            if let Some(configuration) = user_store.read(cx).current_organization_configuration() {
-                if !configuration.is_agent_thread_feedback_enabled {
-                    return false;
-                }
-            }
-
-            AgentSettings::get_global(cx).enable_feedback
-                && self.thread.read(cx).connection().telemetry().is_some()
-        })
-    }
-
-    // The local slash commands the message editor should currently expose.
-    // Kept in sync with the availability of the corresponding actions via
-    // `sync_local_commands`.
-    fn available_local_commands(&self, cx: &App) -> Vec<PromptLocalCommand> {
-        let mut commands = Vec::new();
-
-        if self.is_thread_feedback_enabled(cx) {
-            commands.push(PromptLocalCommand::ThumbsUp);
-            commands.push(PromptLocalCommand::ThumbsDown);
-        }
-
-        commands
-    }
-
-    // Pushes the current set of available local commands to the message
-    // editor so they appear in its slash-command popup.
-    pub(crate) fn sync_local_commands(&self, cx: &App) {
-        let commands = self.available_local_commands(cx);
-        self.message_editor.read(cx).set_local_commands(commands);
     }
 
     fn render_request_elicitations(&self, cx: &Context<Self>) -> Vec<AnyElement> {
@@ -8767,23 +8414,6 @@ impl ThreadView {
             item_ix: entry_ix,
             offset_in_item: px(0.),
         });
-        cx.notify();
-    }
-
-    fn handle_feedback_click(
-        &mut self,
-        feedback: ThreadFeedback,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.thread_feedback
-            .submit(self.thread.clone(), feedback, window, cx);
-        cx.notify();
-    }
-
-    fn submit_feedback_message(&mut self, cx: &mut Context<Self>) {
-        let thread = self.thread.clone();
-        self.thread_feedback.submit_comments(thread, cx);
         cx.notify();
     }
 
@@ -13165,14 +12795,8 @@ impl ThreadView {
                 self.render_any_thread_error(message.clone(), protocol_version, window, cx)
             }
             ThreadError::Refusal => self.render_refusal_error(cx),
-            ThreadError::DataRetentionConsentRequired => {
-                self.render_data_retention_consent_error(cx)
-            }
             ThreadError::AuthenticationRequired(error) => {
                 self.render_authentication_required_error(error.clone(), cx)
-            }
-            ThreadError::CodecraftPaymentRequired => {
-                self.render_codecraft_payment_required_error(cx)
             }
             ThreadError::RateLimitExceeded { provider } => self.render_error_callout(
                 "Rate Limit Reached",
@@ -13305,53 +12929,6 @@ impl ThreadView {
                     .gap_0p5()
                     .child(self.authenticate_button(cx))
                     .child(self.create_copy_button(error)),
-            )
-            .dismiss_action(self.dismiss_error_button(cx))
-    }
-
-    fn render_codecraft_payment_required_error(&self, cx: &mut Context<Self>) -> Callout {
-        const ERROR_MESSAGE: &str =
-            "You reached your free usage limit. Upgrade to CodeCraft Pro for more prompts.";
-        const PLAN_WITHOUT_HOSTED_MODELS_ERROR_MESSAGE: &str = "Your organization's plan doesn't have access to CodeCraft's hosted models. Create a new organization to subscribe to a plan that does.";
-
-        let is_on_codecraft_trial_or_pay_as_you_go = matches!(
-            self.thread
-                .read(cx)
-                .project()
-                .read(cx)
-                .user_store()
-                .read(cx)
-                .plan(),
-            Some(
-                cloud_api_types::Plan::CodecraftTrial | cloud_api_types::Plan::CodecraftPayAsYouGo
-            )
-        );
-        let (message, action) = if is_on_codecraft_trial_or_pay_as_you_go {
-            (
-                PLAN_WITHOUT_HOSTED_MODELS_ERROR_MESSAGE,
-                Button::new("manage_subscription", "Manage Subscription")
-                    .label_size(LabelSize::Small)
-                    .style(ButtonStyle::Tinted(ui::TintColor::Accent))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.clear_thread_error(cx);
-                        cx.open_url(&codecraft_urls::account_url(cx));
-                    }))
-                    .into_any_element(),
-            )
-        } else {
-            (ERROR_MESSAGE, self.upgrade_button(cx).into_any_element())
-        };
-
-        Callout::new()
-            .severity(Severity::Error)
-            .icon(IconName::XCircle)
-            .title("Free Usage Exceeded")
-            .description(message)
-            .actions_slot(
-                h_flex()
-                    .gap_0p5()
-                    .child(action)
-                    .child(self.create_copy_button(message)),
             )
             .dismiss_action(self.dismiss_error_button(cx))
     }
@@ -13514,18 +13091,6 @@ impl ThreadView {
             .on_click(cx.listener(|this, _, window, cx| {
                 this.clear_thread_error(cx);
                 window.dispatch_action(NewThread.boxed_clone(), cx);
-            }))
-    }
-
-    fn upgrade_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        Button::new("upgrade", "Upgrade")
-            .label_size(LabelSize::Small)
-            .style(ButtonStyle::Tinted(ui::TintColor::Accent))
-            .on_click(cx.listener({
-                move |this, _, _, cx| {
-                    this.clear_thread_error(cx);
-                    cx.open_url(&codecraft_urls::upgrade_to_codecraft_pro_url(cx));
-                }
             }))
     }
 
@@ -14115,118 +13680,6 @@ impl ThreadView {
         )
     }
 
-    /// Returns the model to offer as a downgrade target when the current model
-    /// requires data retention consent (e.g. Opus 4.8 for Fable).
-    fn data_retention_fallback_model(&self, cx: &App) -> Option<LanguageModel> {
-        let thread = self.as_native_thread(cx)?;
-        let model = thread.read(cx).model()?.clone();
-        let fallback_id = model.refusal_fallback_model_id()?;
-        LanguageModelRegistry::read_global(cx)
-            .available_models(cx)
-            .find(|fallback| {
-                fallback.provider_id() == model.provider_id()
-                    && fallback.id().0.as_ref() == fallback_id
-            })
-    }
-
-    fn render_data_retention_consent_error(&self, cx: &mut Context<Self>) -> Callout {
-        let fallback_model = self.data_retention_fallback_model(cx);
-
-        Callout::new()
-            .severity(Severity::Warning)
-            .icon(IconName::Warning)
-            .title(format!(
-                "Note: {} cannot be offered with Zero Data Retention.",
-                self.current_model_name(cx)
-            ))
-            .description_slot(
-                h_flex()
-                    .gap_1()
-                    .child(
-                        Label::new("Anthropic will retain inference logs.")
-                            .size(LabelSize::Small)
-                            .color(Color::Muted),
-                    )
-                    .child(
-                        Button::new("data-retention-learn-more", "Learn More")
-                            .label_size(LabelSize::Small)
-                            .on_click(|_, _, cx| {
-                                cx.open_url(DATA_RETENTION_LEARN_MORE_URL);
-                            }),
-                    ),
-            )
-            .actions_slot(
-                h_flex()
-                    .gap_0p5()
-                    .when_some(fallback_model, |this, fallback| {
-                        this.child(
-                            Button::new(
-                                "switch-data-retention-fallback",
-                                format!("Switch to {}", fallback.name().0),
-                            )
-                            .label_size(LabelSize::Small)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.switch_to_data_retention_fallback_and_resend(cx);
-                            })),
-                        )
-                    })
-                    .child(
-                        Button::new("accept-data-retention", "Accept")
-                            .label_size(LabelSize::Small)
-                            .style(ButtonStyle::Tinted(TintColor::Warning))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.accept_data_retention_and_resend(cx);
-                            })),
-                    ),
-            )
-            .dismiss_action(self.dismiss_error_button(cx))
-    }
-
-    fn accept_data_retention_and_resend(&mut self, cx: &mut Context<Self>) {
-        let fs = self.thread.read(cx).project().read(cx).fs().clone();
-        // Resume the failed turn only once the in-memory settings reflect
-        // consent, otherwise the resent request would be rejected again.
-        let completion = update_settings_file_with_completion(fs, cx, |settings, _| {
-            settings
-                .telemetry
-                .get_or_insert_default()
-                .anthropic_retention = Some(true);
-        });
-        cx.spawn(async move |this, cx| {
-            completion.await??;
-            this.update(cx, |this, cx| this.retry_generation(cx))?;
-            anyhow::Ok(())
-        })
-        .detach_and_log_err(cx);
-    }
-
-    fn switch_to_data_retention_fallback_and_resend(&mut self, cx: &mut Context<Self>) {
-        let Some(fallback) = self.data_retention_fallback_model(cx) else {
-            return;
-        };
-        let model_id = acp_thread::AgentModelId::new(format!(
-            "{}/{}",
-            fallback.provider_id().0,
-            fallback.id().0
-        ));
-        let session_id = self.thread.read(cx).session_id().clone();
-        let Some(selector) = self
-            .thread
-            .read(cx)
-            .connection()
-            .model_selector(&session_id)
-        else {
-            return;
-        };
-        let select = selector.select_model(model_id, cx);
-        cx.spawn(async move |this, cx| {
-            select.await?;
-            this.update(cx, |this, cx| this.retry_generation(cx))?;
-            anyhow::Ok(())
-        })
-        .detach_and_log_err(cx);
-    }
-
     fn open_permission_dropdown(
         &mut self,
         _: &crate::OpenPermissionDropdown,
@@ -14406,11 +13859,6 @@ impl ThreadView {
 
 impl Render for ThreadView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Keep the message editor's local slash commands in sync with the
-        // current availability of feedback/sharing, which can change between
-        // renders (settings, connection state, feature flags).
-        self.sync_local_commands(cx);
-
         // Prompts that fit on screen, or come to fit after a resize, never emit
         // a scroll event, so check again once this frame has laid out the
         // message editor.

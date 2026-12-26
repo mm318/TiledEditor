@@ -1496,12 +1496,10 @@ mod tests {
                 http_client::FakeHttpClient::with_404_response(),
                 cx,
             );
-            let user_store = cx.new(|cx| client::UserStore::new(client.clone(), cx));
             Project::remote(
                 remote_client,
                 client,
                 cx.new(|_| managed_resources::ManagedResourceStore::default()),
-                user_store,
                 Arc::new(language::LanguageRegistry::test(
                     cx.background_executor().clone(),
                 )),

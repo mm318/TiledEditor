@@ -420,7 +420,6 @@ async fn find_or_create_repository(
                 remote_client,
                 app_state.client.clone(),
                 app_state.managed_resources.clone(),
-                app_state.user_store.clone(),
                 app_state.languages.clone(),
                 app_state.fs.clone(),
                 false,
@@ -432,7 +431,6 @@ async fn find_or_create_repository(
             Project::local(
                 app_state.client.clone(),
                 app_state.managed_resources.clone(),
-                app_state.user_store.clone(),
                 app_state.languages.clone(),
                 app_state.fs.clone(),
                 None,

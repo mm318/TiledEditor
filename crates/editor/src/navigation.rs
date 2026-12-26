@@ -1154,15 +1154,8 @@ impl Editor {
             };
 
             if let Some(url) = url {
-                cx.update(|window, cx| {
-                    if parse_codecraft_link(&url, cx).is_some() {
-                        window.dispatch_action(
-                            Box::new(codecraft_actions::OpenCodecraftUrl { url: url.into() }),
-                            cx,
-                        );
-                    } else {
-                        cx.open_url(&url);
-                    }
+                cx.update(|_, cx| {
+                    cx.open_url(&url);
                 })?;
             }
 
@@ -1822,17 +1815,8 @@ impl Editor {
                 // If there is one url or file, open it directly
                 match first_url_or_file {
                     Some(Either::Left(url)) => {
-                        cx.update(|window, cx| {
-                            if parse_codecraft_link(&url, cx).is_some() {
-                                window.dispatch_action(
-                                    Box::new(codecraft_actions::OpenCodecraftUrl {
-                                        url: url.into(),
-                                    }),
-                                    cx,
-                                );
-                            } else {
-                                cx.open_url(&url);
-                            }
+                        cx.update(|_, cx| {
+                            cx.open_url(&url);
                         })?;
                         Ok(Navigated::Yes)
                     }

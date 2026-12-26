@@ -15,7 +15,7 @@ OutputBaseFilename={#AppSetupName}
 Compression=lzma
 SolidCompression=yes
 UninstallLogMode=append
-AppMutex={code:GetAppMutex}
+AppMutex={#AppMutex}
 SetupMutex={#AppMutex}Setup
 ; WizardImageFile="{#ResourcesDir}\inno-100.bmp,{#ResourcesDir}\inno-125.bmp,{#ResourcesDir}\inno-150.bmp,{#ResourcesDir}\inno-175.bmp,{#ResourcesDir}\inno-200.bmp,{#ResourcesDir}\inno-225.bmp,{#ResourcesDir}\inno-250.bmp"
 ; WizardSmallImageFile="{#ResourcesDir}\inno-small-100.bmp,{#ResourcesDir}\inno-small-125.bmp,{#ResourcesDir}\inno-small-150.bmp,{#ResourcesDir}\inno-small-175.bmp,{#ResourcesDir}\inno-small-200.bmp,{#ResourcesDir}\inno-small-225.bmp,{#ResourcesDir}\inno-small-250.bmp"
@@ -49,7 +49,6 @@ Name: "simplifiedChinese"; MessagesFile: "{#ResourcesDir}\messages\Default.zh-cn
 [UninstallDelete]
 ; Delete logs
 Type: filesandordirs; Name: "{app}\tools"
-Type: filesandordirs; Name: "{app}\updates"
 ; Delete newer files which may not have been added by the initial installation
 Type: filesandordirs; Name: "{app}\x64"
 Type: filesandordirs; Name: "{app}\arm64"
@@ -66,8 +65,8 @@ Name: "addtopath"; Description: "{cm:AddToPath}"; GroupDescription: "{cm:Other}"
 Name: "{app}"; AfterInstall: DisableAppDirInheritance
 
 [Files]
-Source: "{#ResourcesDir}\CodeCraft.exe"; DestDir: "{code:GetInstallDir}"; Flags: ignoreversion
-Source: "{#ResourcesDir}\bin\*"; DestDir: "{code:GetInstallDir}\bin"; Flags: ignoreversion
+Source: "{#ResourcesDir}\CodeCraft.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#ResourcesDir}\bin\*"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "{#ResourcesDir}\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion
 #ifdef WithExplorerExtension
 ; Inno calls install hooks once per matched file, so bracket the package files explicitly.
@@ -76,12 +75,12 @@ Source: "{#ResourcesDir}\appx\Logo.png"; DestDir: "{app}\appx"; Flags: ignorever
 Source: "{#ResourcesDir}\appx\explorer_command.dll"; DestDir: "{app}\appx"; AfterInstall: AddAppxPackage; Flags: ignoreversion; Check: IsWindows11OrLater
 #endif
 #ifexist ResourcesDir + "\x64\OpenConsole.exe"
-Source: "{#ResourcesDir}\x64\OpenConsole.exe"; DestDir: "{code:GetInstallDir}\x64"; Flags: ignoreversion
+Source: "{#ResourcesDir}\x64\OpenConsole.exe"; DestDir: "{app}\x64"; Flags: ignoreversion
 #endif
 #ifexist ResourcesDir + "\arm64\OpenConsole.exe"
-Source: "{#ResourcesDir}\arm64\OpenConsole.exe"; DestDir: "{code:GetInstallDir}\arm64"; Flags: ignoreversion
+Source: "{#ResourcesDir}\arm64\OpenConsole.exe"; DestDir: "{app}\arm64"; Flags: ignoreversion
 #endif
-Source: "{#ResourcesDir}\conpty.dll"; DestDir: "{code:GetInstallDir}"; Flags: ignoreversion
+Source: "{#ResourcesDir}\conpty.dll"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}.exe"; AppUserModelID: "{#AppUserId}"
@@ -93,7 +92,7 @@ Filename: "{app}\{#AppExeName}.exe"; Description: "{cm:LaunchProgram,{#AppName}}
 #ifdef WithExplorerExtension
 #define UnregisterExplorerExtension "--unregister-explorer-extension"
 [UninstallRun]
-Filename: "{app}\tools\auto_update_helper.exe"; Parameters: "{#UnregisterExplorerExtension}"; RunOnceId: "RemoveExplorerCommandAppx"; Check: IsWindows11OrLater; Flags: waituntilterminated runhidden
+Filename: "{app}\tools\explorer_extension_helper.exe"; Parameters: "{#UnregisterExplorerExtension}"; RunOnceId: "RemoveExplorerCommandAppx"; Check: IsWindows11OrLater; Flags: waituntilterminated runhidden
 #endif
 
 ; Use Windows' text document icon, not the icon of the user's default .txt editor.
@@ -413,7 +412,7 @@ function RunAppxHelper(Argument: String): Boolean;
 var
   ResultCode: Integer;
 begin
-  Result := Exec(ExpandConstant('{app}\tools\auto_update_helper.exe'), Argument, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := Exec(ExpandConstant('{app}\tools\explorer_extension_helper.exe'), Argument, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   if not Result then
     Log(Format('Could not start Explorer extension helper: %s', [SysErrorMessage(ResultCode)]))
   else if ResultCode <> 0 then begin
@@ -446,40 +445,3 @@ begin
   end;
 end;
 #endif
-
-function SwitchHasValue(Name: string; Value: string): Boolean;
-begin
-  Result := CompareText(ExpandConstant('{param:' + Name + '}'), Value) = 0;
-end;
-
-function IsUpdating(): Boolean;
-begin
-  Result := SwitchHasValue('update', 'true') and WizardSilent();
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  if CurStep = ssPostInstall then
-  begin
-    if IsUpdating() then
-    begin
-      SaveStringToFile(ExpandConstant('{app}\updates\versions.txt'), '{#Version}' + #13#10, True);
-    end
-  end;
-end;
-
-function GetAppMutex(Param: string): string;
-begin
-  if IsUpdating() then
-    Result := ''
-  else
-    Result := '{#AppMutex}';
-end;
-
-function GetInstallDir(Param: string): string;
-begin
-  if IsUpdating() then
-    Result := ExpandConstant('{app}\install')
-  else
-    Result := ExpandConstant('{app}');
-end;

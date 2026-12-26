@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use client::{Client, ProxySettings, RefreshLlmTokenListener, UserStore};
+use client::{Client, ProxySettings};
 use db::AppDatabase;
 use extension::ExtensionHostProxy;
 use fs::RealFs;
@@ -17,7 +17,6 @@ use settings::{Settings, SettingsStore};
 pub struct AgentCliAppState {
     pub languages: Arc<LanguageRegistry>,
     pub client: Arc<Client>,
-    pub user_store: Entity<UserStore>,
     pub fs: Arc<dyn fs::Fs>,
     pub managed_resources: Entity<ManagedResourceStore>,
 }
@@ -71,8 +70,6 @@ pub fn init(cx: &mut App) -> Arc<AgentCliAppState> {
     languages.set_language_server_download_dir(paths::languages_dir().clone());
     let languages = Arc::new(languages);
 
-    let user_store = cx.new(|cx| UserStore::new(client.clone(), cx));
-
     extension::init(cx);
 
     let managed_resources = cx.new(|cx| {
@@ -91,8 +88,7 @@ pub fn init(cx: &mut App) -> Arc<AgentCliAppState> {
     let extension_host_proxy = ExtensionHostProxy::global(cx);
     language_extension::init(LspAccess::Noop, extension_host_proxy, languages.clone());
     language_model::init(cx);
-    RefreshLlmTokenListener::register(client.clone(), user_store.clone(), cx);
-    language_models::init(user_store.clone(), client.clone(), cx);
+    language_models::init(client.clone(), cx);
     languages::init(languages.clone(), fs.clone(), managed_resources.clone(), cx);
     terminal_view::init(cx);
 
@@ -106,7 +102,6 @@ pub fn init(cx: &mut App) -> Arc<AgentCliAppState> {
     Arc::new(AgentCliAppState {
         languages,
         client,
-        user_store,
         fs,
         managed_resources,
     })

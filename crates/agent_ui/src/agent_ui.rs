@@ -39,7 +39,6 @@ use agent_settings::{AgentProfileId, AgentSettings};
 use anyhow::Context as _;
 use command_palette_hooks::CommandPaletteFilter;
 use editor::{Editor, scroll::Autoscroll};
-use feature_flags::FeatureFlagAppExt as _;
 use fs::Fs;
 use gpui::{
     Action, App, AppContext as _, Context, Entity, ImageSource, ReadGlobal as _, Resource,
@@ -320,10 +319,6 @@ actions!(
         RejectOnce,
         /// Follows the agent's suggestions.
         Follow,
-        /// Resets the trial upsell notification.
-        ResetTrialUpsell,
-        /// Resets the trial end upsell notification.
-        ResetTrialEndUpsell,
         /// Re-enables the fast mode warning for every provider and model.
         ResetFastModeWarnings,
         /// Opens the "Add Context" menu in the message editor.
@@ -725,11 +720,6 @@ pub fn init(
         update_command_palette_filter(app_cx);
     })
     .detach();
-
-    cx.on_flags_ready(|_, cx| {
-        update_command_palette_filter(cx);
-    })
-    .detach();
 }
 
 fn update_command_palette_filter(cx: &mut App) {
@@ -842,8 +832,8 @@ mod tests {
         };
 
         let hosted = Arc::new(FakeLanguageModelProvider::new(
-            language_model::CODECRAFT_CLOUD_PROVIDER_ID,
-            language_model::CODECRAFT_CLOUD_PROVIDER_NAME,
+            LanguageModelProviderId("hosted".into()),
+            LanguageModelProviderName("Hosted".into()),
         ));
         let claude = hosted.update_model("fake", |model| {
             model.id = LanguageModelId("claude-opus-4-6".into());
@@ -873,7 +863,7 @@ mod tests {
             cx.update_global::<SettingsStore, _>(|store, cx| {
                 store.update_user_settings(cx, |settings| {
                     let agent = settings.agent.get_or_insert_default();
-                    agent.default_model = Some(selection("zed.dev", "claude-opus-4-6"));
+                    agent.default_model = Some(selection("hosted", "claude-opus-4-6"));
                 });
             });
             init_language_model_settings(cx);
@@ -885,8 +875,8 @@ mod tests {
         cx.run_until_parked();
 
         let luna_only = Arc::new(FakeLanguageModelProvider::new(
-            language_model::CODECRAFT_CLOUD_PROVIDER_ID,
-            language_model::CODECRAFT_CLOUD_PROVIDER_NAME,
+            LanguageModelProviderId("hosted".into()),
+            LanguageModelProviderName("Hosted".into()),
         ));
         let luna = luna_only.update_model("fake", |model| {
             model.id = LanguageModelId("gpt-6-luna".into());
@@ -921,8 +911,8 @@ mod tests {
             cx.update_global::<SettingsStore, _>(|store, cx| {
                 store.update_user_settings(cx, |settings| {
                     let agent = settings.agent.get_or_insert_default();
-                    agent.default_model = Some(selection("zed.dev", "gpt-6-luna"));
-                    agent.thread_summary_model = Some(selection("zed.dev", "claude-opus-4-6"));
+                    agent.default_model = Some(selection("hosted", "gpt-6-luna"));
+                    agent.thread_summary_model = Some(selection("hosted", "claude-opus-4-6"));
                 });
             });
         });
@@ -996,7 +986,6 @@ mod tests {
                 enabled: false,
                 threshold: agent_settings::AutoCompactThreshold::DEFAULT,
             },
-            enable_feedback: false,
             expand_edit_card: true,
             expand_terminal_card: true,
             terminal_init_command: None,

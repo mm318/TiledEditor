@@ -270,18 +270,15 @@ impl WslRemoteConnection {
             return Ok(dst_path.into());
         }
 
-        if binary_exists_on_server {
+        let Some(src_path) = super::local_server_binary_to_upload(
+            &self.platform,
+            release_channel,
+            binary_exists_on_server,
+        )
+        .await?
+        else {
             return Ok(dst_path.into());
-        }
-
-        let wanted_version = match release_channel {
-            ReleaseChannel::Nightly | ReleaseChannel::Dev => None,
-            _ => Some(cx.update(|cx| AppVersion::global(cx))),
         };
-
-        let src_path = delegate
-            .download_server_binary_locally(self.platform, release_channel, wanted_version, cx)
-            .await?;
 
         let tmp_path = format!(
             "{}.{}.gz",

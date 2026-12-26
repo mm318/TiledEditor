@@ -373,11 +373,6 @@ pub struct SettingsContent {
     pub agent: Option<AgentSettingsContent>,
     pub agent_servers: Option<AllAgentServersSettings>,
 
-    /// Whether or not to automatically check for updates.
-    ///
-    /// Default: true
-    pub auto_update: Option<bool>,
-
     /// This base keymap settings adjusts the default keybindings in CodeCraft to be similar
     /// to other common code editors. By default, CodeCraft uses its own keymap, which
     /// corresponds to the "CodeCraft" setting.
@@ -446,13 +441,6 @@ pub struct SettingsContent {
 
     /// The URL of the CodeCraft server to connect to.
     pub server_url: Option<String>,
-
-    /// The URL used as the key for credential storage.
-    ///
-    /// When set, credentials are stored under this URL instead of `server_url`.
-    /// This allows running multiple CodeCraft instances side by side without them
-    /// overwriting each other's keychain entries.
-    pub credentials_url: Option<String>,
 
     /// Configuration for session-related features
     pub session: Option<SessionSettingsContent>,
@@ -559,11 +547,11 @@ fallible_options::flattened_deserialize!(SettingsContent {
     sections: { project, theme, extension, workspace, editor, remote },
     options: {
         call_hierarchy, command_palette, file_finder, tabs, tab_bar, tab_switcher, status_bar, preview_tabs, agent,
-        agent_servers, auto_update, base_keymap, diagnostics,
+        agent_servers, base_keymap, diagnostics,
         git,
         global_lsp_settings, image_viewer, markdown_preview, repl, helix_mode, hide_mouse,
         journal, log, line_indicator_format, language_models, copilot, project_panel,
-        node, proxy, reduce_motion, server_url, credentials_url, session, telemetry, terminal,
+        node, proxy, reduce_motion, server_url, session, telemetry, terminal,
         title_bar, vim_mode, which_key, vim, modeline_lines, feature_flags,
         instrumentation,
     },
@@ -726,11 +714,6 @@ pub struct TelemetrySettingsContent {
     ///
     /// Default: true
     pub metrics: Option<bool>,
-    /// Allow sending requests to Anthropic models that cannot be offered with
-    /// Zero Data Retention.
-    ///
-    /// Default: false
-    pub anthropic_retention: Option<bool>,
 }
 
 impl Default for TelemetrySettingsContent {
@@ -738,7 +721,6 @@ impl Default for TelemetrySettingsContent {
         Self {
             diagnostics: Some(true),
             metrics: Some(true),
-            anthropic_retention: Some(false),
         }
     }
 }
@@ -1212,14 +1194,8 @@ pub struct SshConnection {
     pub projects: collections::BTreeSet<RemoteProject>,
     /// Name to use for this server in UI.
     pub nickname: Option<String>,
-    // By default CodeCraft will download the binary to the host directly.
-    // If this is set to true, CodeCraft will download the binary to your local machine,
-    // and then upload it over the SSH connection. Useful if your SSH server has
-    // limited outbound internet access.
-    pub upload_binary_over_ssh: Option<bool>,
-
     pub port_forwards: Option<Vec<SshPortForwardOption>>,
-    /// Timeout in seconds for SSH connection and downloading the remote server binary.
+    /// Timeout in seconds for establishing the SSH connection.
     /// Defaults to 10 seconds if not specified.
     pub connection_timeout: Option<u16>,
 }

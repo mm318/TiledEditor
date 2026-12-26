@@ -1213,12 +1213,10 @@ async fn start_remote_project(
             http_client::FakeHttpClient::with_404_response(),
             cx,
         );
-        let user_store = cx.new(|cx| client::UserStore::new(project_client.clone(), cx));
         project::Project::remote(
             remote_client,
             project_client,
             app_state.managed_resources.clone(),
-            user_store,
             app_state.languages.clone(),
             app_state.fs.clone(),
             false,
@@ -7269,7 +7267,6 @@ async fn test_unopened_thread_title_sync_preserves_newer_edits_and_local_fallbac
     let connection = StubAgentConnection::new();
     let store = cx.update(|_, cx| ThreadMetadataStore::global(cx));
     cx.update(|_, cx| {
-        cx.update_flags(false, vec![]);
         feature_flags::FeatureFlagsSettings::override_global(
             feature_flags::FeatureFlagsSettings {
                 overrides: [("acp-beta".into(), "off".into())].into_iter().collect(),
@@ -16535,12 +16532,10 @@ async fn test_remote_project_integration_does_not_briefly_render_as_separate_pro
             http_client::FakeHttpClient::with_404_response(),
             cx,
         );
-        let user_store = cx.new(|cx| client::UserStore::new(project_client.clone(), cx));
         project::Project::remote(
             remote_client,
             project_client,
             app_state.managed_resources.clone(),
-            user_store,
             app_state.languages.clone(),
             app_state.fs.clone(),
             false,

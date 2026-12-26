@@ -4816,7 +4816,7 @@ CodeCraft adds an entry when you connect to a new server from that dialog, and y
 ```
 
 Each entry requires `host`.
-Optional fields include `username`, `port`, `args`, `nickname`, `projects`, `upload_binary_over_ssh`, `port_forwards`, and `connection_timeout` in seconds, all described in [Remote Development Configuration](../remote-development.md#configuration).
+Optional fields include `username`, `port`, `args`, `nickname`, `projects`, `port_forwards`, and `connection_timeout` in seconds, all described in [Remote Development Configuration](../remote-development.md#configuration).
 
 ## Read SSH Config
 

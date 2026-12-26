@@ -99,9 +99,7 @@ pub async fn collect_compaction_result(
                     },
                 );
             }
-            LanguageModelCompletionEvent::Queued { .. }
-            | LanguageModelCompletionEvent::Started
-            | LanguageModelCompletionEvent::Text(_)
+            LanguageModelCompletionEvent::Text(_)
             | LanguageModelCompletionEvent::Thinking { .. }
             | LanguageModelCompletionEvent::RedactedThinking { .. }
             | LanguageModelCompletionEvent::ToolUse(_)

@@ -7,10 +7,9 @@ use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v2::schema as acp_v2;
 use agent_settings::{AgentProfileId, AgentSettings, AutoCompactThreshold, COMPACTION_PROMPT};
 use anyhow::Result;
-use client::{Client, RefreshLlmTokenListener, UserStore};
+use client::Client;
 use collections::IndexMap;
 use context_server::{ContextServer, ContextServerCommand, ContextServerId};
-use feature_flags::FeatureFlagAppExt as _;
 use fs::{FakeFs, Fs};
 use futures::{
     FutureExt as _, StreamExt,
@@ -4522,10 +4521,8 @@ async fn test_agent_connection(cx: &mut TestAppContext) {
         let http_client = FakeHttpClient::with_404_response();
         let clock = Arc::new(clock::FakeSystemClock::new());
         let client = Client::new(clock, http_client, cx);
-        let user_store = cx.new(|cx| UserStore::new(client.clone(), cx));
         language_model::init(cx);
-        RefreshLlmTokenListener::register(client.clone(), user_store.clone(), cx);
-        language_models::init(user_store, client.clone(), cx);
+        language_models::init(client.clone(), cx);
     });
     let fake = cx.update(LanguageModelRegistry::test);
     cx.executor().forbid_parking();
@@ -5307,10 +5304,8 @@ async fn setup(cx: &mut TestAppContext, model: TestModel) -> ThreadTest {
                 let http_client = ReqwestClient::user_agent("agent tests").unwrap();
                 cx.set_http_client(Arc::new(http_client));
                 let client = Client::production(cx);
-                let user_store = cx.new(|cx| UserStore::new(client.clone(), cx));
                 language_model::init(cx);
-                RefreshLlmTokenListener::register(client.clone(), user_store.clone(), cx);
-                language_models::init(user_store, client.clone(), cx);
+                language_models::init(client.clone(), cx);
                 Arc::new(FakeLanguageModelProvider::default())
             }
         };
@@ -6125,9 +6120,6 @@ async fn test_spawn_agent_tool_rejects_model_when_resuming(cx: &mut TestAppConte
 #[gpui::test]
 async fn test_subagent_tool_call_end_to_end(cx: &mut TestAppContext) {
     let fake = init_test(cx);
-    cx.update(|cx| {
-        cx.update_flags(true, vec!["subagents".to_string()]);
-    });
 
     let fs = FakeFs::new(cx.executor());
     fs.insert_tree(
@@ -6274,9 +6266,6 @@ async fn test_subagent_tool_call_end_to_end(cx: &mut TestAppContext) {
 #[gpui::test]
 async fn test_subagent_tool_output_does_not_include_thinking(cx: &mut TestAppContext) {
     let fake = init_test(cx);
-    cx.update(|cx| {
-        cx.update_flags(true, vec!["subagents".to_string()]);
-    });
 
     let fs = FakeFs::new(cx.executor());
     fs.insert_tree(
@@ -6433,9 +6422,6 @@ async fn test_subagent_tool_output_does_not_include_thinking(cx: &mut TestAppCon
 #[gpui::test]
 async fn test_subagent_tool_call_cancellation_during_task_prompt(cx: &mut TestAppContext) {
     let fake = init_test(cx);
-    cx.update(|cx| {
-        cx.update_flags(true, vec!["subagents".to_string()]);
-    });
 
     let fs = FakeFs::new(cx.executor());
     fs.insert_tree(
@@ -6571,9 +6557,6 @@ async fn test_subagent_tool_call_cancellation_during_task_prompt(cx: &mut TestAp
 #[gpui::test]
 async fn test_subagent_tool_resume_session(cx: &mut TestAppContext) {
     let fake = init_test(cx);
-    cx.update(|cx| {
-        cx.update_flags(true, vec!["subagents".to_string()]);
-    });
 
     let fs = FakeFs::new(cx.executor());
     fs.insert_tree(
@@ -6778,10 +6761,6 @@ async fn test_subagent_tool_resume_session(cx: &mut TestAppContext) {
 async fn test_subagent_thread_inherits_parent_thread_properties(cx: &mut TestAppContext) {
     let fake = init_test(cx);
 
-    cx.update(|cx| {
-        cx.update_flags(true, vec!["subagents".to_string()]);
-    });
-
     let fs = FakeFs::new(cx.executor());
     fs.insert_tree(path!("/test"), json!({})).await;
     let project = Project::test(fs, [path!("/test").as_ref()], cx).await;
@@ -6934,10 +6913,6 @@ async fn test_subagent_thread_model_selection(cx: &mut TestAppContext) {
 async fn test_max_subagent_depth_prevents_tool_registration(cx: &mut TestAppContext) {
     let fake = init_test(cx);
 
-    cx.update(|cx| {
-        cx.update_flags(true, vec!["subagents".to_string()]);
-    });
-
     let fs = FakeFs::new(cx.executor());
     fs.insert_tree(path!("/test"), json!({})).await;
     let project = Project::test(fs, [path!("/test").as_ref()], cx).await;
@@ -7036,7 +7011,7 @@ async fn test_lsp_tools_gated_by_feature_flag(cx: &mut TestAppContext) {
     // Without the `lsp-tool` flag, sending a message should produce a
     // completion request whose tool list excludes the LSP tools.
     // The rename tool is on its own `rename-tool` flag with
-    // `enabled_for_staff`, so it is already visible in debug builds.
+    // `enabled_in_dev_builds`, so it is already visible in debug builds.
     thread
         .update(cx, |thread, cx| {
             thread.send(ClientUserMessageId::new(), ["hello"], cx)
@@ -7055,7 +7030,7 @@ async fn test_lsp_tools_gated_by_feature_flag(cx: &mut TestAppContext) {
     }
     assert!(
         tool_names.iter().any(|t| t == RenameTool::NAME),
-        "expected rename tool to be visible (enabled_for_staff in debug builds), \
+        "expected rename tool to be visible (enabled in dev builds), \
          but completion tools were: {tool_names:?}"
     );
     // Sanity check: a non-LSP default tool should still be exposed.
@@ -7069,7 +7044,15 @@ async fn test_lsp_tools_gated_by_feature_flag(cx: &mut TestAppContext) {
     // Enable the `lsp-tool` flag and send another message; the LSP tools
     // should now appear in the completion request.
     cx.update(|cx| {
-        cx.update_flags(false, vec!["lsp-tool".to_string()]);
+        SettingsStore::update_global(cx, |store, cx| {
+            store.register_setting::<feature_flags::FeatureFlagsSettings>();
+            store.update_user_settings(cx, |content| {
+                content
+                    .feature_flags
+                    .get_or_insert_default()
+                    .insert("lsp-tool".to_string(), "on".to_string());
+            });
+        });
     });
 
     thread
@@ -7099,17 +7082,16 @@ async fn test_lsp_tools_gated_by_feature_flag(cx: &mut TestAppContext) {
 async fn test_thread_tools_feature_gating(cx: &mut TestAppContext) {
     let fake = init_test(cx);
 
-    // `CreateThreadToolFeatureFlag::enabled_for_staff()` returns true, which
+    // `CreateThreadToolFeatureFlag::enabled_in_dev_builds()` returns true, which
     // means tests in debug builds resolve it to ON unless we explicitly
     // override it via `FeatureFlagsSettings`. Register the settings type and
     // install an (empty) `FeatureFlagStore` global so the `cx.has_flag` path
     // actually consults overrides instead of falling back to the
-    // staff-debug-build default.
+    // dev build default.
     cx.update(|cx| {
         SettingsStore::update_global(cx, |store, _| {
             store.register_setting::<feature_flags::FeatureFlagsSettings>();
         });
-        cx.update_flags(false, vec![]);
     });
 
     fn set_flag_override(value: &str, cx: &mut TestAppContext) {
@@ -7204,10 +7186,6 @@ async fn test_thread_tools_feature_gating(cx: &mut TestAppContext) {
 #[gpui::test]
 async fn test_parent_cancel_stops_subagent(cx: &mut TestAppContext) {
     let fake = init_test(cx);
-
-    cx.update(|cx| {
-        cx.update_flags(true, vec!["subagents".to_string()]);
-    });
 
     let fs = FakeFs::new(cx.executor());
     fs.insert_tree(path!("/test"), json!({})).await;
@@ -7796,9 +7774,6 @@ async fn test_subagent_error_propagation(cx: &mut TestAppContext) {
         settings.auto_compact.enabled = false;
         AgentSettings::override_global(settings, cx);
     });
-    cx.update(|cx| {
-        cx.update_flags(true, vec!["subagents".to_string()]);
-    });
 
     let fs = FakeFs::new(cx.executor());
     fs.insert_tree(
@@ -8207,48 +8182,6 @@ async fn test_copy_path_tool_deny_rule_blocks_copy(cx: &mut TestAppContext) {
         result.unwrap_err().contains("blocked"),
         "error should mention the copy was blocked"
     );
-}
-
-#[gpui::test]
-async fn test_web_search_tool_deny_rule_blocks_search(cx: &mut TestAppContext) {
-    init_test(cx);
-
-    cx.update(|cx| {
-        let mut settings = agent_settings::AgentSettings::get_global(cx).clone();
-        settings.tool_permissions.tools.insert(
-            WebSearchTool::NAME.into(),
-            agent_settings::ToolRules {
-                default: Some(settings::ToolPermissionMode::Allow),
-                always_allow: vec![],
-                always_deny: vec![
-                    agent_settings::CompiledRegex::new(r"internal\.company", false).unwrap(),
-                ],
-                always_confirm: vec![],
-                invalid_patterns: vec![],
-            },
-        );
-        agent_settings::AgentSettings::override_global(settings, cx);
-    });
-
-    let tool = Arc::new(crate::WebSearchTool);
-    let (event_stream, _rx) = crate::ToolCallEventStream::test();
-
-    let input: crate::WebSearchToolInput =
-        serde_json::from_value(json!({"query": "internal.company.com secrets"})).unwrap();
-
-    let task = cx.update(|cx| tool.run(ToolInput::resolved(input), event_stream, cx));
-
-    let result = task.await;
-    assert!(result.is_err(), "expected search to be blocked");
-    match result.unwrap_err() {
-        crate::WebSearchToolOutput::Error { error } => {
-            assert!(
-                error.contains("blocked"),
-                "error should mention the search was blocked"
-            );
-        }
-        other => panic!("expected Error variant, got: {other:?}"),
-    }
 }
 
 #[gpui::test]

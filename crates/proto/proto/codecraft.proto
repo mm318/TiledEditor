@@ -4,14 +4,12 @@ package codecraft.messages;
 import "ai.proto";
 import "app.proto";
 import "buffer.proto";
-import "call.proto";
-import "channel.proto";
+import "project.proto";
 import "core.proto";
 import "download.proto";
 import "git.proto";
 import "image.proto";
 import "lsp.proto";
-import "notification.proto";
 import "task.proto";
 import "toolchain.proto";
 import "worktree.proto";
@@ -24,7 +22,6 @@ message Envelope {
   optional uint32 ack_id = 266;
 
   oneof payload {
-    Hello hello = 4;
     Ack ack = 5;
     Error error = 6;
     Ping ping = 7;
@@ -91,16 +88,6 @@ message Envelope {
     PrepareRenameResponse prepare_rename_response = 84;
     PerformRename perform_rename = 85;
     PerformRenameResponse perform_rename_response = 86;
-
-    UpdateContacts update_contacts = 89;
-    ShowContacts show_contacts = 91;
-
-    GetUsers get_users = 92;
-    FuzzySearchUsers fuzzy_search_users = 93;
-    UsersResponse users_response = 94;
-    RequestContact request_contact = 95;
-    RespondToContactRequest respond_to_contact_request = 96;
-    RemoveContact remove_contact = 97;
 
     UpdateDiffBases update_diff_bases = 104;
 
@@ -390,10 +377,7 @@ message Envelope {
   reserved 9 to 24, 98 to 101, 113 to 144, 147 to 148, 151, 153, 156 to 157, 170 to 174, 186 to 187, 207, 271 to 272, 293 to 296, 300 to 301, 304, 306 to 308, 312, 315 to 316, 321, 334 to 335, 349, 357 to 358, 363 to 364, 378 to 380, 384 to 387, 399 to 403, 432, 447 to 452, 472 to 473, 478 to 479;
   reserved 25 to 31, 56, 67;
   reserved 68, 149 to 150, 152;
-}
-
-message Hello {
-  PeerId peer_id = 1;
+  reserved 4, 89, 91 to 97;
 }
 
 message Ping {}

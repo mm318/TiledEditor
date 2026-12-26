@@ -132,7 +132,6 @@
 
 use crate::{ProjectPanel, RemovalKind};
 use anyhow::{Context, Result, anyhow};
-use client::{ErrorCode, ErrorExt as _, RpcError};
 use fs::{TrashId, TrashRestoreError};
 use futures::channel::mpsc;
 use gpui::{
@@ -141,6 +140,7 @@ use gpui::{
 use markdown::{Markdown, MarkdownElement};
 use project::Project;
 use project::{ProjectPath, WorktreeId};
+use rpc::{ErrorCode, ErrorExt as _, RpcError};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{collections::VecDeque, sync::Arc};
 use ui::{App, TextSize};

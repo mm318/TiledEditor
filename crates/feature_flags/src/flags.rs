@@ -36,7 +36,7 @@ impl FeatureFlag for CreateThreadToolFeatureFlag {
     const NAME: &'static str = "create-thread-tool";
     type Value = PresenceFlag;
 
-    fn enabled_for_staff() -> bool {
+    fn enabled_in_dev_builds() -> bool {
         true
     }
 }
@@ -48,7 +48,7 @@ impl FeatureFlag for LspToolFeatureFlag {
     const NAME: &'static str = "lsp-tool";
     type Value = PresenceFlag;
 
-    fn enabled_for_staff() -> bool {
+    fn enabled_in_dev_builds() -> bool {
         false
     }
 }
@@ -60,7 +60,7 @@ impl FeatureFlag for RenameToolFeatureFlag {
     const NAME: &'static str = "rename-tool";
     type Value = PresenceFlag;
 
-    fn enabled_for_staff() -> bool {
+    fn enabled_in_dev_builds() -> bool {
         true
     }
 }
@@ -81,7 +81,7 @@ impl FeatureFlag for AgentThreadWorktreeLabelFlag {
     const NAME: &'static str = "agent-thread-worktree-label";
     type Value = AgentThreadWorktreeLabel;
 
-    fn enabled_for_staff() -> bool {
+    fn enabled_in_dev_builds() -> bool {
         false
     }
 }
@@ -102,7 +102,7 @@ impl FeatureFlag for SandboxingFeatureFlag {
         true
     }
 
-    fn enabled_for_staff() -> bool {
+    fn enabled_in_dev_builds() -> bool {
         false
     }
 }

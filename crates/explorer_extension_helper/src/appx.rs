@@ -101,7 +101,7 @@ mod tests {
     }
 
     #[test]
-    fn installer_commands_are_not_update_arguments() {
+    fn installer_uses_known_commands() {
         let installer = include_str!("../../codecraft/resources/windows/codecraft.iss");
         for (argument, action) in [
             ("--register-explorer-extension", Action::Register),
@@ -110,7 +110,6 @@ mod tests {
             assert!(installer.contains(argument));
             assert_eq!(Action::parse(argument), Some(action));
         }
-        assert_eq!(Action::parse("--launch"), None);
         assert_eq!(Action::parse("--user-data-dir"), None);
     }
 

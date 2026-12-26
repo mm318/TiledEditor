@@ -1,6 +1,5 @@
 use anyhow::{Context as _, Result};
 use client::{Client, telemetry::MINIDUMP_ENDPOINT};
-use feature_flags::FeatureFlagAppExt;
 use futures::{AsyncReadExt, TryStreamExt};
 use gpui::{App, AppContext, Entity, TaskExt, WeakEntity};
 use http_client::{AsyncBody, HttpClient, Request};
@@ -10,7 +9,6 @@ use reqwest::{
     Method,
     multipart::{Form, Part},
 };
-use serde::Deserialize;
 use smol::stream::StreamExt;
 use std::{
     cell::RefCell,
@@ -21,7 +19,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use sysinfo::{MemoryRefreshKind, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use util::ResultExt;
 use workspace::WorkspaceStore;
 
@@ -33,20 +31,6 @@ pub fn init(client: Arc<Client>, workspace_store: Entity<WorkspaceStore>, cx: &m
     hang_detection::start(client.clone(), cx);
     let projects = ProjectRegistry::default();
     start_memory_usage_logging(workspace_store, projects.clone(), cx);
-
-    cx.on_flags_ready({
-        let client = client.clone();
-        move |flags_ready, cx| {
-            if flags_ready.is_staff {
-                let client = client.clone();
-                cx.background_spawn(async move {
-                    upload_build_timings(client).await.warn_on_err();
-                })
-                .detach();
-            }
-        }
-    })
-    .detach();
 
     if client.telemetry().diagnostics_enabled() {
         let client = client.clone();
@@ -446,81 +430,6 @@ async fn upload_minidump(
         anyhow::bail!("failed to upload minidump: {response_text}");
     }
     log::info!("Uploaded minidump. event id: {response_text}");
-    Ok(())
-}
-
-#[derive(Debug, Deserialize)]
-struct BuildTiming {
-    started_at: chrono::DateTime<chrono::Utc>,
-    duration_ms: f32,
-    first_crate: String,
-    target: String,
-    blocked_ms: f32,
-    command: String,
-}
-
-// NOTE: this is a bit of a hack. We want to be able to have internal
-// metrics around build times, but we don't have an easy way to authenticate
-// users - except - we know internal users use CodeCraft.
-// So, we have it upload the timings on their behalf, it'd be better to do
-// this more directly in ./script/cargo-timing-info.js.
-async fn upload_build_timings(_client: Arc<Client>) -> Result<()> {
-    let build_timings_dir = paths::data_dir().join("build_timings");
-
-    if !build_timings_dir.exists() {
-        return Ok(());
-    }
-
-    let cpu_count = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1);
-    let system = System::new_with_specifics(
-        RefreshKind::nothing().with_memory(MemoryRefreshKind::everything()),
-    );
-    let ram_size_gb = (system.total_memory() as f64) / (1024.0 * 1024.0 * 1024.0);
-
-    let mut entries = smol::fs::read_dir(&build_timings_dir).await?;
-    while let Some(entry) = entries.next().await {
-        let entry = entry?;
-        let path = entry.path();
-
-        if path.extension() != Some(OsStr::new("json")) {
-            continue;
-        }
-
-        let contents = match smol::fs::read_to_string(&path).await {
-            Ok(contents) => contents,
-            Err(err) => {
-                log::warn!("Failed to read build timing file {:?}: {}", path, err);
-                continue;
-            }
-        };
-
-        let timing: BuildTiming = match serde_json::from_str(&contents) {
-            Ok(timing) => timing,
-            Err(err) => {
-                log::warn!("Failed to parse build timing file {:?}: {}", path, err);
-                continue;
-            }
-        };
-
-        telemetry::event!(
-            "Build Timing: Cargo Build",
-            started_at = timing.started_at.to_rfc3339(),
-            duration_ms = timing.duration_ms,
-            first_crate = timing.first_crate,
-            target = timing.target,
-            blocked_ms = timing.blocked_ms,
-            command = timing.command,
-            cpu_count = cpu_count,
-            ram_size_gb = ram_size_gb
-        );
-
-        if let Err(err) = smol::fs::remove_file(&path).await {
-            log::warn!("Failed to delete build timing file {:?}: {}", path, err);
-        }
-    }
-
     Ok(())
 }
 

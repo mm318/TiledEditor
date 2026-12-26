@@ -1851,7 +1851,6 @@ impl RemoteServerProjects {
                                 session,
                                 app_state.client.clone(),
                                 app_state.managed_resources.clone(),
-                                app_state.user_store.clone(),
                                 app_state.languages.clone(),
                                 app_state.fs.clone(),
                                 true,
@@ -2151,7 +2150,6 @@ impl RemoteServerProjects {
                     projects: BTreeSet::new(),
                     nickname: None,
                     args: connection_options.args.unwrap_or_default(),
-                    upload_binary_over_ssh: None,
                     port_forwards: connection_options.port_forwards,
                     connection_timeout: connection_options.connection_timeout,
                 })

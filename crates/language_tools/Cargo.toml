@@ -14,7 +14,6 @@ doctest = false
 
 [dependencies]
 anyhow.workspace = true
-client.workspace = true
 collections.workspace = true
 command_palette_hooks.workspace = true
 editor.workspace = true
@@ -27,6 +26,7 @@ menu.workspace = true
 path.workspace = true
 project.workspace = true
 proto.workspace = true
+rpc.workspace = true
 serde_json.workspace = true
 settings.workspace = true
 telemetry.workspace = true

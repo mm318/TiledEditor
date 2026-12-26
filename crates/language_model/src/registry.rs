@@ -1,7 +1,6 @@
 use crate::{
-    AuthenticateError, CODECRAFT_CLOUD_PROVIDER_ID, LanguageModel, LanguageModelCompletionError,
-    LanguageModelId, LanguageModelProvider, LanguageModelProviderId, LanguageModelProviderState,
-    unavailable_error,
+    AuthenticateError, LanguageModel, LanguageModelCompletionError, LanguageModelId,
+    LanguageModelProvider, LanguageModelProviderId, LanguageModelProviderState, unavailable_error,
 };
 use collections::BTreeMap;
 use gpui::{App, Context, Entity, EventEmitter, Global, Task, prelude::*};
@@ -87,10 +86,6 @@ impl LanguageModel {
     /// of changes to its capabilities.
     pub fn is_same_as(&self, other: &LanguageModel) -> bool {
         self.id == other.id && self.provider_id == other.provider_id
-    }
-
-    pub fn is_provided_by_codecraft(&self) -> bool {
-        self.provider_id == CODECRAFT_CLOUD_PROVIDER_ID
     }
 }
 
@@ -178,19 +173,7 @@ impl LanguageModelRegistry {
     }
 
     pub fn providers(&self) -> Vec<Arc<dyn LanguageModelProvider>> {
-        let codecraft_provider_id = LanguageModelProviderId("zed.dev".into());
-        let mut providers = Vec::with_capacity(self.providers.len());
-        if let Some(provider) = self.providers.get(&codecraft_provider_id) {
-            providers.push(provider.clone());
-        }
-        providers.extend(self.providers.values().filter_map(|p| {
-            if p.id() != codecraft_provider_id {
-                Some(p.clone())
-            } else {
-                None
-            }
-        }));
-        providers
+        self.providers.values().cloned().collect()
     }
 
     pub fn configuration_error(

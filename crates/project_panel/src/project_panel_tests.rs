@@ -6139,8 +6139,8 @@ fn test_explain_move_error() {
         explained_message
     );
 
-    let remote_collision = client::RpcError::from_proto(
-        &client::proto::Error {
+    let remote_collision = rpc::RpcError::from_proto(
+        &rpc::proto::Error {
             message: "renaming \"/root/a/1.json\" into \"/root/1.json\": File exists (os error 17)"
                 .to_string(),
             code: ErrorCode::AlreadyExists as i32,
@@ -13424,12 +13424,12 @@ async fn test_remote_folders_keep_chevrons(cx: &mut gpui::TestAppContext) {
         project.add_test_remote_worktree("/remote/project", cx)
     });
     let remote_worktree_id = remote_worktree.read_with(cx, |worktree, _| worktree.id().to_proto());
-    let remote_entry = |id: u64, path: &str| client::proto::Entry {
+    let remote_entry = |id: u64, path: &str| rpc::proto::Entry {
         id,
         is_dir: true,
         path: path.to_string(),
         inode: id,
-        mtime: Some(client::proto::Timestamp {
+        mtime: Some(rpc::proto::Timestamp {
             seconds: 0,
             nanos: 0,
         }),
@@ -13445,7 +13445,7 @@ async fn test_remote_folders_keep_chevrons(cx: &mut gpui::TestAppContext) {
         worktree
             .as_remote()
             .unwrap()
-            .update_from_remote(client::proto::UpdateWorktree {
+            .update_from_remote(rpc::proto::UpdateWorktree {
                 project_id: 0,
                 worktree_id: remote_worktree_id,
                 abs_path: "/remote/project".to_string(),

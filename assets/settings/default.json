@@ -1013,15 +1013,18 @@
     // Maximum content width in pixels when limit_content_width is enabled.
     // Content will be centered within the panel.
     "max_content_width": 850,
-    // The default model to use when creating new threads.
-    "default_model": {
-      // The provider to use.
-      "provider": "zed.dev",
-      // The model to use.
-      "model": "claude-sonnet-4",
-      // Whether thinking is enabled.
-      "enable_thinking": false,
-    },
+    // The default model to use when creating new threads. When null, the default
+    // model of a configured provider is used.
+    //
+    // "default_model": {
+    //   // The provider to use.
+    //   "provider": "anthropic",
+    //   // The model to use.
+    //   "model": "claude-sonnet-4-6",
+    //   // Whether thinking is enabled.
+    //   "enable_thinking": false,
+    // },
+    "default_model": null,
     // Additional parameters for language model requests. When making a request to a model, parameters will be taken
     // from the last entry in this list that matches the model's provider and name. In each entry, both provider
     // and model are optional, so that you can specify parameters for either one.
@@ -1039,8 +1042,8 @@
       //
       // To set parameters for a specific provider and model:
       // {
-      //   "provider": "zed.dev",
-      //   "model": "claude-sonnet-4",
+      //   "provider": "anthropic",
+      //   "model": "claude-sonnet-4-6",
       //   "temperature": 1.0
       // }
     ],
@@ -1105,8 +1108,6 @@
       // 0 is not a valid threshold.
       "threshold": "90%",
     },
-    // When enabled, show voting thumbs for feedback on agent edits.
-    "enable_feedback": true,
     "default_profile": "write",
     "profiles": {
       "write": {
@@ -1132,7 +1133,6 @@
           "move_path": true,
           "read_file": true,
           "rename_symbol": true,
-          "search_web": true,
           "skill": true,
           "spawn_agent": true,
           "terminal": true,
@@ -1156,7 +1156,6 @@
           "list_agents_and_models": true,
           "list_directory": true,
           "read_file": true,
-          "search_web": true,
           "skill": true,
           "spawn_agent": true,
         },
@@ -1532,17 +1531,11 @@
     "diagnostics": true,
     // Send anonymized usage data like what languages you're using CodeCraft with.
     "metrics": true,
-    // Allow sending requests to Anthropic models that cannot be offered with
-    // Zero Data Retention
-    "anthropic_retention": false,
   },
   // Whether to disable all AI features in CodeCraft.
   //
   // Default: false
   "disable_ai": false,
-  // Automatically update CodeCraft. This setting may be ignored on Linux if
-  // installed through a package manager.
-  "auto_update": true,
   // How to render LSP `textDocument/documentColor` colors in the editor.
   //
   // Possible values:
@@ -2388,7 +2381,6 @@
     "x_ai": {
       "api_url": "https://api.x.ai/v1",
     },
-    "zed.dev": {},
   },
   "session": {
     // Whether or not to restore unsaved buffers on restart.

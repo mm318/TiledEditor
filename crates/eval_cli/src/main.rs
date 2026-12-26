@@ -44,7 +44,6 @@ use agent::{NativeAgent, NativeAgentConnection, Templates, ThreadStore};
 use agent_client_protocol::v2::schema as acp_v2;
 use anyhow::{Context, Result};
 use clap::Parser;
-use feature_flags::FeatureFlagAppExt as _;
 
 use futures::{FutureExt, select_biased};
 use gpui::{AppContext as _, AsyncApp, Entity, UpdateGlobal};
@@ -92,10 +91,6 @@ struct Args {
     /// Directory for output artifacts (result.json, thread.md, thread.json).
     #[arg(long, default_value = ".")]
     output_dir: PathBuf,
-
-    /// Disable staff mode (staff mode is enabled by default).
-    #[arg(long)]
-    no_staff: bool,
 
     /// Reasoning effort level for models that support thinking (low, medium, high).
     /// Defaults to "high" for thinking-capable models.
@@ -201,25 +196,9 @@ fn main() {
 
     app.run(move |cx| {
         let app_state = headless::init(cx);
-        cx.set_staff(!args.no_staff);
-
-        // Eval hook: enable additional feature-flag-gated tools (e.g. the LSP
-        // navigation tools behind `lsp-tool` / `rename-tool`) so experiments can
-        // measure the agent with tools that aren't yet GA. Comma-separated flag
-        // names; unset in production.
-        if let Ok(raw_flags) = std::env::var("CODECRAFT_EVAL_ENABLE_FLAGS") {
-            let flags: Vec<String> = raw_flags
-                .split(',')
-                .map(|flag| flag.trim().to_string())
-                .filter(|flag| !flag.is_empty())
-                .collect();
-            if !flags.is_empty() {
-                cx.update_flags(!args.no_staff, flags);
-            }
-        }
-
         let openai_compatible_providers_json = openai_compatible_providers_override();
         let anthropic_available_models_json = anthropic_available_models_override();
+        let feature_flags_json = feature_flags_override();
 
         let model_name = args.model.clone();
         let timeout = args.timeout;
@@ -275,6 +254,7 @@ fn main() {
                 Some(&output_dir),
                 openai_compatible_providers_json.as_deref(),
                 anthropic_available_models_json.as_deref(),
+                &feature_flags_json,
                 cx,
             )
             .await;
@@ -376,6 +356,20 @@ fn anthropic_available_models_override() -> Option<String> {
         return None;
     }
     Some(raw)
+}
+
+/// Turns the comma-separated `CODECRAFT_EVAL_ENABLE_FLAGS` into a
+/// `feature_flags` settings object, so that experiments can measure the agent
+/// with tools that aren't generally available yet (e.g. `lsp-tool`).
+fn feature_flags_override() -> String {
+    let raw = std::env::var("CODECRAFT_EVAL_ENABLE_FLAGS").unwrap_or_default();
+    let flags = raw
+        .split(',')
+        .map(str::trim)
+        .filter(|flag| !flag.is_empty())
+        .map(|flag| (flag.to_string(), serde_json::Value::from("on")))
+        .collect::<serde_json::Map<_, _>>();
+    serde_json::Value::Object(flags).to_string()
 }
 
 fn apply_anthropic_available_models(models_json: &str, cx: &mut gpui::App) -> Result<()> {
@@ -595,6 +589,7 @@ async fn run_agent(
     output_dir: Option<&std::path::Path>,
     openai_compatible_providers_json: Option<&str>,
     anthropic_available_models_json: Option<&str>,
+    feature_flags_json: &str,
     cx: &mut AsyncApp,
 ) -> (Result<AgentOutcome>, RunStats) {
     let selected = match SelectedModel::from_str(model_name).map_err(|e| anyhow::anyhow!("{e}")) {
@@ -641,7 +636,7 @@ async fn run_agent(
             ));
         }
         let language_models_settings = format!("{{{}}}", language_models_fields.join(","));
-        // Disable specific tools (e.g. `fetch`/`search_web` on air-gapped
+        // Disable specific tools (e.g. `fetch` on air-gapped
         // benchmarks) the canonical way: via the agent profile. The model only
         // sees a built-in tool when the active profile enables it (see
         // Thread::enabled_tools), so we define a dedicated "eval" profile that
@@ -683,7 +678,6 @@ async fn run_agent(
                     "skill",
                     "spawn_agent",
                     "terminal",
-                    "search_web",
                 ];
                 let tools = WRITE_TOOLS
                     .iter()
@@ -699,6 +693,7 @@ async fn run_agent(
         SettingsStore::update_global(cx, |store, cx| {
             let settings = format!(
                 r#"{{
+                    "feature_flags": {feature_flags_json},
                     "language_models": {language_models_settings},
                     "agent": {{
                         "tool_permissions": {{"default": "allow"}},
@@ -729,7 +724,6 @@ async fn run_agent(
         Project::local(
             app_state.client.clone(),
             app_state.managed_resources.clone(),
-            app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
             None,

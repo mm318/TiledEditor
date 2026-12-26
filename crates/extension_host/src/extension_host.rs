@@ -9,8 +9,7 @@ mod extension_store_test;
 use anyhow::{Context as _, Result, anyhow, bail};
 use async_compression::futures::bufread::GzipDecoder;
 use async_tar::Archive;
-use client::{Client, codecraft_urls::ApiUrlExt as _, proto, telemetry::Telemetry};
-use cloud_api_types::{ExtensionMetadata, ExtensionProvides, GetExtensionsResponse};
+use client::{Client, codecraft_urls::ApiUrlExt as _, telemetry::Telemetry};
 use collections::{BTreeMap, BTreeSet, FxHashSet, HashMap, HashSet, btree_map};
 pub use extension::ExtensionManifest;
 use extension::extension_builder::{CompileExtensionOptions, ExtensionBuilder};
@@ -19,6 +18,7 @@ use extension::{
     ExtensionLanguageProxy, ExtensionLanguageServerProxy, ExtensionSnippetProxy,
     ExtensionThemeProxy,
 };
+use extension::{ExtensionMetadata, ExtensionProvides, GetExtensionsResponse};
 use fs::{Fs, RemoveOptions, RenameOptions};
 use futures::future::{Shared, join_all};
 use futures::{
@@ -42,6 +42,7 @@ use language::{
 use project::Project;
 use release_channel::ReleaseChannel;
 use remote::{ConnectionState, RemoteClient, RemoteClientEvent};
+use rpc::proto;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use settings::{SemanticTokenRules, Settings, SettingsStore};

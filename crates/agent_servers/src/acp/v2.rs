@@ -2833,7 +2833,6 @@ mod tests {
 
     #[gpui::test]
     async fn v2_rewind_requires_the_announced_cursor_and_matching_update(cx: &mut TestAppContext) {
-        cx.update(|cx| cx.update_flags(false, vec!["acp-beta".into()]));
         let harness = SessionHarness::new(session_capabilities(), vec![], vec![], cx).await;
         assert!(
             harness

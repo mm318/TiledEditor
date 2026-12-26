@@ -11,7 +11,6 @@ use crate::{
 };
 use async_compression::futures::bufread::GzipEncoder;
 use async_trait::async_trait;
-use client::{AnyProtoClient, TypedEnvelope, proto};
 use collections::{BTreeMap, HashMap, HashSet};
 use extension::{
     CodeLabel, Command, Completion, ContextServerConfiguration, Extension, ExtensionHostProxy,
@@ -34,6 +33,7 @@ use project::{DEFAULT_COMPLETION_CONTEXT, Project};
 use release_channel::AppVersion;
 use remote::{ConnectionState, RemoteClient, RemoteClientEvent, RemoteConnectionOptions};
 use reqwest_client::ReqwestClient;
+use rpc::{AnyProtoClient, TypedEnvelope, proto};
 use serde_json::json;
 use settings::SettingsStore;
 use std::{

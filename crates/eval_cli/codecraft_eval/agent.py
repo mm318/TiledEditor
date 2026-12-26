@@ -479,10 +479,6 @@ class CodecraftAgent(BaseInstalledAgent):
         if timeout_arg is not None:
             parts.append(f"--timeout {timeout_arg}")
 
-        staff = self._extra_env.get("EVAL_CLI_STAFF")
-        if staff and staff.lower() == "false":
-            parts.append("--no-staff")
-
         reasoning_effort = self._extra_env.get("EVAL_CLI_REASONING_EFFORT")
         if reasoning_effort:
             parts.append(f"--reasoning-effort {shlex.quote(reasoning_effort)}")

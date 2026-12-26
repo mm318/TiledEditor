@@ -1414,14 +1414,6 @@ fn handle_v2_complete_elicitation(
 fn set_acp_beta(enabled: bool, cx: &mut App) {
     use gpui::UpdateGlobal as _;
 
-    cx.update_flags(
-        false,
-        if enabled {
-            vec!["acp-beta".into()]
-        } else {
-            vec![]
-        },
-    );
     settings::SettingsStore::update_global(cx, |store, cx| {
         store.update_user_settings(cx, |settings| {
             settings

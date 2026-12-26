@@ -183,7 +183,6 @@ impl VsCodeSettings {
         SettingsContent {
             agent: self.agent_settings_content(),
             agent_servers: None,
-            auto_update: None,
             base_keymap: Some(BaseKeymapContent::VSCode),
             command_palette: self
                 .read_u64("workbench.commandPalette.history")
@@ -191,7 +190,6 @@ impl VsCodeSettings {
                     use_command_history: Some(history > 0),
                 }),
             copilot: None,
-            credentials_url: None,
             diagnostics: None,
             editor: self.editor_settings_content(),
             experimental: Default::default(),
@@ -850,7 +848,6 @@ impl VsCodeSettings {
             Some(TelemetrySettingsContent {
                 metrics: Some(metrics),
                 diagnostics: Some(diagnostics),
-                anthropic_retention: None,
             })
         })
     }

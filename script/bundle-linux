@@ -242,13 +242,17 @@ chmod +x "${codecraft_dir}/share/applications/$APP_ID.desktop"
 # Copy generated licenses so they'll end up in archive too
 cp "assets/licenses.md" "${codecraft_dir}/licenses.md"
 
-# Create archive out of everything that's in the temp directory
+# CodeCraft uploads this copy when it connects to a remote host of the same architecture
 arch=$(uname -m)
+remote_server_archive="codecraft-remote-server-linux-${arch}.gz"
+gzip -f --stdout --best "${temp_dir}/remote_server" > "${target_dir}/${remote_server_archive}"
+mkdir -p "${codecraft_dir}/lib/remote_servers"
+cp "${target_dir}/${remote_server_archive}" "${codecraft_dir}/lib/remote_servers"
+
+# Create archive out of everything that's in the temp directory
 archive="codecraft-linux-${arch}.tar.gz"
 
 rm -rf "${archive}"
 remove_match="codecraft(-[a-zA-Z0-9]+)?-linux-$(uname -m)\.tar\.gz"
 ls "${target_dir}/release" | grep -E ${remove_match} | xargs -d "\n" -I {} rm -f "${target_dir}/release/{}" || true
 tar -czvf "${target_dir}/release/$archive" -C ${temp_dir} "codecraft$suffix.app"
-
-gzip -f --stdout --best "${temp_dir}/remote_server" > "${target_dir}/codecraft-remote-server-linux-${arch}.gz"

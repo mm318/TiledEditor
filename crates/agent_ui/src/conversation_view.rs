@@ -32,9 +32,7 @@ use gpui::{
     Window, div, ease_in_out, img, linear_color_stop, linear_gradient, list, pulsating_between,
 };
 use language::{Buffer, Language};
-use language_model::{
-    CODECRAFT_CLOUD_PROVIDER_NAME, LanguageModelCompletionError, ProviderErrorCategory,
-};
+use language_model::{LanguageModelCompletionError, ProviderErrorCategory};
 use markdown::{
     CodeBlockRenderer, CopyButtonVisibility, Markdown, MarkdownElement, MarkdownFont, MarkdownStyle,
 };
@@ -114,16 +112,8 @@ mod thread_view;
 pub use message_queue::*;
 pub use thread_view::*;
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-enum ThreadFeedback {
-    Positive,
-    Negative,
-}
-
 #[derive(Debug)]
 pub(crate) enum ThreadError {
-    CodecraftPaymentRequired,
-    DataRetentionConsentRequired,
     Refusal,
     AuthenticationRequired(SharedString),
     RateLimitExceeded {
@@ -211,11 +201,6 @@ impl From<&anyhow::Error> for ThreadError {
                         provider: provider.to_string().into(),
                     },
                     ProviderErrorCategory::PromptTooLarge { .. } => Self::PromptTooLarge,
-                    ProviderErrorCategory::PaymentRequired
-                        if provider == &CODECRAFT_CLOUD_PROVIDER_NAME =>
-                    {
-                        Self::CodecraftPaymentRequired
-                    }
                     ProviderErrorCategory::Authentication => Self::AuthenticationFailed {
                         provider: provider.to_string().into(),
                     },
@@ -246,7 +231,6 @@ impl From<&anyhow::Error> for ThreadError {
                 | HttpSend { provider, .. } => Self::StreamError {
                     provider: provider.to_string().into(),
                 },
-                DataRetentionConsentRequired { .. } => Self::DataRetentionConsentRequired,
                 _ => {
                     let message: SharedString = format!("{:#}", error).into();
                     Self::Other {
@@ -4438,7 +4422,6 @@ pub(crate) mod tests {
     use agent_servers::FakeAcpAgentServer;
     use editor::MultiBufferOffset;
     use editor::actions::Paste;
-    use feature_flags::FeatureFlagAppExt as _;
     use fs::{FakeFs, Fs};
     use gpui::{ClipboardItem, EventEmitter, TestAppContext, VisualTestContext, point, size};
     use parking_lot::Mutex;
@@ -4599,21 +4582,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn test_data_retention_error_maps_from_provider_error() {
-        // The agent wraps the provider error in a fresh `anyhow::Error`, so
-        // the mapping must downcast to `LanguageModelCompletionError` rather
-        // than matching on the anyhow error directly.
-        let provider_error = LanguageModelCompletionError::DataRetentionConsentRequired {
-            model_name: "Claude Fable 5".to_string(),
-        };
-        let error = ThreadError::from(anyhow!(provider_error));
-        assert!(
-            matches!(error, ThreadError::DataRetentionConsentRequired),
-            "expected ThreadError::DataRetentionConsentRequired, got: {error:?}"
-        );
-    }
-
-    #[test]
     fn test_provider_rejection_preserves_provider_message() {
         let provider_error = LanguageModelCompletionError::from_provider_response(
             language_model::OPEN_AI_PROVIDER_NAME,
@@ -4634,7 +4602,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn test_payment_required_preserves_non_codecraft_provider_message() {
+    fn test_payment_required_preserves_provider_message() {
         for provider in [
             language_model::LanguageModelProviderName::new("OpenRouter"),
             language_model::OPEN_AI_PROVIDER_NAME,
@@ -4662,25 +4630,6 @@ pub(crate) mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn test_payment_required_from_codecraft_uses_upgrade_prompt() {
-        let provider_error = LanguageModelCompletionError::from_provider_response(
-            CODECRAFT_CLOUD_PROVIDER_NAME,
-            Some(http_client::StatusCode::PAYMENT_REQUIRED),
-            None,
-            "Payment required".to_string(),
-            None,
-            ProviderErrorCategory::PaymentRequired,
-        );
-
-        let error = ThreadError::from(anyhow!(provider_error));
-
-        assert!(
-            matches!(error, ThreadError::CodecraftPaymentRequired),
-            "expected CodeCraft upgrade prompt, got: {error:?}"
-        );
     }
 
     #[gpui::test]
@@ -7397,7 +7346,7 @@ pub(crate) mod tests {
             thread
                 .report_local_execution_error(
                     Arc::new(anyhow!(LanguageModelCompletionError::NoApiKey {
-                        provider: CODECRAFT_CLOUD_PROVIDER_NAME,
+                        provider: language_model::ANTHROPIC_PROVIDER_NAME,
                     })),
                     cx,
                 )
@@ -7410,7 +7359,7 @@ pub(crate) mod tests {
             };
             assert_eq!(
                 provider.to_string(),
-                CODECRAFT_CLOUD_PROVIDER_NAME.to_string()
+                language_model::ANTHROPIC_PROVIDER_NAME.to_string()
             );
             assert_eq!(view.message_queue.len(), 1);
             assert!(view.message_queue.auto_send_candidate(false).is_none());
@@ -10346,7 +10295,6 @@ pub(crate) mod tests {
         let fs = FakeFs::new(cx.executor());
 
         cx.update(|cx| {
-            cx.update_flags(true, vec!["agent-v2".to_string()]);
             agent::ThreadStore::init_global(cx);
             language_model::LanguageModelRegistry::test(cx);
             <dyn Fs>::set_global(fs.clone(), cx);
@@ -10448,7 +10396,6 @@ pub(crate) mod tests {
         let fs = FakeFs::new(cx.executor());
 
         cx.update(|cx| {
-            cx.update_flags(true, vec!["agent-v2".to_string()]);
             agent::ThreadStore::init_global(cx);
             language_model::LanguageModelRegistry::test(cx);
             <dyn Fs>::set_global(fs.clone(), cx);
@@ -10532,7 +10479,6 @@ pub(crate) mod tests {
         let fs = FakeFs::new(cx.executor());
 
         cx.update(|cx| {
-            cx.update_flags(true, vec!["agent-v2".to_string()]);
             agent::ThreadStore::init_global(cx);
             language_model::LanguageModelRegistry::test(cx);
             <dyn Fs>::set_global(fs.clone(), cx);
@@ -10603,7 +10549,6 @@ pub(crate) mod tests {
         let fs = FakeFs::new(cx.executor());
 
         cx.update(|cx| {
-            cx.update_flags(true, vec!["agent-v2".to_string()]);
             agent::ThreadStore::init_global(cx);
             language_model::LanguageModelRegistry::test(cx);
             <dyn Fs>::set_global(fs.clone(), cx);
@@ -10989,7 +10934,6 @@ pub(crate) mod tests {
         drop(conversation_view);
         drop(message_editor);
         // Trigger an update to flush effects, which will call release_dropped_entities
-        cx.update(|_window, _cx| {});
         cx.run_until_parked();
 
         // Verify the entity was actually released
@@ -16288,7 +16232,6 @@ pub(crate) mod tests {
     #[gpui::test]
     async fn test_v2_regenerate_waits_for_rewind_before_resending(cx: &mut TestAppContext) {
         init_test(cx);
-        cx.update(|cx| cx.update_flags(false, vec!["acp-beta".into()]));
         let connection = StubAgentConnection::new()
             .with_supports_truncate(false)
             .with_receipt_submissions(true);

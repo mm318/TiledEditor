@@ -103,10 +103,6 @@ pub struct LanguageModel {
     pub is_latest: bool,
     /// Why the model is currently disabled, if it is.
     pub disabled_reason: Option<DisabledReason>,
-    /// Whether requests to this model require the user to consent to the
-    /// upstream provider retaining inference logs (i.e. the model cannot be
-    /// offered with Zero Data Retention).
-    pub requires_data_retention: bool,
     /// When this model refuses a request, the model ID to fall back to (same provider).
     pub refusal_fallback_model_id: Option<&'static str>,
     /// Information about the cost of using this model, if available.
@@ -210,7 +206,6 @@ impl LanguageModel {
             telemetry_id: telemetry_id.into(),
             is_latest: false,
             disabled_reason: None,
-            requires_data_retention: false,
             refusal_fallback_model_id: None,
             cost_info: None,
             supports_thinking: false,
@@ -270,10 +265,6 @@ impl LanguageModel {
 
     pub fn is_disabled(&self) -> Option<DisabledReason> {
         self.disabled_reason.clone()
-    }
-
-    pub fn requires_data_retention(&self) -> bool {
-        self.requires_data_retention
     }
 
     pub fn refusal_fallback_model_id(&self) -> Option<&'static str> {
@@ -693,7 +684,13 @@ mod tests {
         let response = provider.stream_completion_text(&model, request.clone(), &cx.to_async());
 
         provider.send_error(&model, &request, anyhow::anyhow!("first event"));
-        provider.send_event(&model, &request, LanguageModelCompletionEvent::Started);
+        provider.send_event(
+            &model,
+            &request,
+            LanguageModelCompletionEvent::StartMessage {
+                message_id: "message".into(),
+            },
+        );
         provider.send_text(&model, &request, "hello");
         provider.send_event(
             &model,

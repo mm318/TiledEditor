@@ -8,7 +8,7 @@ use std::sync::Arc;
 use ::fs::{Fs, RealFs, RemoveOptions};
 use anyhow::{Context as _, Result, anyhow, bail};
 use clap::Parser;
-use cloud_api_types::ExtensionProvides;
+use extension::ExtensionProvides;
 use extension::extension_builder::CompilationConcurrency;
 use extension::extension_builder::{CompileExtensionOptions, ExtensionBuilder};
 use extension::{ExtensionManifest, ExtensionSnippets, copy_extension_resources};
@@ -158,7 +158,7 @@ async fn main() -> Result<()> {
         );
     }
 
-    let manifest_json = serde_json::to_string(&cloud_api_types::ExtensionApiManifest {
+    let manifest_json = serde_json::to_string(&extension::ExtensionApiManifest {
         name: manifest.name,
         version: manifest.version,
         description: manifest.description,
@@ -527,7 +527,7 @@ async fn test_snippets(
 mod tests {
     use std::collections::BTreeMap;
 
-    use cloud_api_types::ExtensionProvides;
+    use extension::ExtensionProvides;
     use extension::{LanguageModelProviderManifestEntry, SchemaVersion};
 
     use super::*;

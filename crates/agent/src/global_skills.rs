@@ -3,11 +3,11 @@ use std::sync::Arc;
 
 use agent_skills::{GlobalSkillFileOperation, GlobalSkillPath, Skill, SkillLoadError};
 use anyhow::{Context as _, Result, anyhow};
-use client::{AnyProtoClient, proto};
 use fs::Fs;
 use futures::StreamExt as _;
 use gpui::{App, AppContext as _, AsyncApp, Entity, Task};
 use project::Project;
+use rpc::{AnyProtoClient, proto};
 use util::{ResultExt as _, paths::PathStyle};
 
 /// In a remote project, global skills come from the remote machine's

@@ -1,5 +1,0 @@
-syntax = "proto3";
-package codecraft.messages;
-
-import "buffer.proto";
-import "core.proto";

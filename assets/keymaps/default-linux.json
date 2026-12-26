@@ -1141,8 +1141,6 @@
       "ctrl--": ["codecraft::DecreaseUiFontSize", { "persist": false }],
       "ctrl-0": ["codecraft::ResetUiFontSize", { "persist": false }],
       "ctrl-enter": "onboarding::Finish",
-      "alt-shift-l": "onboarding::SignIn",
-      "alt-shift-a": "onboarding::OpenAccount",
     },
   },
   {

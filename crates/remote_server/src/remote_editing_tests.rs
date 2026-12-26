@@ -11,7 +11,7 @@ use agent::{
     skill_body_resolver_for_project, skills_resolver_for_project,
 };
 use agent_skills::SkillIndex;
-use client::{Client, UserStore};
+use client::Client;
 use clock::FakeSystemClock;
 use collections::HashMap;
 use language_model::{LanguageModelRegistry, LanguageModelToolResultContent};
@@ -7693,7 +7693,6 @@ fn build_project(ssh: Entity<RemoteClient>, cx: &mut TestAppContext) -> Entity<P
     });
 
     let node = cx.new(|_| managed_resources::ManagedResourceStore::default());
-    let user_store = cx.new(|cx| UserStore::new(client.clone(), cx));
     let languages = Arc::new(LanguageRegistry::test(cx.executor()));
     let fs = FakeFs::new(cx.executor());
 
@@ -7701,5 +7700,5 @@ fn build_project(ssh: Entity<RemoteClient>, cx: &mut TestAppContext) -> Entity<P
         Project::init(cx);
     });
 
-    cx.update(|cx| Project::remote(ssh, client, node, user_store, languages, fs, false, cx))
+    cx.update(|cx| Project::remote(ssh, client, node, languages, fs, false, cx))
 }

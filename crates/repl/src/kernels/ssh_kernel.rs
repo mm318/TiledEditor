@@ -1,6 +1,6 @@
 use super::{KernelSession, RunningKernel, SshRemoteKernelSpecification, start_kernel_tasks};
 use anyhow::{Context as _, Result};
-use client::proto;
+use rpc::proto;
 
 use futures::{
     AsyncBufReadExt as _, StreamExt as _,

@@ -46,7 +46,6 @@ impl RemoteSettings {
         for conn in self.ssh_connections() {
             if conn.host == host && conn.username == options.username && conn.port == options.port {
                 options.nickname = conn.nickname;
-                options.upload_binary_over_ssh = conn.upload_binary_over_ssh.unwrap_or_default();
                 options.args = Some(conn.args);
                 options.port_forwards = conn.port_forwards;
                 break;
@@ -88,7 +87,6 @@ impl From<Connection> for RemoteConnectionOptions {
                     name: conn.name,
                     remote_user: conn.remote_user,
                     container_id: conn.container_id,
-                    upload_binary_over_docker_exec: false,
                     use_podman: conn.use_podman,
                     remote_env: conn.remote_env,
                 })
@@ -240,7 +238,6 @@ pub async fn open_remote_project(
                 let project = project::Project::local(
                     app_state_for_window.client.clone(),
                     app_state_for_window.managed_resources.clone(),
-                    app_state_for_window.user_store.clone(),
                     app_state_for_window.languages.clone(),
                     app_state_for_window.fs.clone(),
                     None,
@@ -692,7 +689,6 @@ mod tests {
                 stale_client.clone(),
                 app_state.client.clone(),
                 app_state.managed_resources.clone(),
-                app_state.user_store.clone(),
                 app_state.languages.clone(),
                 app_state.fs.clone(),
                 false,
@@ -972,7 +968,6 @@ mod tests {
                 other_remote_client,
                 app_state.client.clone(),
                 app_state.managed_resources.clone(),
-                app_state.user_store.clone(),
                 app_state.languages.clone(),
                 app_state.fs.clone(),
                 false,

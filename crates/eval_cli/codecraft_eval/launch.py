@@ -522,10 +522,6 @@ def build_benchmark_run_request(
     run_id = derive_run_id(
         getattr(args, "run_id", None), suite_id, run_id_suffix or benchmark_id, index
     )
-    # Staff mode is off by default for remote runs: it enables the sandboxed
-    # terminal, which hangs inside Modal sandboxes.
-    extra_env = {"EVAL_CLI_STAFF": "true" if getattr(args, "staff", False) else "false"}
-
     return {
         **common_run_request_fields(
             args,
@@ -541,7 +537,7 @@ def build_benchmark_run_request(
         ),
         "benchmark": benchmark_metadata_for_run(args, benchmark),
         "eval_cli_timeout": getattr(args, "eval_cli_timeout", None),
-        "extra_env": extra_env,
+        "extra_env": {},
     }
 
 

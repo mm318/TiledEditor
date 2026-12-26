@@ -7,7 +7,7 @@ use gpui::{
     AppContext as _, Bounds, KeyBinding, TaskExt as _, WindowBounds, WindowOptions, actions, size,
 };
 
-use client::{Client, UserStore};
+use client::Client;
 use language::LanguageRegistry;
 use project::Project;
 use reqwest_client::ReqwestClient;
@@ -53,9 +53,6 @@ fn main() {
 
         let languages = Arc::new(LanguageRegistry::new(cx.background_executor().clone()));
         let client = Client::production(cx);
-        client::init(&client, cx);
-
-        let user_store = cx.new(|cx| UserStore::new(client.clone(), cx));
         let workspace_store = cx.new(|_| WorkspaceStore::default());
         let session_id = uuid::Uuid::new_v4().to_string();
         let kvp = db::kvp::KeyValueStore::global(cx);
@@ -68,7 +65,6 @@ fn main() {
             managed_resources: AppState::create_managed_resources(fs.clone(), cx),
             languages,
             client,
-            user_store,
             workspace_store,
             fs,
             build_window_options: |_, _| Default::default(),
@@ -96,7 +92,6 @@ fn main() {
                     let project = Project::local(
                         app_state.client.clone(),
                         app_state.managed_resources.clone(),
-                        app_state.user_store.clone(),
                         app_state.languages.clone(),
                         app_state.fs.clone(),
                         None,
@@ -120,14 +115,12 @@ fn main() {
                     workspace.update(cx, |workspace, cx| {
                         let weak_workspace = cx.entity().downgrade();
                         let language_registry = app_state.languages.clone();
-                        let user_store = app_state.user_store.clone();
 
                         let component_preview = cx.new(|cx| {
                             ComponentPreview::new(
                                 weak_workspace,
                                 project,
                                 language_registry,
-                                user_store,
                                 None,
                                 None,
                                 window,

@@ -1,6 +1,5 @@
 use crate::global_skills::GlobalSkills;
 use anyhow::{Context as _, Result, anyhow};
-use client::ProjectId;
 use collections::HashMap;
 use collections::HashSet;
 use gpui::TasksIncluded;
@@ -19,7 +18,7 @@ use managed_resources::{
 };
 use project::{
     AgentRegistryStore, LspStore, LspStoreEvent, ManifestTree, PrettierStore, ProjectEnvironment,
-    ProjectPath, ToolchainStore, WorktreeId,
+    ProjectId, ProjectPath, ToolchainStore, WorktreeId,
     agent_server_store::AgentServerStore,
     buffer_store::{BufferStore, BufferStoreEvent},
     context_server_store::ContextServerStore,
@@ -637,7 +636,7 @@ impl HeadlessProject {
         message: TypedEnvelope<proto::AddWorktree>,
         mut cx: AsyncApp,
     ) -> Result<proto::AddWorktreeResponse> {
-        use client::ErrorCodeExt;
+        use rpc::ErrorCodeExt;
         let fs = this.read_with(&cx, |this, _| this.fs.clone());
         let path = PathBuf::from(shellexpand::tilde(&message.payload.path).to_string());
 

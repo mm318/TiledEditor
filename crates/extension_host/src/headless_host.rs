@@ -6,7 +6,6 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use client::{TypedEnvelope, proto};
 use collections::{BTreeMap, FxHasher, HashSet};
 use extension::{
     Event, Extension, ExtensionEvents, ExtensionHostProxy, ExtensionLanguageProxy,
@@ -21,6 +20,7 @@ use gpui::{App, AppContext as _, AsyncApp, Context, Entity, Task, WeakEntity};
 use http_client::HttpClient;
 use language::{LanguageConfig, LanguageName, LanguageQueries, LoadedLanguage};
 use lsp::LanguageServerName;
+use rpc::{TypedEnvelope, proto};
 use util::ResultExt as _;
 
 use crate::wasm_host::{WasmExtension, WasmHost};
