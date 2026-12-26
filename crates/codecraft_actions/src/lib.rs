@@ -806,13 +806,6 @@ pub mod outline {
 }
 
 actions!(
-    codecraft_predict_onboarding,
-    [
-        /// Opens the CodeCraft Predict onboarding modal.
-        OpenCodecraftPredictOnboarding
-    ]
-);
-actions!(
     call_hierarchy,
     [ShowIncomingCalls, ShowOutgoingCalls, ToggleDirection]
 );

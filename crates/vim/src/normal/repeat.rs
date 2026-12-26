@@ -63,12 +63,12 @@ pub(crate) fn register(editor: &mut Editor, cx: &mut Context<Vim>) {
         vim.repeat(false, window, cx)
     });
 
-    Vim::action(editor, cx, |vim, _: &ToggleRecord, window, cx| {
+    Vim::action(editor, cx, |vim, _: &ToggleRecord, _, cx| {
         let globals = Vim::globals(cx);
         if let Some(char) = globals.recording_register.take() {
             globals.last_recorded_register = Some(char)
         } else {
-            vim.push_operator(Operator::RecordRegister, window, cx);
+            vim.push_operator(Operator::RecordRegister, cx);
         }
     });
 

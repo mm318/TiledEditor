@@ -340,9 +340,7 @@ pub fn init(cx: &mut App) {
             if let Some(vim) = vim {
                 let digit = n.0;
                 vim.entity.update(cx, |_, cx| {
-                    cx.defer_in(window, move |vim, window, cx| {
-                        vim.push_count_digit(digit, window, cx)
-                    })
+                    cx.defer_in(window, move |vim, _, cx| vim.push_count_digit(digit, cx))
                 });
             } else {
                 let count = Vim::globals(cx).pre_count.unwrap_or(0);
@@ -673,7 +671,7 @@ impl Vim {
             vim.state_for_editor_settings(cx)
         });
 
-        Vim::sync_vim_settings_to_editor(&state, editor, window, cx);
+        Vim::sync_vim_settings_to_editor(&state, editor, cx);
 
         editor.register_addon(VimAddon {
             entity: vim.clone(),
@@ -718,191 +716,175 @@ impl Vim {
             Vim::action(editor, cx, |_, _: &PushForcedMotion, _, cx| {
                 Vim::globals(cx).forced_motion = true;
             });
-            Vim::action(editor, cx, |vim, action: &PushObject, window, cx| {
+            Vim::action(editor, cx, |vim, action: &PushObject, _, cx| {
                 vim.push_operator(
                     Operator::Object {
                         around: action.around,
                     },
-                    window,
                     cx,
                 )
             });
 
-            Vim::action(editor, cx, |vim, action: &PushFindForward, window, cx| {
+            Vim::action(editor, cx, |vim, action: &PushFindForward, _, cx| {
                 vim.push_operator(
                     Operator::FindForward {
                         before: action.before,
                         multiline: action.multiline,
                     },
-                    window,
                     cx,
                 )
             });
 
-            Vim::action(editor, cx, |vim, action: &PushFindBackward, window, cx| {
+            Vim::action(editor, cx, |vim, action: &PushFindBackward, _, cx| {
                 vim.push_operator(
                     Operator::FindBackward {
                         after: action.after,
                         multiline: action.multiline,
                     },
-                    window,
                     cx,
                 )
             });
 
-            Vim::action(editor, cx, |vim, action: &PushSneak, window, cx| {
+            Vim::action(editor, cx, |vim, action: &PushSneak, _, cx| {
                 vim.push_operator(
                     Operator::Sneak {
                         first_char: action.first_char,
                     },
-                    window,
                     cx,
                 )
             });
 
-            Vim::action(editor, cx, |vim, action: &PushSneakBackward, window, cx| {
+            Vim::action(editor, cx, |vim, action: &PushSneakBackward, _, cx| {
                 vim.push_operator(
                     Operator::SneakBackward {
                         first_char: action.first_char,
                     },
-                    window,
                     cx,
                 )
             });
 
-            Vim::action(editor, cx, |vim, _: &PushAddSurrounds, window, cx| {
-                vim.push_operator(Operator::AddSurrounds { target: None }, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushAddSurrounds, _, cx| {
+                vim.push_operator(Operator::AddSurrounds { target: None }, cx)
             });
 
-            Vim::action(
-                editor,
-                cx,
-                |vim, action: &PushChangeSurrounds, window, cx| {
-                    vim.push_operator(
-                        Operator::ChangeSurrounds {
-                            target: action.target,
-                            opening: false,
-                            bracket_anchors: Vec::new(),
-                        },
-                        window,
-                        cx,
-                    )
-                },
-            );
-
-            Vim::action(editor, cx, |vim, action: &PushJump, window, cx| {
-                vim.push_operator(Operator::Jump { line: action.line }, window, cx)
+            Vim::action(editor, cx, |vim, action: &PushChangeSurrounds, _, cx| {
+                vim.push_operator(
+                    Operator::ChangeSurrounds {
+                        target: action.target,
+                        opening: false,
+                        bracket_anchors: Vec::new(),
+                    },
+                    cx,
+                )
             });
 
-            Vim::action(editor, cx, |vim, action: &PushDigraph, window, cx| {
+            Vim::action(editor, cx, |vim, action: &PushJump, _, cx| {
+                vim.push_operator(Operator::Jump { line: action.line }, cx)
+            });
+
+            Vim::action(editor, cx, |vim, action: &PushDigraph, _, cx| {
                 vim.push_operator(
                     Operator::Digraph {
                         first_char: action.first_char,
                     },
-                    window,
                     cx,
                 )
             });
 
-            Vim::action(editor, cx, |vim, action: &PushLiteral, window, cx| {
+            Vim::action(editor, cx, |vim, action: &PushLiteral, _, cx| {
                 vim.push_operator(
                     Operator::Literal {
                         prefix: action.prefix.clone(),
                     },
-                    window,
                     cx,
                 )
             });
 
-            Vim::action(editor, cx, |vim, _: &PushChange, window, cx| {
-                vim.push_operator(Operator::Change, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushChange, _, cx| {
+                vim.push_operator(Operator::Change, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushDelete, window, cx| {
-                vim.push_operator(Operator::Delete, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushDelete, _, cx| {
+                vim.push_operator(Operator::Delete, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushYank, window, cx| {
-                vim.push_operator(Operator::Yank, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushYank, _, cx| {
+                vim.push_operator(Operator::Yank, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushReplace, window, cx| {
-                vim.push_operator(Operator::Replace, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushReplace, _, cx| {
+                vim.push_operator(Operator::Replace, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushDeleteSurrounds, window, cx| {
-                vim.push_operator(Operator::DeleteSurrounds, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushDeleteSurrounds, _, cx| {
+                vim.push_operator(Operator::DeleteSurrounds, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushMark, window, cx| {
-                vim.push_operator(Operator::Mark, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushMark, _, cx| {
+                vim.push_operator(Operator::Mark, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushIndent, window, cx| {
-                vim.push_operator(Operator::Indent, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushIndent, _, cx| {
+                vim.push_operator(Operator::Indent, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushOutdent, window, cx| {
-                vim.push_operator(Operator::Outdent, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushOutdent, _, cx| {
+                vim.push_operator(Operator::Outdent, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushAutoIndent, window, cx| {
-                vim.push_operator(Operator::AutoIndent, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushAutoIndent, _, cx| {
+                vim.push_operator(Operator::AutoIndent, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushRewrap, window, cx| {
-                vim.push_operator(Operator::Rewrap, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushRewrap, _, cx| {
+                vim.push_operator(Operator::Rewrap, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushShellCommand, window, cx| {
-                vim.push_operator(Operator::ShellCommand, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushShellCommand, _, cx| {
+                vim.push_operator(Operator::ShellCommand, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushLowercase, window, cx| {
-                vim.push_operator(Operator::Lowercase, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushLowercase, _, cx| {
+                vim.push_operator(Operator::Lowercase, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushUppercase, window, cx| {
-                vim.push_operator(Operator::Uppercase, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushUppercase, _, cx| {
+                vim.push_operator(Operator::Uppercase, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushOppositeCase, window, cx| {
-                vim.push_operator(Operator::OppositeCase, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushOppositeCase, _, cx| {
+                vim.push_operator(Operator::OppositeCase, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushRot13, window, cx| {
-                vim.push_operator(Operator::Rot13, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushRot13, _, cx| {
+                vim.push_operator(Operator::Rot13, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushRot47, window, cx| {
-                vim.push_operator(Operator::Rot47, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushRot47, _, cx| {
+                vim.push_operator(Operator::Rot47, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushRegister, window, cx| {
-                vim.push_operator(Operator::Register, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushRegister, _, cx| {
+                vim.push_operator(Operator::Register, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushRecordRegister, window, cx| {
-                vim.push_operator(Operator::RecordRegister, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushRecordRegister, _, cx| {
+                vim.push_operator(Operator::RecordRegister, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushReplayRegister, window, cx| {
-                vim.push_operator(Operator::ReplayRegister, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushReplayRegister, _, cx| {
+                vim.push_operator(Operator::ReplayRegister, cx)
             });
 
-            Vim::action(
-                editor,
-                cx,
-                |vim, _: &PushReplaceWithRegister, window, cx| {
-                    vim.push_operator(Operator::ReplaceWithRegister, window, cx)
-                },
-            );
+            Vim::action(editor, cx, |vim, _: &PushReplaceWithRegister, _, cx| {
+                vim.push_operator(Operator::ReplaceWithRegister, cx)
+            });
 
             Vim::action(editor, cx, |vim, _: &Exchange, window, cx| {
                 if vim.mode.is_visual() {
                     vim.exchange_visual(window, cx)
                 } else {
-                    vim.push_operator(Operator::Exchange, window, cx)
+                    vim.push_operator(Operator::Exchange, cx)
                 }
             });
 
@@ -910,64 +892,42 @@ impl Vim {
                 vim.clear_exchange(window, cx)
             });
 
-            Vim::action(editor, cx, |vim, _: &PushToggleComments, window, cx| {
-                vim.push_operator(Operator::ToggleComments, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushToggleComments, _, cx| {
+                vim.push_operator(Operator::ToggleComments, cx)
             });
 
-            Vim::action(
-                editor,
-                cx,
-                |vim, _: &PushToggleBlockComments, window, cx| {
-                    vim.push_operator(Operator::ToggleBlockComments, window, cx)
-                },
-            );
+            Vim::action(editor, cx, |vim, _: &PushToggleBlockComments, _, cx| {
+                vim.push_operator(Operator::ToggleBlockComments, cx)
+            });
 
             Vim::action(editor, cx, |vim, _: &ClearOperators, window, cx| {
                 vim.clear_operator(window, cx)
             });
-            Vim::action(editor, cx, |vim, n: &Number, window, cx| {
-                vim.push_count_digit(n.0, window, cx);
+            Vim::action(editor, cx, |vim, n: &Number, _, cx| {
+                vim.push_count_digit(n.0, cx);
             });
             Vim::action(editor, cx, |vim, _: &Tab, window, cx| {
                 vim.input_ignored(" ".into(), window, cx)
             });
-            Vim::action(
-                editor,
-                cx,
-                |vim, action: &editor::actions::AcceptEditPrediction, window, cx| {
-                    vim.update_editor(cx, |_, editor, cx| {
-                        editor.accept_edit_prediction(action, window, cx);
-                    });
-                    // In non-insertion modes, predictions will be hidden and instead a jump will be
-                    // displayed (and performed by `accept_edit_prediction`). This switches to
-                    // insert mode so that the prediction is displayed after the jump.
-                    match vim.mode {
-                        Mode::Replace => {}
-                        _ => vim.switch_mode(Mode::Insert, true, window, cx),
-                    };
-                },
-            );
             Vim::action(editor, cx, |vim, _: &Enter, window, cx| {
                 vim.input_ignored("\n".into(), window, cx)
             });
-            Vim::action(editor, cx, |vim, _: &PushHelixMatch, window, cx| {
-                vim.push_operator(Operator::HelixMatch, window, cx)
+            Vim::action(editor, cx, |vim, _: &PushHelixMatch, _, cx| {
+                vim.push_operator(Operator::HelixMatch, cx)
             });
-            Vim::action(editor, cx, |vim, action: &PushHelixNext, window, cx| {
+            Vim::action(editor, cx, |vim, action: &PushHelixNext, _, cx| {
                 vim.push_operator(
                     Operator::HelixNext {
                         around: action.around,
                     },
-                    window,
                     cx,
                 );
             });
-            Vim::action(editor, cx, |vim, action: &PushHelixPrevious, window, cx| {
+            Vim::action(editor, cx, |vim, action: &PushHelixPrevious, _, cx| {
                 vim.push_operator(
                     Operator::HelixPrevious {
                         around: action.around,
                     },
-                    window,
                     cx,
                 );
             });
@@ -1170,7 +1130,7 @@ impl Vim {
                 self.transaction_undone(transaction_id, window, cx)
             }
             EditorEvent::Edited { .. } => self.push_to_change_list(window, cx),
-            EditorEvent::FocusedIn => self.sync_vim_settings(window, cx),
+            EditorEvent::FocusedIn => self.sync_vim_settings(cx),
             EditorEvent::CursorShapeChanged => self.cursor_shape_changed(window, cx),
             EditorEvent::PushedToNavHistory {
                 anchor,
@@ -1189,7 +1149,7 @@ impl Vim {
         }
     }
 
-    fn push_operator(&mut self, operator: Operator, window: &mut Window, cx: &mut Context<Self>) {
+    fn push_operator(&mut self, operator: Operator, cx: &mut Context<Self>) {
         if operator.starts_dot_recording() {
             self.start_recording(cx);
         }
@@ -1206,7 +1166,7 @@ impl Vim {
             self.operator_stack.clear();
         };
         self.operator_stack.push(operator);
-        self.sync_vim_settings(window, cx);
+        self.sync_vim_settings(cx);
     }
 
     pub fn switch_mode(
@@ -1251,7 +1211,7 @@ impl Vim {
         }
 
         // Sync editor settings like clip mode
-        self.sync_vim_settings(window, cx);
+        self.sync_vim_settings(cx);
 
         if VimSettings::get_global(cx).toggle_relative_line_numbers
             && self.mode != self.last_mode
@@ -1603,7 +1563,7 @@ impl Vim {
         }
 
         cx.emit(VimEvent::Focused);
-        self.sync_vim_settings(window, cx);
+        self.sync_vim_settings(cx);
 
         if VimSettings::get_global(cx).toggle_relative_line_numbers {
             if let Some(old_vim) = Vim::globals(cx).focused_vim() {
@@ -1758,7 +1718,7 @@ impl Vim {
         self.stop_recording(cx);
     }
 
-    fn push_count_digit(&mut self, number: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn push_count_digit(&mut self, number: usize, cx: &mut Context<Self>) {
         if self.active_operator().is_some() {
             let post_count = Vim::globals(cx).post_count.unwrap_or(0);
 
@@ -1781,26 +1741,26 @@ impl Vim {
             )
         }
         // update the keymap so that 0 works
-        self.sync_vim_settings(window, cx)
+        self.sync_vim_settings(cx)
     }
 
-    fn select_register(&mut self, register: Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
+    fn select_register(&mut self, register: Arc<str>, cx: &mut Context<Self>) {
         if register.chars().count() == 1 {
             self.selected_register
                 .replace(register.chars().next().unwrap());
         }
         self.operator_stack.clear();
-        self.sync_vim_settings(window, cx);
+        self.sync_vim_settings(cx);
     }
 
     fn maybe_pop_operator(&mut self) -> Option<Operator> {
         self.operator_stack.pop()
     }
 
-    fn pop_operator(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Operator {
+    fn pop_operator(&mut self, cx: &mut Context<Self>) -> Operator {
         let popped_operator = self.operator_stack.pop()
             .expect("Operator popped when no operator was on the stack. This likely means there is an invalid keymap config");
-        self.sync_vim_settings(window, cx);
+        self.sync_vim_settings(cx);
         popped_operator
     }
 
@@ -1812,7 +1772,7 @@ impl Vim {
         Vim::take_forced_motion(cx);
         self.selected_register.take();
         self.operator_stack.clear();
-        self.sync_vim_settings(window, cx);
+        self.sync_vim_settings(cx);
     }
 
     fn clear_helix_jump_ui(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
@@ -1851,7 +1811,7 @@ impl Vim {
         };
 
         let input = input_char.to_ascii_lowercase();
-        self.pop_operator(window, cx);
+        self.pop_operator(cx);
 
         if let Some(first) = first_char {
             let first = first.to_ascii_lowercase();
@@ -1878,7 +1838,6 @@ impl Vim {
                     first_char: Some(input),
                     labels,
                 },
-                window,
                 cx,
             );
         }
@@ -2100,8 +2059,8 @@ impl Vim {
                     }
                 } else {
                     let first_char = text.chars().next();
-                    self.pop_operator(window, cx);
-                    self.push_operator(Operator::Sneak { first_char }, window, cx);
+                    self.pop_operator(cx);
+                    self.push_operator(Operator::Sneak { first_char }, cx);
                 }
             }
             Some(Operator::SneakBackward { first_char }) => {
@@ -2117,8 +2076,8 @@ impl Vim {
                     }
                 } else {
                     let first_char = text.chars().next();
-                    self.pop_operator(window, cx);
-                    self.push_operator(Operator::SneakBackward { first_char }, window, cx);
+                    self.pop_operator(cx);
+                    self.push_operator(Operator::SneakBackward { first_char }, cx);
                 }
             }
             Some(operator @ Operator::HelixJump { .. }) => {
@@ -2141,8 +2100,8 @@ impl Vim {
                     }
                 } else {
                     let first_char = text.chars().next();
-                    self.pop_operator(window, cx);
-                    self.push_operator(Operator::Digraph { first_char }, window, cx);
+                    self.pop_operator(cx);
+                    self.push_operator(Operator::Digraph { first_char }, cx);
                 }
             }
             Some(Operator::Literal { prefix }) => {
@@ -2214,12 +2173,11 @@ impl Vim {
             }) => match self.mode {
                 Mode::HelixNormal | Mode::HelixSelect => {
                     if let Some(ch) = text.chars().next() {
-                        self.pop_operator(window, cx);
+                        self.pop_operator(cx);
                         self.push_operator(
                             Operator::HelixSurroundReplace {
                                 replaced_char: Some(ch),
                             },
-                            window,
                             cx,
                         );
                     }
@@ -2260,7 +2218,7 @@ impl Vim {
                     self.clear_operator(window, cx);
                 }
                 _ => {
-                    self.select_register(text, window, cx);
+                    self.select_register(text, cx);
                 }
             },
             Some(Operator::Jump { line }) => self.jump(text, line, true, window, cx),
@@ -2268,24 +2226,14 @@ impl Vim {
                 if self.mode == Mode::Replace {
                     self.multi_replace(text, window, cx)
                 }
-
-                if self.mode == Mode::Normal {
-                    self.update_editor(cx, |_, editor, cx| {
-                        editor.accept_edit_prediction(
-                            &editor::actions::AcceptEditPrediction {},
-                            window,
-                            cx,
-                        );
-                    });
-                }
             }
         }
     }
 
-    fn sync_vim_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn sync_vim_settings(&mut self, cx: &mut Context<Self>) {
         let state = self.state_for_editor_settings(cx);
         self.update_editor(cx, |_, editor, cx| {
-            Vim::sync_vim_settings_to_editor(&state, editor, window, cx);
+            Vim::sync_vim_settings_to_editor(&state, editor, cx);
         });
         cx.notify()
     }
@@ -2300,16 +2248,12 @@ impl Vim {
             autoindent: self.should_autoindent(),
             cursor_offset_on_selection: self.mode.has_selection(),
             line_mode: matches!(self.mode, Mode::VisualLine),
-            hide_edit_predictions: !matches!(self.mode, Mode::Insert | Mode::Replace)
-                && !(self.mode.is_normal()
-                    && VimSettings::get_global(cx).show_edit_predictions_in_normal_mode),
         }
     }
 
     fn sync_vim_settings_to_editor(
         state: &VimEditorSettingsState,
         editor: &mut Editor,
-        window: &mut Window,
         cx: &mut Context<Editor>,
     ) {
         editor.set_cursor_shape(state.cursor_shape, cx);
@@ -2320,7 +2264,6 @@ impl Vim {
         editor.set_autoindent(state.autoindent);
         editor.set_cursor_offset_on_selection(state.cursor_offset_on_selection);
         editor.selections.set_line_mode(state.line_mode);
-        editor.set_edit_predictions_hidden_for_vim_mode(state.hide_edit_predictions, window, cx);
     }
 
     fn set_status_label(&mut self, label: impl Into<SharedString>, cx: &mut Context<Editor>) {
@@ -2338,7 +2281,6 @@ struct VimEditorSettingsState {
     autoindent: bool,
     cursor_offset_on_selection: bool,
     line_mode: bool,
-    hide_edit_predictions: bool,
 }
 
 #[derive(Clone, RegisterSetting)]
@@ -2352,7 +2294,6 @@ struct VimSettings {
     pub custom_digraphs: HashMap<String, Arc<str>>,
     pub highlight_on_yank_duration: u64,
     pub cursor_shape: CursorShapeSettings,
-    pub show_edit_predictions_in_normal_mode: bool,
 }
 
 /// Cursor shape configuration for insert mode.
@@ -2440,7 +2381,6 @@ impl Settings for VimSettings {
             custom_digraphs: vim.custom_digraphs.unwrap(),
             highlight_on_yank_duration: vim.highlight_on_yank_duration.unwrap(),
             cursor_shape: vim.cursor_shape.unwrap().into(),
-            show_edit_predictions_in_normal_mode: vim.show_edit_predictions_in_normal_mode.unwrap(),
         }
     }
 }

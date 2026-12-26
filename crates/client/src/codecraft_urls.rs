@@ -66,11 +66,6 @@ pub fn upgrade_to_codecraft_pro_url(cx: &App) -> String {
     format!("{server_url}/account/upgrade", server_url = server_url(cx))
 }
 
-/// Returns the URL to CodeCraft's edit prediction documentation.
-pub fn edit_prediction_docs(cx: &App) -> String {
-    format!("{docs_url}/ai/edit-prediction", docs_url = docs_url(cx))
-}
-
 /// Returns the URL to CodeCraft's Agent sandboxing documentation.
 ///
 /// Pass `section` to deep-link to a specific section anchor on the page (for

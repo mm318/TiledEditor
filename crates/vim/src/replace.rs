@@ -290,7 +290,7 @@ impl Vim {
         });
 
         if let Some(text) = clipboard_text {
-            self.push_operator(Operator::Replace, window, cx);
+            self.push_operator(Operator::Replace, cx);
             self.normal_replace(Arc::from(text), window, cx);
         }
     }

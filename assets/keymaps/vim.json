@@ -364,7 +364,6 @@
       "escape": "vim::NormalBefore",
       "ctrl-x": null,
       "ctrl-x ctrl-o": "editor::ShowCompletions",
-      "ctrl-x ctrl-c": "editor::ShowEditPrediction", // codecraft specific
       "ctrl-x ctrl-l": "editor::ToggleCodeActions", // codecraft specific
       "ctrl-x ctrl-z": "editor::Cancel",
       "ctrl-x ctrl-e": "vim::LineDown",
@@ -1209,14 +1208,6 @@
     "bindings": {
       "tab": "git_panel::FocusChanges",
       "shift-tab": "git_panel::FocusChanges",
-    },
-  },
-  {
-    "context": "Editor && edit_prediction && edit_prediction_mode == eager && !showing_completions",
-    "bindings": {
-      // This is identical to the binding in the base keymap, but the vim bindings above to
-      // "vim::Tab" shadow it, so it needs to be bound again.
-      "tab": "editor::AcceptEditPrediction",
     },
   },
   {

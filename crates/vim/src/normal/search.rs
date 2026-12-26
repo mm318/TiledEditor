@@ -366,7 +366,7 @@ impl Vim {
             self.switch_mode(prior_mode, true, window, cx);
         }
         if let Some(operator) = prior_operator {
-            self.push_operator(operator, window, cx);
+            self.push_operator(operator, cx);
         };
         self.search_motion(
             Motion::CodecraftSearchResult {
@@ -395,7 +395,7 @@ impl Vim {
             if self.mode.is_visual() {
                 self.switch_mode(Mode::Normal, false, window, cx);
             }
-            self.sync_vim_settings(window, cx);
+            self.sync_vim_settings(cx);
         }
 
         let prior_selections = self.editor_selections(window, cx);
@@ -448,7 +448,7 @@ impl Vim {
             if self.mode.is_visual() {
                 self.switch_mode(Mode::Normal, false, window, cx);
             }
-            self.sync_vim_settings(window, cx);
+            self.sync_vim_settings(cx);
         }
 
         let prior_selections = self.editor_selections(window, cx);

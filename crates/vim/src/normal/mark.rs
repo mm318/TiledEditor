@@ -189,7 +189,7 @@ impl Vim {
         cx: &mut Context<Self>,
     ) {
         if should_pop_operator {
-            self.pop_operator(window, cx);
+            self.pop_operator(cx);
         }
         let mark = self
             .update_editor(cx, |vim, editor, cx| {

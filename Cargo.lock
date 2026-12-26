@@ -3184,7 +3184,6 @@ dependencies = [
  "serde",
  "serde_json",
  "strum 0.28.0",
- "zeta_prompt",
 ]
 
 [[package]]
@@ -3196,7 +3195,6 @@ dependencies = [
  "serde_json",
  "strum 0.28.0",
  "uuid",
- "zeta_prompt",
 ]
 
 [[package]]
@@ -3256,12 +3254,10 @@ dependencies = [
  "codecraft_actions",
  "codecraft_credentials_provider",
  "codecraft_env_vars",
- "codestral",
  "collab_ui",
  "collections",
  "command_palette",
  "component_preview",
- "copilot",
  "copilot_chat",
  "copilot_ui",
  "crashes",
@@ -3272,8 +3268,6 @@ dependencies = [
  "debugger_ui",
  "dev_container",
  "diagnostics",
- "edit_prediction",
- "edit_prediction_ui",
  "editor",
  "encoding_selector",
  "env_logger 0.11.8",
@@ -3440,28 +3434,6 @@ dependencies = [
  "serde",
  "termcolor",
  "unicode-width 0.2.3",
-]
-
-[[package]]
-name = "codestral"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "codecraft_credentials_provider",
- "edit_prediction",
- "edit_prediction_types",
- "futures 0.3.34",
- "gpui",
- "gpui_http_client",
- "icons",
- "language",
- "language_model",
- "log",
- "mistral",
- "serde",
- "serde_json",
- "text",
- "zeta_prompt",
 ]
 
 [[package]]
@@ -3895,43 +3867,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "copilot"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "collections",
- "command_palette_hooks",
- "copilot_chat",
- "ctor",
- "edit_prediction_types",
- "editor",
- "fs",
- "futures 0.3.34",
- "gpui",
- "gpui_sum_tree",
- "icons",
- "indoc",
- "language",
- "log",
- "lsp",
- "managed_resources",
- "node_runtime",
- "parking_lot",
- "paths",
- "pretty_assertions",
- "project",
- "rpc",
- "serde",
- "serde_json",
- "settings",
- "theme",
- "theme_settings",
- "util",
- "workspace",
- "zlog",
-]
-
-[[package]]
 name = "copilot_chat"
 version = "0.1.0"
 dependencies = [
@@ -3954,7 +3889,6 @@ name = "copilot_ui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "copilot",
  "copilot_chat",
  "gpui",
  "language",
@@ -5467,224 +5401,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "edit_prediction"
-version = "0.1.0"
-dependencies = [
- "ai_onboarding",
- "anyhow",
- "buffer_diff",
- "client",
- "clock",
- "cloud_api_client",
- "cloud_api_types",
- "cloud_llm_client",
- "codecraft_actions",
- "codecraft_credentials_provider",
- "collections",
- "copilot",
- "copilot_ui",
- "criterion",
- "ctor",
- "db",
- "edit_prediction_context",
- "edit_prediction_metrics",
- "edit_prediction_types",
- "feature_flags",
- "fs",
- "futures 0.3.34",
- "git",
- "gpui",
- "heapless",
- "indoc",
- "itertools 0.14.0",
- "language",
- "language_model",
- "languages",
- "log",
- "lsp",
- "managed_resources",
- "menu",
- "ollama",
- "parking_lot",
- "postage",
- "pretty_assertions",
- "project",
- "pulldown-cmark 0.13.6",
- "rand 0.9.4",
- "regex",
- "release_channel",
- "semver",
- "serde",
- "serde_json",
- "settings",
- "strum 0.28.0",
- "telemetry",
- "telemetry_events",
- "text",
- "thiserror 2.0.21",
- "toml 0.9.8",
- "ui",
- "util",
- "uuid",
- "workspace",
- "worktree",
- "zeta_prompt",
- "zlog",
- "zstd",
-]
-
-[[package]]
-name = "edit_prediction_cli"
-version = "0.1.0"
-dependencies = [
- "anthropic",
- "anyhow",
- "chrono",
- "clap",
- "client",
- "cloud_llm_client",
- "collections",
- "db",
- "debug_adapter_extension",
- "dirs",
- "edit_prediction",
- "edit_prediction_context",
- "edit_prediction_metrics",
- "extension",
- "flate2",
- "fs",
- "futures 0.3.34",
- "gaoya",
- "gpui",
- "gpui_http_client",
- "gpui_platform",
- "gpui_tokio",
- "indoc",
- "language",
- "language_extension",
- "language_model",
- "language_models",
- "languages",
- "libc",
- "log",
- "managed_resources",
- "open_ai",
- "paths",
- "pretty_assertions",
- "project",
- "rand 0.9.4",
- "release_channel",
- "reqwest_client",
- "serde",
- "serde_json",
- "settings",
- "similar",
- "smol",
- "sqlez",
- "sqlez_macros",
- "strum 0.28.0",
- "telemetry_events",
- "tempfile",
- "terminal_view",
- "toml 0.9.8",
- "util",
- "wasmtime",
- "workspace",
- "zeta_prompt",
-]
-
-[[package]]
-name = "edit_prediction_context"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clock",
- "collections",
- "env_logger 0.11.8",
- "futures 0.3.34",
- "gpui",
- "indoc",
- "language",
- "log",
- "lsp",
- "parking_lot",
- "pretty_assertions",
- "project",
- "serde_json",
- "settings",
- "smallvec",
- "telemetry",
- "text",
- "tree-sitter",
- "util",
- "zeta_prompt",
-]
-
-[[package]]
-name = "edit_prediction_metrics"
-version = "0.1.0"
-dependencies = [
- "imara-diff",
- "indoc",
- "serde",
- "serde_json",
- "similar",
- "tree-sitter",
- "zeta_prompt",
-]
-
-[[package]]
-name = "edit_prediction_types"
-version = "0.1.0"
-dependencies = [
- "client",
- "gpui",
- "icons",
- "language",
- "text",
-]
-
-[[package]]
-name = "edit_prediction_ui"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "buffer_diff",
- "client",
- "cloud_llm_client",
- "codecraft_actions",
- "codecraft_credentials_provider",
- "codestral",
- "command_palette_hooks",
- "copilot",
- "copilot_ui",
- "credentials_provider",
- "edit_prediction",
- "edit_prediction_types",
- "editor",
- "feature_flags",
- "fs",
- "futures 0.3.34",
- "gpui",
- "indoc",
- "language",
- "language_model",
- "markdown",
- "menu",
- "multi_buffer",
- "paths",
- "project",
- "settings",
- "telemetry",
- "text",
- "theme_settings",
- "ui",
- "util",
- "workspace",
- "zeta_prompt",
-]
-
-[[package]]
 name = "editor"
 version = "0.1.0"
 dependencies = [
@@ -5702,7 +5418,6 @@ dependencies = [
  "ctor",
  "dap",
  "db",
- "edit_prediction_types",
  "emojis",
  "feature_flags",
  "file_icons",
@@ -6937,12 +6652,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "42703706b716c37f96a77aea830392ad231f44c9e9a67872fa5548707e11b11c"
 
 [[package]]
-name = "fuchsia-cprng"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a06f77d526c1a601b7c4cdd98f54b5eaabffc14d5f2f0296febdc7f357c6d3ba"
-
-[[package]]
 name = "futures"
 version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7112,29 +6821,6 @@ dependencies = [
  "nucleo-matcher",
  "parking_lot",
  "path",
-]
-
-[[package]]
-name = "gaoya"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c75195ebd4c5589a505e1f0bf81052c52f55dfa40c1afefac1f95b67846adb1"
-dependencies = [
- "ahash",
- "crossbeam-utils",
- "fnv",
- "itertools 0.10.5",
- "num-traits",
- "rand 0.8.6",
- "rand_pcg 0.3.1",
- "random_choice",
- "rayon",
- "seahash",
- "sha-1",
- "shingles",
- "siphasher 0.3.11",
- "smallvec",
- "triomphe",
 ]
 
 [[package]]
@@ -9397,15 +9083,6 @@ checksum = "7943c866cc5cd64cbc25b2e01621d07fa8eb2a1a23160ee81ce38704e97b8ecf"
 
 [[package]]
 name = "itertools"
-version = "0.10.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0fd2260e829bddf4cb6ea802289de2f86d6a7a690192fbe91b3f46e0f2c8473"
-dependencies = [
- "either",
-]
-
-[[package]]
-name = "itertools"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "413ee7dfc52ee1a4949ceeb7dbc8a33f2d6c088194d9f922fb8318faf1f01186"
@@ -9929,7 +9606,6 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
- "shellexpand",
  "smallvec",
  "streaming-iterator",
  "strsim",
@@ -10198,7 +9874,6 @@ dependencies = [
  "collections",
  "command_palette_hooks",
  "ctor",
- "edit_prediction",
  "editor",
  "futures 0.3.34",
  "gpui",
@@ -14209,7 +13884,7 @@ version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "67eabc2ef2a60eb7faa00097bd1ffdb5bd28e62bf39990626a582201b7a754e5"
 dependencies = [
- "siphasher 1.0.1",
+ "siphasher",
 ]
 
 [[package]]
@@ -14218,7 +13893,7 @@ version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266"
 dependencies = [
- "siphasher 1.0.1",
+ "siphasher",
 ]
 
 [[package]]
@@ -14227,7 +13902,7 @@ version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89"
 dependencies = [
- "siphasher 1.0.1",
+ "siphasher",
 ]
 
 [[package]]
@@ -15372,7 +15047,7 @@ dependencies = [
  "getrandom 0.4.1",
  "lru-slab",
  "rand 0.10.2",
- "rand_pcg 0.10.2",
+ "rand_pcg",
  "ring",
  "rustc-hash 2.1.3",
  "rustls",
@@ -15412,29 +15087,6 @@ name = "r-efi"
 version = "5.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f"
-
-[[package]]
-name = "rand"
-version = "0.3.23"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "64ac302d8f83c0c1974bf758f6b041c6c8ada916fbb44a609158ca8b064cc76c"
-dependencies = [
- "libc",
- "rand 0.4.6",
-]
-
-[[package]]
-name = "rand"
-version = "0.4.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "552840b97013b1a26992c11eac34bdd778e464601a4c2054b5f0bff7c6761293"
-dependencies = [
- "fuchsia-cprng",
- "libc",
- "rand_core 0.3.1",
- "rdrand",
- "winapi",
-]
 
 [[package]]
 name = "rand"
@@ -15490,21 +15142,6 @@ dependencies = [
 
 [[package]]
 name = "rand_core"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a6fdeb83b075e8266dcc8762c22776f6877a63111121f5f8c7411e5be7eed4b"
-dependencies = [
- "rand_core 0.4.2",
-]
-
-[[package]]
-name = "rand_core"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9c33a3c44ca05fa6f1807d8e6743f3824e8509beca625669633be0acbdf509dc"
-
-[[package]]
-name = "rand_core"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
@@ -15529,15 +15166,6 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "rand_pcg"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59cad018caf63deb318e5a4586d99a24424a364f40f1e5778c29aca23f4fc73e"
-dependencies = [
- "rand_core 0.6.4",
-]
-
-[[package]]
-name = "rand_pcg"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "caa0f4137e1c0a72f4c651489402276c8e8e1cf081f3b0ba156d2cbeef09e86a"
@@ -15552,15 +15180,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60aa6af80be32871323012e02e6e65f8a7cc7890931ae421d217ad8fe0df2ccf"
 dependencies = [
  "rand_core 0.10.1",
-]
-
-[[package]]
-name = "random_choice"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09c8d23fe09a1d82566c84c9dfa810b0479c6dbbe190728274f68ee3a0c27dbf"
-dependencies = [
- "rand 0.3.23",
 ]
 
 [[package]]
@@ -15670,15 +15289,6 @@ checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
 dependencies = [
  "crossbeam-deque",
  "crossbeam-utils",
-]
-
-[[package]]
-name = "rdrand"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "678054eb77286b51581ba43620cc911abf02758c91f93f479767aed0f90458b2"
-dependencies = [
- "rand_core 0.3.1",
 ]
 
 [[package]]
@@ -17378,16 +16988,11 @@ dependencies = [
  "cloud_api_types",
  "codecraft_actions",
  "codecraft_credentials_provider",
- "codestral",
  "collections",
  "component",
  "context_server",
- "copilot",
- "copilot_ui",
  "cpal",
  "credentials_provider",
- "edit_prediction",
- "edit_prediction_ui",
  "editor",
  "extension",
  "extension_host",
@@ -17428,17 +17033,6 @@ dependencies = [
  "url",
  "util",
  "workspace",
-]
-
-[[package]]
-name = "sha-1"
-version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f5058ada175748e33390e40e872bd0fe59a19f265d0158daa551c5a88a76009c"
-dependencies = [
- "cfg-if",
- "cpufeatures 0.2.17",
- "digest 0.10.7",
 ]
 
 [[package]]
@@ -17521,12 +17115,6 @@ checksum = "8b1fdf65dd6331831494dd616b30351c38e96e45921a27745cf98490458b90bb"
 dependencies = [
  "dirs",
 ]
-
-[[package]]
-name = "shingles"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72bb884be1ddfbded5873be4672cf5aee71210ce0f8ae99787d158b9b72b5ca0"
 
 [[package]]
 name = "shlex"
@@ -17663,12 +17251,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
-name = "similar"
-version = "2.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
-
-[[package]]
 name = "simple_asn1"
 version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -17699,12 +17281,6 @@ dependencies = [
  "termcolor",
  "time",
 ]
-
-[[package]]
-name = "siphasher"
-version = "0.3.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38b58827f4464d87d377d175e90bf58eb00fd8716ff0a62f80356b5e61555d0d"
 
 [[package]]
 name = "siphasher"
@@ -18470,7 +18046,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e"
 dependencies = [
  "kurbo",
- "siphasher 1.0.1",
+ "siphasher",
 ]
 
 [[package]]
@@ -20056,16 +19632,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "triomphe"
-version = "0.1.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd69c5aa8f924c7519d6372789a74eac5b94fb0f8fcf0d4a97eb0bfc3e785f39"
-dependencies = [
- "serde",
- "stable_deref_trait",
-]
-
-[[package]]
 name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -20374,7 +19940,7 @@ dependencies = [
  "pico-args",
  "roxmltree 0.21.2",
  "simplecss",
- "siphasher 1.0.1",
+ "siphasher",
  "skrifa 0.50.0",
  "strict-num",
  "svgtypes",
@@ -23686,17 +23252,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.3",
-]
-
-[[package]]
-name = "zeta_prompt"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "imara-diff",
- "indoc",
- "serde",
- "strum 0.28.0",
 ]
 
 [[package]]

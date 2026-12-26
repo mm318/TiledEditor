@@ -57,9 +57,3 @@ pub struct FlexibleEvent {
     pub event_type: String,
     pub event_properties: HashMap<String, serde_json::Value>,
 }
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum EditPredictionRating {
-    Positive,
-    Negative,
-}

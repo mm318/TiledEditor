@@ -101,7 +101,7 @@ pub fn register(editor: &mut Editor, cx: &mut Context<Vim>) {
     Vim::action(editor, cx, Vim::helix_trim_selections);
     Vim::action(editor, cx, |vim, _: &PushHelixSurroundAdd, window, cx| {
         vim.clear_operator(window, cx);
-        vim.push_operator(Operator::HelixSurroundAdd, window, cx);
+        vim.push_operator(Operator::HelixSurroundAdd, cx);
     });
     Vim::action(
         editor,
@@ -112,7 +112,6 @@ pub fn register(editor: &mut Editor, cx: &mut Context<Vim>) {
                 Operator::HelixSurroundReplace {
                     replaced_char: None,
                 },
-                window,
                 cx,
             );
         },
@@ -122,7 +121,7 @@ pub fn register(editor: &mut Editor, cx: &mut Context<Vim>) {
         cx,
         |vim, _: &PushHelixSurroundDelete, window, cx| {
             vim.clear_operator(window, cx);
-            vim.push_operator(Operator::HelixSurroundDelete, window, cx);
+            vim.push_operator(Operator::HelixSurroundDelete, cx);
         },
     );
 }
@@ -1246,7 +1245,6 @@ impl Vim {
                 first_char: None,
                 labels: data.labels,
             },
-            window,
             cx,
         );
     }

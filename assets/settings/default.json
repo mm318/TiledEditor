@@ -554,22 +554,6 @@
   //
   // Note: This setting has no effect in Vim mode, as rewrap is already allowed everywhere.
   "allow_rewrap": "in_comments",
-  // Controls whether edit predictions are shown immediately (true)
-  // or manually by triggering `editor::ShowEditPrediction` (false).
-  "show_edit_predictions": true,
-  // Disable edit predictions in these language scopes, such as "comment" and
-  // "string".
-  //
-  // Use `"..."` to add scopes without repeating the inherited list. In project
-  // settings, it extends the user or parent configuration value. In
-  // language-specific settings, it extends the scopes inherited by that
-  // language. Omit `"..."` to replace the inherited list.
-  //
-  // Inherited scopes are inserted at `"..."`, and duplicates keep their first
-  // occurrence.
-  //
-  // Set `[]` to clear the inherited list. Omit this setting to inherit it unchanged.
-  "edit_predictions_disabled_in": [],
   // Whether to show tabs and spaces in the editor.
   // This setting can take four values:
   //
@@ -1982,91 +1966,6 @@
   // 3. Don't load direnv configuration at all.
   //      "load_direnv": "disabled"
   "load_direnv": "direct",
-  "edit_predictions": {
-    // Whether to show the edit prediction button in the status bar.
-    "button": true,
-    // Which edit prediction provider to use.
-    "provider": "codecraft",
-    // Disable edit predictions for files matching these glob patterns.
-    //
-    // Use `"..."` to add patterns without repeating CodeCraft's defaults. In project
-    // settings, it extends the user or parent configuration value. Omit
-    // `"..."` to replace the inherited list.
-    //
-    // Inherited patterns are inserted at `"..."`, and duplicates keep their first
-    // occurrence.
-    //
-    // Set `[]` to clear the inherited list. Omit this setting to inherit it unchanged.
-    //
-    // Relative patterns are matched against paths relative to the worktree root.
-    // Absolute patterns are matched against absolute paths.
-    // A leading `~` is expanded to your home folder.
-    "disabled_globs": [
-      "**/.env*",
-      "**/*.pem",
-      "**/*.key",
-      "**/*.cert",
-      "**/*.crt",
-      "**/.dev.vars",
-      "**/secrets.yml",
-      "**/.codecraft/settings.json", // codecraft project settings
-      "/**/codecraft/settings.json", // codecraft user settings
-      "/**/codecraft/keymap.json",
-    ],
-    // When to show edit predictions previews in buffer.
-    // This setting takes two possible values:
-    // 1. Display predictions inline when there are no language server completions available.
-    //     "mode": "eager"
-    // 2. Display predictions inline only when holding a modifier key (alt by default).
-    //     "mode": "subtle"
-    "mode": "eager",
-    // Copilot-specific settings
-    // "copilot": {
-    //   "proxy": "",
-    //   "proxy_no_verify": false,
-    //   "enable_next_edit_suggestions": true,
-    //   // The debounce delay in milliseconds before automatically requesting a prediction.
-    //   // Set to 0 to request predictions immediately.
-    //   "prediction_debounce": 75
-    // },
-    "copilot": {
-      "proxy": null,
-      "proxy_no_verify": null,
-      "enable_next_edit_suggestions": true,
-      "prediction_debounce": 75,
-    },
-    "codestral": {
-      "api_url": null,
-      "model": "codestral-latest",
-      "max_tokens": 150,
-      "prediction_debounce": 150,
-    },
-    "ollama": {
-      "api_url": "http://localhost:11434",
-      "model": "qwen2.5-coder:7b-base",
-      "prompt_format": "infer",
-      "max_output_tokens": 64,
-      "prediction_debounce": 0,
-    },
-    "open_ai_compatible_api": {
-      "api_url": "",
-      "model": "",
-      "prompt_format": "infer",
-      "max_output_tokens": 64,
-      "prediction_debounce": 0,
-    },
-    "codecraft": {
-      "prediction_debounce": 0,
-    },
-    // Controls whether CodeCraft may collect training data when using CodeCraft's Edit Predictions.
-    // Data is only captured when the project is detected as open source.
-    // Possible values:
-    //   - "default": use the preference previously set via the status-bar toggle,
-    //     or false if no preference has been stored.
-    //   - "yes": allow data collection for files in open-source projects.
-    //   - "no": never allow data collection.
-    "allow_data_collection": "default",
-  },
   // Settings specific to journaling
   "journal": {
     // The path of the directory where journal entries are stored
@@ -2517,7 +2416,6 @@
       "tab_size": 2,
     },
     "Diff": {
-      "show_edit_predictions": false,
       "remove_trailing_whitespace_on_save": false,
       "ensure_final_newline_on_save": false,
     },
@@ -2727,7 +2625,7 @@
       "language_servers": ["zls", "..."],
     },
   },
-  // Settings shared by Copilot Chat and edit predictions.
+  // Settings for Copilot Chat.
   "copilot": {
     "enterprise_uri": null,
   },
@@ -2916,9 +2814,6 @@
     "gdefault": false,
     "highlight_on_yank_duration": 200,
     "custom_digraphs": {},
-    // When enabled, edit predictions are shown in Vim normal mode.
-    // By default, edit predictions are only shown in insert and replace modes.
-    "show_edit_predictions_in_normal_mode": false,
     // Cursor shape for each mode.
     // The shape can be one of the following: "block", "bar", "underline", "hollow".
     "cursor_shape": {

@@ -324,7 +324,6 @@ gpui = [
 ]
 git_ui = ["src/commit_message_prompt.txt"]
 editor = ["../grammars/src/**"]
-edit_prediction = ["license_patterns/**"]
 agent_skills = ["builtin/**"]
 agent_settings = ["src/prompts/**"]
 repl = ["src/kernels/python_kernel_env.py"]
@@ -347,4 +346,3 @@ remote_server = ["../codecraft/Cargo.toml"]
 # `../codecraft/Cargo.toml`: build.rs reads it for CODECRAFT_PKG_VERSION. `../grammars/src`
 # and `src/prompts` are embedded in release builds; dev builds read them at
 # runtime via fs_embed.
-edit_prediction_cli = ["../codecraft/Cargo.toml", "../grammars/src/**", "src/prompts/**"]

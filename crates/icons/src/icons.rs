@@ -292,11 +292,6 @@ pub enum IconName {
     CodecraftAgent,
     CodecraftAgentTwo,
     CodecraftAssistant,
-    CodecraftPredict,
-    CodecraftPredictDisabled,
-    CodecraftPredictDown,
-    CodecraftPredictError,
-    CodecraftPredictUp,
     CodecraftSrcCustom,
     CodecraftSrcExtension,
 }

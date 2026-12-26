@@ -25,7 +25,6 @@ extend-exclude = [
     "crates/file_finder/src/file_finder_tests.rs",
     "crates/fuzzy_nucleo/src/strings.rs",
     "crates/editor/src/editor_tests.rs",
-    "crates/editor/src/edit_prediction_tests.rs",
     # There are some names in the test data that are incorrectly flagged as typos.
     "crates/git/test_data/blame_incremental_complex",
     "crates/git/test_data/golden/blame_incremental_complex.json",
@@ -50,11 +49,6 @@ extend-exclude = [
     "crates/project_panel/benches/linux_repo_snapshot.txt",
     # Some multibuffer test cases have word fragments that register as typos
     "crates/multi_buffer/src/multi_buffer_tests.rs",
-    # Tests contain partially incomplete words (by design)
-    "crates/edit_prediction_cli/src/split_commit.rs",
-    "crates/edit_prediction_metrics/src/kept_rate.rs",
-    # Eval examples contain intentionally partial words (e.g. "secur" for "secure")
-    "crates/edit_prediction_cli/evals/",
     # Tests contain `baˇr` that cause `"ba" should be "by" or "be".`-like false-positives
     "crates/editor/src/document_symbols.rs",
 ]

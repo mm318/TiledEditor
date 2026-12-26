@@ -9,12 +9,11 @@ pub(crate) use header::{header_jump_data, render_buffer_header};
 use crate::{
     BUFFER_HEADER_PADDING, BlockId, ChunkRendererContext, ChunkReplacement, CodeActionSource,
     ConflictsOurs, ConflictsOursMarker, ConflictsOuter, ConflictsTheirs, ConflictsTheirsMarker,
-    CursorShape, CustomBlockId, DisplayDiffHunk, DisplayPoint, DisplayRow, EditDisplayMode,
-    EditPrediction, Editor, EditorMode, EditorSettings, EditorSnapshot, EditorStyle,
-    FILE_HEADER_HEIGHT, FocusedBlock, GutterDimensions, HalfPageDown, HalfPageUp, HandleInput,
-    HoveredCursor, InlayHintRefreshReason, LineDown, LineHighlight, LineUp, MAX_LINE_LEN,
-    MINIMAP_FONT_SIZE, PageDown, PageUp, Point, RowExt, RowRangeExt, Selection, SelectionDragState,
-    SizingBehavior, SoftWrap, ToPoint,
+    CursorShape, CustomBlockId, DisplayDiffHunk, DisplayPoint, DisplayRow, Editor, EditorMode,
+    EditorSettings, EditorSnapshot, EditorStyle, FILE_HEADER_HEIGHT, FocusedBlock,
+    GutterDimensions, HalfPageDown, HalfPageUp, HandleInput, HoveredCursor, InlayHintRefreshReason,
+    LineDown, LineHighlight, LineUp, MAX_LINE_LEN, MINIMAP_FONT_SIZE, PageDown, PageUp, Point,
+    RowExt, RowRangeExt, Selection, SelectionDragState, SizingBehavior, SoftWrap, ToPoint,
     code_context_menus::{CodeActionsMenu, MENU_ASIDE_MAX_WIDTH, MENU_ASIDE_MIN_WIDTH, MENU_GAP},
     column_pixels,
     cursor_animation::{CursorViewport, LogicalCursorPosition, animated_corners_overlap_target},
@@ -610,7 +609,6 @@ impl EditorElement {
         register_action(editor, window, Editor::toggle_relative_line_numbers);
         register_action(editor, window, Editor::toggle_indent_guides);
         register_action(editor, window, Editor::toggle_inline_values);
-        register_action(editor, window, Editor::toggle_edit_predictions);
         if editor.read(cx).lsp_data_enabled() {
             register_action(editor, window, Editor::toggle_inlay_hints);
             if editor.read(cx).can_accept_inlay_hint(cx) {
@@ -690,7 +688,6 @@ impl EditorElement {
         register_action(editor, window, Editor::show_signature_help);
         register_action(editor, window, Editor::signature_help_prev);
         register_action(editor, window, Editor::signature_help_next);
-        register_action(editor, window, Editor::show_edit_prediction);
         register_action(editor, window, Editor::context_menu_first);
         register_action(editor, window, Editor::context_menu_prev);
         register_action(editor, window, Editor::context_menu_next);
@@ -775,9 +772,6 @@ impl EditorElement {
             register_action(editor, window, Editor::toggle_block_comments);
             register_action(editor, window, Editor::toggle_markdown_block_quote);
             register_action(editor, window, Editor::unwrap_syntax_node);
-            register_action(editor, window, Editor::accept_next_word_edit_prediction);
-            register_action(editor, window, Editor::accept_next_line_edit_prediction);
-            register_action(editor, window, Editor::accept_edit_prediction);
             register_action(editor, window, Editor::restore_file);
             register_action(editor, window, Editor::git_restore);
             register_action(editor, window, Editor::restore_and_next);
@@ -1951,7 +1945,6 @@ impl EditorElement {
         content_origin: gpui::Point<Pixels>,
         scroll_position: gpui::Point<ScrollOffset>,
         scroll_pixel_position: gpui::Point<ScrollPixelOffset>,
-        edit_prediction_popover_origin: Option<gpui::Point<Pixels>>,
         start_row: DisplayRow,
         end_row: DisplayRow,
         line_height: Pixels,
@@ -2070,24 +2063,12 @@ impl EditorElement {
                 cmp::max(padded_line, min_start)
             };
 
-            let behind_edit_prediction_popover = edit_prediction_popover_origin
-                .as_ref()
-                .is_some_and(|edit_prediction_popover_origin| {
-                    (pos_y..pos_y + line_height).contains(&edit_prediction_popover_origin.y)
-                });
-            let opacity = if behind_edit_prediction_popover {
-                0.5
-            } else {
-                1.0
-            };
-
             let mut element = h_flex()
                 .id(("diagnostic", row.0))
                 .h(line_height)
                 .w_full()
                 .px_1()
                 .rounded_xs()
-                .opacity(opacity)
                 .bg(severity_to_color(&diagnostic_to_render.severity)
                     .color(cx)
                     .opacity(0.05))
@@ -2197,22 +2178,7 @@ impl EditorElement {
 
         let editor = self.editor.read(cx);
         let blame = editor.blame.clone()?;
-        let padding = {
-            const INLINE_ACCEPT_SUGGESTION_EM_WIDTHS: f32 = 14.;
-
-            let mut padding = ProjectSettings::get_global(cx).git.inline_blame.padding as f32;
-
-            if let Some(edit_prediction) = editor.active_edit_prediction.as_ref()
-                && let EditPrediction::Edit {
-                    display_mode: EditDisplayMode::TabAccept,
-                    ..
-                } = &edit_prediction.completion
-            {
-                padding += INLINE_ACCEPT_SUGGESTION_EM_WIDTHS
-            }
-
-            padding * em_width
-        };
+        let padding = ProjectSettings::get_global(cx).git.inline_blame.padding as f32 * em_width;
 
         let (buffer_id, entry) = blame
             .update(cx, |blame, cx| {
@@ -3963,41 +3929,22 @@ impl EditorElement {
         scroll_pixel_position: gpui::Point<ScrollPixelOffset>,
         line_layouts: &[LineWithInvisibles],
         cursor: DisplayPoint,
-        cursor_point: Point,
-        style: &EditorStyle,
         window: &mut Window,
         cx: &mut App,
     ) -> Option<ContextMenuLayout> {
-        let mut min_menu_height = Pixels::ZERO;
-        let mut max_menu_height = Pixels::ZERO;
-        let mut height_above_menu = Pixels::ZERO;
-        let mut edit_prediction_popover_visible = false;
-        let mut context_menu_visible = false;
-
+        let editor = self.editor.read(cx);
+        if !editor.context_menu_visible()
+            || !matches!(
+                editor.context_menu_origin(),
+                Some(crate::ContextMenuOrigin::Cursor)
+            )
         {
-            let editor = self.editor.read(cx);
-            if editor.edit_prediction_visible_in_cursor_popover(editor.has_active_edit_prediction())
-            {
-                height_above_menu +=
-                    editor.edit_prediction_cursor_popover_height() + POPOVER_Y_PADDING;
-                edit_prediction_popover_visible = true;
-            }
-
-            if editor.context_menu_visible()
-                && let Some(crate::ContextMenuOrigin::Cursor) = editor.context_menu_origin()
-            {
-                min_menu_height += line_height * *editor.context_menu_entry_range.start() as f32
-                    + POPOVER_Y_PADDING;
-                max_menu_height +=
-                    line_height * *editor.context_menu_entry_range.end() as f32 + POPOVER_Y_PADDING;
-                context_menu_visible = true;
-            }
-        }
-
-        let visible = edit_prediction_popover_visible || context_menu_visible;
-        if !visible {
             return None;
         }
+        let min_menu_height =
+            line_height * *editor.context_menu_entry_range.start() as f32 + POPOVER_Y_PADDING;
+        let max_menu_height =
+            line_height * *editor.context_menu_entry_range.end() as f32 + POPOVER_Y_PADDING;
 
         let cursor_row_layout = &line_layouts[cursor.row().minus(start_row) as usize];
         let target_position = content_origin
@@ -4024,87 +3971,35 @@ impl EditorElement {
             ..Default::default()
         });
 
-        let min_height = height_above_menu + min_menu_height;
-        let max_height = height_above_menu + max_menu_height;
         let (laid_out_popovers, y_flipped) = self.layout_popovers_above_or_below_line(
             target_position,
             line_height,
-            min_height,
-            max_height,
+            min_menu_height,
+            max_menu_height,
             text_hitbox,
             viewport_bounds,
             window,
             cx,
-            |height, max_width_for_stable_x, y_flipped, window, cx| {
-                // First layout the menu to get its size - others can be at least this wide.
-                let context_menu = if context_menu_visible {
-                    let menu_height = if y_flipped {
-                        height
-                    } else {
-                        height - height_above_menu
-                    };
-                    let mut element = self
-                        .render_context_menu(line_height, menu_height, window, cx)
-                        .expect("Visible context menu should always render.");
-                    let size = element.layout_as_root(AvailableSpace::min_size(), window, cx);
-                    Some((CursorPopoverType::CodeContextMenu, element, size))
-                } else {
-                    None
-                };
-                let min_width = context_menu
-                    .as_ref()
-                    .map_or(px(0.), |(_, _, size)| size.width);
-                let max_width = max_width_for_stable_x.max(
-                    context_menu
-                        .as_ref()
-                        .map_or(px(0.), |(_, _, size)| size.width),
-                );
-
-                let edit_prediction = if edit_prediction_popover_visible {
-                    self.editor.update(cx, move |editor, cx| {
-                        let mut element = editor.render_edit_prediction_cursor_popover(
-                            min_width,
-                            max_width,
-                            cursor_point,
-                            style,
-                            window,
-                            cx,
-                        )?;
-                        let size = element.layout_as_root(AvailableSpace::min_size(), window, cx);
-                        Some((CursorPopoverType::EditPrediction, element, size))
-                    })
-                } else {
-                    None
-                };
-                [edit_prediction, context_menu]
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
+            |height, _, _, window, cx| {
+                let mut element = self
+                    .render_context_menu(line_height, height, window, cx)
+                    .expect("Visible context menu should always render.");
+                let size = element.layout_as_root(AvailableSpace::min_size(), window, cx);
+                vec![(element, size)]
             },
         )?;
+        let menu_bounds = *laid_out_popovers.first()?;
 
-        let (menu_ix, (_, menu_bounds)) = laid_out_popovers
-            .iter()
-            .find_position(|(x, _)| matches!(x, CursorPopoverType::CodeContextMenu))?;
-        let last_ix = laid_out_popovers.len() - 1;
-        let menu_is_last = menu_ix == last_ix;
-        let first_popover_bounds = laid_out_popovers[0].1;
-        let last_popover_bounds = laid_out_popovers[last_ix].1;
-
-        // Bounds to layout the aside around. When y_flipped, the aside goes either above or to the
-        // right, and otherwise it goes below or to the right.
-        let mut target_bounds = Bounds::from_corners(
-            first_popover_bounds.origin,
-            last_popover_bounds.bottom_right(),
-        );
-        target_bounds.size.width = menu_bounds.size.width;
+        // When y_flipped, the aside goes either above or to the right of these bounds, and
+        // otherwise it goes below or to the right.
+        let target_bounds = menu_bounds;
 
         // Like `target_bounds`, but with the max height it could occupy. Choosing an aside position
         // based on this is preferred for layout stability.
         let mut max_target_bounds = target_bounds;
-        max_target_bounds.size.height = max_height;
+        max_target_bounds.size.height = max_menu_height;
         if y_flipped {
-            max_target_bounds.origin.y -= max_height - target_bounds.size.height;
+            max_target_bounds.origin.y -= max_menu_height - target_bounds.size.height;
         }
 
         // Add spacing around `target_bounds` and `max_target_bounds`.
@@ -4117,44 +4012,21 @@ impl EditorElement {
         let target_bounds = target_bounds.extend(extend_amount);
         let max_target_bounds = max_target_bounds.extend(extend_amount);
 
-        let must_place_above_or_below =
-            if y_flipped && !menu_is_last && menu_bounds.size.height < max_menu_height {
-                laid_out_popovers[menu_ix + 1..]
-                    .iter()
-                    .any(|(_, popover_bounds)| popover_bounds.size.width > menu_bounds.size.width)
-            } else {
-                false
-            };
-
         let aside_bounds = self.layout_context_menu_aside(
             y_flipped,
-            *menu_bounds,
+            menu_bounds,
             target_bounds,
             max_target_bounds,
             max_menu_height,
-            must_place_above_or_below,
             text_hitbox,
             viewport_bounds,
             window,
             cx,
         );
 
-        if let Some(menu_bounds) = laid_out_popovers.iter().find_map(|(popover_type, bounds)| {
-            if matches!(popover_type, CursorPopoverType::CodeContextMenu) {
-                Some(*bounds)
-            } else {
-                None
-            }
-        }) {
-            let bounds = if let Some(aside_bounds) = aside_bounds {
-                menu_bounds.union(&aside_bounds)
-            } else {
-                menu_bounds
-            };
-            return Some(ContextMenuLayout { y_flipped, bounds });
-        }
-
-        None
+        let bounds =
+            aside_bounds.map_or(menu_bounds, |aside_bounds| menu_bounds.union(&aside_bounds));
+        Some(ContextMenuLayout { y_flipped, bounds })
     }
 
     fn layout_gutter_menu(
@@ -4210,7 +4082,7 @@ impl EditorElement {
                     .render_context_menu(line_height, height, window, cx)
                     .expect("Visible context menu should always render.");
                 let size = element.layout_as_root(AvailableSpace::min_size(), window, cx);
-                vec![(CursorPopoverType::CodeContextMenu, element, size)]
+                vec![(element, size)]
             },
         );
     }
@@ -4231,8 +4103,8 @@ impl EditorElement {
             bool,
             &mut Window,
             &mut App,
-        ) -> Vec<(CursorPopoverType, AnyElement, Size<Pixels>)>,
-    ) -> Option<(Vec<(CursorPopoverType, Bounds<Pixels>)>, bool)> {
+        ) -> Vec<(AnyElement, Size<Pixels>)>,
+    ) -> Option<(Vec<Bounds<Pixels>>, bool)> {
         let text_style = TextStyleRefinement {
             line_height: Some(DefiniteLength::Fraction(
                 BufferLineHeight::Comfortable.value(),
@@ -4279,7 +4151,7 @@ impl EditorElement {
 
             let max_width = popovers
                 .iter()
-                .map(|(_, _, size)| size.width)
+                .map(|(_, size)| size.width)
                 .max()
                 .unwrap_or_default();
 
@@ -4298,7 +4170,7 @@ impl EditorElement {
 
             let mut laid_out_popovers = popovers
                 .into_iter()
-                .map(|(popover_type, element, size)| {
+                .map(|(element, size)| {
                     if y_flipped {
                         current_position.y -= size.height;
                     }
@@ -4309,7 +4181,7 @@ impl EditorElement {
                     } else {
                         current_position.y -= MENU_GAP;
                     }
-                    (popover_type, Bounds::new(position, size))
+                    Bounds::new(position, size)
                 })
                 .collect::<Vec<_>>();
 
@@ -4328,16 +4200,13 @@ impl EditorElement {
         target_bounds: Bounds<Pixels>,
         max_target_bounds: Bounds<Pixels>,
         max_height: Pixels,
-        must_place_above_or_below: bool,
         text_hitbox: &Hitbox,
         viewport_bounds: Bounds<Pixels>,
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Bounds<Pixels>> {
         let available_within_viewport = target_bounds.space_within(&viewport_bounds);
-        let positioned_aside = if available_within_viewport.right >= MENU_ASIDE_MIN_WIDTH
-            && !must_place_above_or_below
-        {
+        let positioned_aside = if available_within_viewport.right >= MENU_ASIDE_MIN_WIDTH {
             let max_width = cmp::min(
                 available_within_viewport.right - px(1.),
                 MENU_ASIDE_MAX_WIDTH,
@@ -6959,17 +6828,6 @@ impl EditorElement {
                     block.element.paint(window, cx);
                 })
             }
-        }
-    }
-
-    fn paint_edit_prediction_popover(
-        &mut self,
-        layout: &mut EditorLayout,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        if let Some(edit_prediction_popover) = layout.edit_prediction_popover.as_mut() {
-            edit_prediction_popover.paint(window, cx);
         }
     }
 
@@ -9623,30 +9481,6 @@ impl Element for EditorElement {
                             )
                         });
 
-                    let (edit_prediction_popover, edit_prediction_popover_origin) = self
-                        .editor
-                        .update(cx, |editor, cx| {
-                            editor.render_edit_prediction_popover(
-                                &text_hitbox.bounds,
-                                content_origin,
-                                right_margin,
-                                &snapshot,
-                                start_row..end_row,
-                                scroll_position.y,
-                                scroll_position.y + height_in_lines,
-                                &line_layouts,
-                                line_height,
-                                scroll_position,
-                                scroll_pixel_position,
-                                newest_selection_head,
-                                editor_width,
-                                style,
-                                window,
-                                cx,
-                            )
-                        })
-                        .unzip();
-
                     let mut inline_diagnostics = self.layout_inline_diagnostics(
                         &line_layouts,
                         &crease_trailers,
@@ -9654,7 +9488,6 @@ impl Element for EditorElement {
                         content_origin,
                         scroll_position,
                         scroll_pixel_position,
-                        edit_prediction_popover_origin,
                         start_row,
                         end_row,
                         line_height,
@@ -9842,8 +9675,6 @@ impl Element for EditorElement {
 
                     let context_menu_layout =
                         if let Some(newest_selection_head) = newest_selection_head {
-                            let newest_selection_point =
-                                newest_selection_head.to_point(&snapshot.display_snapshot);
                             if (start_row..end_row).contains(&newest_selection_head.row()) {
                                 self.layout_cursor_popovers(
                                     line_height,
@@ -9854,8 +9685,6 @@ impl Element for EditorElement {
                                     scroll_pixel_position,
                                     &line_layouts,
                                     newest_selection_head,
-                                    newest_selection_point,
-                                    style,
                                     window,
                                     cx,
                                 )
@@ -10232,7 +10061,6 @@ impl Element for EditorElement {
                         visible_cursors,
                         navigation_overlay_paint_commands,
                         selections,
-                        edit_prediction_popover,
                         diff_hunk_controls,
                         mouse_context_menu,
                         test_indicators,
@@ -10352,7 +10180,6 @@ impl Element for EditorElement {
                     self.paint_sticky_headers(layout, window, cx);
                     self.paint_minimap(layout, window, cx);
                     self.paint_scrollbars(layout, window, cx);
-                    self.paint_edit_prediction_popover(layout, window, cx);
                     self.paint_mouse_context_menu(layout, window, cx);
                 });
             })
@@ -10451,7 +10278,6 @@ pub struct EditorLayout {
     expand_toggles: Vec<Option<(AnyElement, gpui::Point<Pixels>)>>,
     diff_hunk_controls: Vec<AnyElement>,
     crease_trailers: Vec<Option<CreaseTrailerLayout>>,
-    edit_prediction_popover: Option<AnyElement>,
     mouse_context_menu: Option<AnyElement>,
     tab_invisible: ShapedLine,
     space_invisible: ShapedLine,
@@ -11484,11 +11310,6 @@ impl HighlightedRange {
             window.paint_path(path, self.color);
         }
     }
-}
-
-enum CursorPopoverType {
-    CodeContextMenu,
-    EditPrediction,
 }
 
 pub fn register_action<T: Action>(
