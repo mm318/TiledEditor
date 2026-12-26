@@ -13,7 +13,7 @@ use agent::{
 use agent_skills::SkillIndex;
 use client::{Client, UserStore};
 use clock::FakeSystemClock;
-use collections::{HashMap, HashSet};
+use collections::HashMap;
 use language_model::{LanguageModelRegistry, LanguageModelToolResultContent};
 use languages::rust_lang;
 
@@ -25,10 +25,7 @@ use editor::{
 use extension::ExtensionHostProxy;
 use fs::{FakeFs, Fs};
 use futures::FutureExt as _;
-use git::{
-    Oid,
-    repository::{CommitData, GitCommitTemplate, RepoPath, Worktree as GitWorktree},
-};
+use git::repository::{RepoPath, Worktree as GitWorktree};
 use gpui::{
     AppContext as _, Entity, ImageSource, IntoElement as _, SharedString, TestAppContext,
     UpdateGlobal, VisualContext, img, px, size,
@@ -73,7 +70,6 @@ use std::{
     cell::RefCell,
     path::{Path, PathBuf},
     rc::Rc,
-    str::FromStr,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -86,200 +82,6 @@ use util::{
     paths::{PathMatcher, PathStyle},
     rel_path::rel_path,
 };
-
-#[gpui::test]
-async fn test_remote_auto_fetch(cx: &mut TestAppContext, server_cx: &mut TestAppContext) {
-    use project::{
-        project_settings::ProjectSettings,
-        trusted_worktrees::{self, PathTrust, TrustedWorktrees},
-    };
-    use std::time::Duration;
-
-    cx.update(|cx| {
-        let mut store = SettingsStore::test(cx);
-        store
-            .set_user_settings(
-                r#"{"git":{"auto_fetch":{"enabled":true,"interval_secs":15}}}"#,
-                cx,
-            )
-            .expect("valid client settings");
-        cx.set_global(store);
-    });
-    server_cx.update(|cx| {
-        trusted_worktrees::init(Default::default(), cx);
-    });
-    let fs = FakeFs::new(server_cx.executor());
-    let dot_git = Path::new(path!("/project/.git"));
-    fs.insert_tree(
-        path!("/project"),
-        json!({".git": {}, "README.md": "project"}),
-    )
-    .await;
-    fs.insert_branches(dot_git, &["main", "origin/main"]);
-    fs.set_remote_for_repo(dot_git, "origin", "https://example.com/repo.git");
-    let fetches = fs
-        .with_git_state(dot_git, false, |state| state.fetches.clone())
-        .expect("repository exists");
-    let (project, headless) = init_test(&fs, cx, server_cx).await;
-    server_cx.update(|cx| {
-        SettingsStore::update_global(cx, |store, cx| {
-            store
-                .set_server_settings(r#"{"git":{"auto_fetch":{"interval_secs":45}}}"#, cx)
-                .expect("valid server settings");
-        });
-    });
-    project
-        .update(cx, |project, cx| {
-            project.find_or_create_worktree(path!("/project"), true, cx)
-        })
-        .await
-        .expect("open remote project");
-    cx.run_until_parked();
-    server_cx.update(|cx| {
-        let settings = ProjectSettings::get_global(cx).git.auto_fetch;
-        assert!(
-            settings.enabled,
-            "forward existing user settings on connection"
-        );
-        assert_eq!(settings.interval_secs, 45);
-    });
-    server_cx.executor().advance_clock(Duration::from_secs(45));
-    cx.run_until_parked();
-    assert_eq!(
-        fetches.lock().len(),
-        0,
-        "untrusted repositories must not fetch"
-    );
-
-    let (worktree_store, worktree_id) = headless.read_with(server_cx, |headless, cx| {
-        let store = headless.worktree_store.clone();
-        let id = store
-            .read(cx)
-            .worktrees()
-            .next()
-            .expect("host worktree exists")
-            .read(cx)
-            .id();
-        (store, id)
-    });
-    let trusted =
-        server_cx.update(|cx| TrustedWorktrees::try_get_global(cx).expect("trust store exists"));
-    trusted.update(server_cx, |trusted, cx| {
-        trusted.trust(
-            &worktree_store,
-            [PathTrust::Worktree(worktree_id)].into_iter().collect(),
-            cx,
-        );
-    });
-    cx.run_until_parked();
-    let repository = project
-        .read_with(cx, |project, cx| project.active_repository(cx))
-        .expect("client repository exists");
-    // Leave the client unaware of the new branch until fetch emits a Git event.
-    fs.with_git_state(dot_git, false, |state| {
-        state.branches.insert("fetched-branch".into());
-    })
-    .expect("repository exists");
-    cx.run_until_parked();
-    assert!(!repository.read_with(cx, |repository, _| {
-        repository
-            .branch_list
-            .iter()
-            .any(|branch| branch.name() == "fetched-branch")
-    }));
-    server_cx.executor().advance_clock(Duration::from_secs(15));
-    cx.run_until_parked();
-    assert_eq!(
-        fetches.lock().len(),
-        0,
-        "server interval overrides client interval"
-    );
-    server_cx.executor().advance_clock(Duration::from_secs(30));
-    cx.run_until_parked();
-    assert_eq!(fetches.lock().len(), 1);
-    assert!(repository.read_with(cx, |repository, _| {
-        repository
-            .branch_list
-            .iter()
-            .any(|branch| branch.name() == "fetched-branch")
-    }));
-
-    cx.update(|cx| {
-        SettingsStore::update_global(cx, |store, cx| {
-            store
-                .set_user_settings(
-                    r#"{"git":{"auto_fetch":{"enabled":false,"interval_secs":15}}}"#,
-                    cx,
-                )
-                .expect("disable auto-fetch on client");
-        });
-    });
-    cx.run_until_parked();
-    server_cx.executor().advance_clock(Duration::from_secs(60));
-    cx.run_until_parked();
-    assert_eq!(fetches.lock().len(), 1);
-
-    server_cx.update(|cx| {
-        SettingsStore::update_global(cx, |store, cx| {
-            store
-                .set_server_settings(
-                    r#"{"git":{"auto_fetch":{"enabled":true,"interval_secs":30}}}"#,
-                    cx,
-                )
-                .expect("enable server override");
-        });
-    });
-    cx.run_until_parked();
-    server_cx.executor().advance_clock(Duration::from_secs(30));
-    cx.run_until_parked();
-    assert_eq!(fetches.lock().len(), 2);
-
-    server_cx.update(|cx| {
-        SettingsStore::update_global(cx, |store, cx| {
-            store
-                .set_server_settings("{}", cx)
-                .expect("clear server override");
-        });
-    });
-    cx.run_until_parked();
-    server_cx.executor().advance_clock(Duration::from_secs(60));
-    cx.run_until_parked();
-    assert_eq!(
-        fetches.lock().len(),
-        2,
-        "fall back to disabled client setting"
-    );
-    cx.update(|cx| {
-        SettingsStore::update_global(cx, |store, cx| {
-            store
-                .set_user_settings(
-                    r#"{"git":{"auto_fetch":{"enabled":true,"interval_secs":15}}}"#,
-                    cx,
-                )
-                .expect("enable auto-fetch on client");
-        });
-    });
-    cx.run_until_parked();
-    server_cx.executor().advance_clock(Duration::from_secs(15));
-    cx.run_until_parked();
-    assert_eq!(fetches.lock().len(), 3);
-
-    trusted.update(server_cx, |trusted, cx| {
-        trusted.restrict(
-            worktree_store.downgrade(),
-            [PathTrust::Worktree(worktree_id)].into_iter().collect(),
-            cx,
-        );
-    });
-    cx.run_until_parked();
-    server_cx.executor().advance_clock(Duration::from_secs(45));
-    cx.run_until_parked();
-    assert_eq!(
-        fetches.lock().len(),
-        3,
-        "revoking trust stops subsequent fetches"
-    );
-}
 
 #[gpui::test]
 async fn test_basic_remote_editing(cx: &mut TestAppContext, server_cx: &mut TestAppContext) {
@@ -3932,7 +3734,10 @@ async fn test_removing_remote_worktree_keeps_remaining_repository_active(
     };
     let active_repository = repository_for_name("active", cx);
     let remaining_repository = repository_for_name("remaining", cx);
-    active_repository.update(cx, |repository, cx| repository.set_as_active_repository(cx));
+    let active_worktree_id = *worktree_ids.get("active").expect("remote worktree exists");
+    git_store.update(cx, |git_store, cx| {
+        git_store.set_active_repo_for_worktree(active_worktree_id, cx)
+    });
 
     for (name, expected_repository, expected_count) in [
         ("other", Some(active_repository), 2),
@@ -4716,108 +4521,6 @@ async fn test_remote_root_repo_common_dir(cx: &mut TestAppContext, server_cx: &m
 }
 
 #[gpui::test]
-async fn test_remote_search_commits_streams_proto_chunks(
-    cx: &mut TestAppContext,
-    server_cx: &mut TestAppContext,
-) {
-    const COMMIT_COUNT: usize = 900;
-    const RESPONSE_MAX_SIZE: usize = 100;
-
-    let fs = FakeFs::new(server_cx.executor());
-    fs.insert_tree(
-        path!("/code"),
-        json!({
-            "project1": {
-                ".git": {},
-                "file.txt": "content",
-            },
-        }),
-    )
-    .await;
-
-    let commit_data = (0..COMMIT_COUNT)
-        .map(|index| {
-            let sha = Oid::from_str(&format!("{:040x}", index + 1)).unwrap();
-            (
-                CommitData {
-                    sha,
-                    parents: Default::default(),
-                    author_name: SharedString::from("Author"),
-                    author_email: SharedString::from("author@example.com"),
-                    commit_timestamp: index as i64,
-                    subject: SharedString::from(format!("Subject {index}")),
-                    message: SharedString::from(format!("needle commit {index}")),
-                },
-                false,
-            )
-        })
-        .collect::<Vec<_>>();
-    let expected_shas = commit_data
-        .iter()
-        .map(|(commit_data, _)| commit_data.sha.to_string())
-        .collect::<HashSet<_>>();
-    fs.set_commit_data(Path::new(path!("/code/project1/.git")), commit_data);
-
-    let (project, _headless) = init_test(&fs, cx, server_cx).await;
-    project
-        .update(cx, |project, cx| {
-            project.find_or_create_worktree(path!("/code/project1"), true, cx)
-        })
-        .await
-        .expect("should open remote worktree");
-    server_cx.run_until_parked();
-    cx.run_until_parked();
-    project
-        .update(cx, |project, cx| project.git_scans_complete(cx))
-        .await;
-
-    let (remote_client, repository_id) = project.read_with(cx, |project, cx| {
-        let repository = project
-            .active_repository(cx)
-            .expect("remote project should have an active repository");
-        let repository_id = repository.read(cx).snapshot().id;
-        let remote_client = project
-            .remote_client()
-            .expect("project should have a remote client");
-        (remote_client, repository_id)
-    });
-    let proto_client = remote_client.read_with(cx, |remote_client, _| remote_client.proto_client());
-    let mut stream = proto_client
-        .request_stream(proto::SearchCommits {
-            project_id: proto::REMOTE_SERVER_PROJECT_ID,
-            repository_id: repository_id.to_proto(),
-            log_source: Some(proto::GitLogSource {
-                source: Some(proto::git_log_source::Source::All(
-                    proto::GitLogSourceAll {},
-                )),
-            }),
-            query: "needle".to_string(),
-            case_sensitive: true,
-        })
-        .await
-        .expect("search commits stream should start");
-
-    let mut chunks = Vec::new();
-    while let Some(response) = futures::StreamExt::next(&mut stream).await {
-        chunks.push(response.expect("search commits chunk should succeed").shas);
-    }
-
-    assert!(
-        chunks.len() > 1,
-        "expected search results to stream in multiple chunks"
-    );
-    for chunk in chunks.iter().take(chunks.len() - 1) {
-        assert!(
-            chunk.len() <= RESPONSE_MAX_SIZE,
-            "non-final chunks should meet the target byte size"
-        );
-    }
-
-    let actual_shas = chunks.into_iter().flatten().collect::<HashSet<_>>();
-    assert_eq!(actual_shas, expected_shas);
-}
-
-#[gpui::test]
 async fn test_remote_archive_git_operations_are_supported(
     cx: &mut TestAppContext,
     server_cx: &mut TestAppContext,
@@ -5394,10 +5097,6 @@ async fn test_remote_git_branches(cx: &mut TestAppContext, server_cx: &mut TestA
 
     let (project, headless_project) = init_test(&fs, cx, server_cx).await;
     let branches = ["main", "dev", "feature-1"];
-    let branches_set = branches
-        .iter()
-        .map(ToString::to_string)
-        .collect::<HashSet<_>>();
     fs.insert_branches(Path::new(path!("/code/project1/.git")), &branches);
 
     let (_worktree, _) = project
@@ -5411,21 +5110,7 @@ async fn test_remote_git_branches(cx: &mut TestAppContext, server_cx: &mut TestA
 
     let repository = project.update(cx, |project, cx| project.active_repository(cx).unwrap());
 
-    let remote_branches = repository
-        .update(cx, |repository, _| repository.branches())
-        .await
-        .unwrap()
-        .unwrap()
-        .branches;
-
     let new_branch = branches[2];
-
-    let remote_branches = remote_branches
-        .into_iter()
-        .map(|branch| branch.name().to_string())
-        .collect::<HashSet<_>>();
-
-    assert_eq!(&remote_branches, &branches_set);
 
     cx.update(|cx| {
         repository.update(cx, |repository, _cx| {
@@ -7146,48 +6831,6 @@ async fn test_remote_restore_unstaged_hunk_clears_diff(
             .collect();
         assert!(hunks.is_empty(), "should have no diff hunks after restore");
     });
-}
-
-#[gpui::test]
-async fn test_remote_load_commit_template(cx: &mut TestAppContext, server_cx: &mut TestAppContext) {
-    let fs = FakeFs::new(server_cx.executor());
-
-    fs.insert_tree(
-        path!("/root"),
-        json!({
-            "project": {
-                ".git": {},
-                "README.md": "# Project's README"
-            }
-        }),
-    )
-    .await;
-
-    fs.with_git_state(Path::new(path!("/root/project/.git")), false, |state| {
-        state.commit_template = Some(GitCommitTemplate {
-            template: "chore: commit template".to_string(),
-        })
-    })
-    .expect("Should successfully update repository state");
-
-    let (project, _) = init_test(&fs, cx, server_cx).await;
-    project
-        .update(cx, |project, cx| {
-            project.find_or_create_worktree(path!("/root/project"), true, cx)
-        })
-        .await
-        .unwrap();
-    cx.run_until_parked();
-
-    let repository = project.update(cx, |project, cx| project.active_repository(cx).unwrap());
-    let commit_template = repository
-        .update(cx, |repository, _| repository.load_commit_template_text())
-        .await
-        .unwrap()
-        .unwrap()
-        .expect("Loading commit template in remote should work");
-
-    assert_eq!(commit_template.template, "chore: commit template");
 }
 
 #[gpui::test]

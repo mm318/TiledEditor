@@ -29,14 +29,6 @@ use feature_flags::{FeatureFlagAppExt as _, PanicFeatureFlag};
 use fs::Fs;
 use futures::FutureExt as _;
 use futures::{StreamExt, channel::mpsc, select_biased};
-use git_ui::branch_diff::BranchDiffToolbar;
-use git_ui::commit_view::CommitViewToolbar;
-use git_ui::git_panel::GitPanel;
-use git_ui::project_diff::ProjectDiffToolbar;
-use git_ui::solo_diff_view::{SoloDiffGitToolbar, SoloDiffStyleToolbar};
-use git_ui::staged_diff::StagedDiffToolbar;
-use git_ui::unstaged_diff::UnstagedDiffToolbar;
-use git_ui_core::file_diff_view::FileDiffStyleToolbar;
 use gpui::{
     Action, App, AppContext as _, AsyncWindowContext, ClipboardItem, Context, DismissEvent,
     Element, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding, ParentElement,
@@ -102,7 +94,7 @@ use workspace::{
     Workspace, WorkspaceSettings, create_and_open_local_file,
     notifications::simple_message_notification::MessageNotification, open_new,
 };
-use workspace::{CloseProject, CloseWindow, RestoreBanner, with_active_or_new_workspace};
+use workspace::{CloseProject, CloseWindow, with_active_or_new_workspace};
 use workspace::{Pane, notifications::DetachAndPromptErr};
 
 const DOCS_URL: &str = "https://zed.dev/docs/";
@@ -187,8 +179,6 @@ pub fn init(cx: &mut App) {
     #[cfg(target_os = "macos")]
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
     cx.on_action(quit);
-
-    cx.on_action(|_: &RestoreBanner, cx| title_bar::restore_banner(cx));
 
     cx.observe_flag::<PanicFeatureFlag, _>({
         let mut added = false;
@@ -592,16 +582,11 @@ pub fn initialize_workspace(app_state: Arc<AppState>, cx: &mut App) {
             cx.new(|_| go_to_line::cursor_position::CursorPosition::new(workspace));
         let line_ending_indicator =
             cx.new(|_| line_ending_selector::LineEndingIndicator::default());
-        let git_blame_status = cx.new(|_| git_ui::GitBlameStatus::default());
-        let merge_conflict_indicator =
-            cx.new(|cx| git_ui::MergeConflictIndicator::new(workspace, cx));
         workspace.status_bar().update(cx, |status_bar, cx| {
             status_bar.add_left_item(search_button, window, cx);
             status_bar.add_left_item(lsp_button, window, cx);
             status_bar.add_left_item(diagnostic_summary, window, cx);
             status_bar.add_left_item(active_file_name, window, cx);
-            status_bar.add_left_item(git_blame_status, window, cx);
-            status_bar.add_left_item(merge_conflict_indicator, window, cx);
             status_bar.add_left_item(activity_indicator, window, cx);
             status_bar.add_right_item(active_buffer_encoding, window, cx);
             status_bar.add_right_item(active_buffer_language, window, cx);
@@ -741,9 +726,6 @@ fn initialize_panels(window: &mut Window, cx: &mut Context<Workspace>) -> Task<a
     cx.spawn_in(window, async move |workspace_handle, cx| {
         let project_panel = ProjectPanel::load(workspace_handle.clone(), cx.clone());
         let terminal_panel = TerminalPanel::load(workspace_handle.clone(), cx.clone());
-        let git_panel = GitPanel::load(workspace_handle.clone(), cx.clone());
-        let channels_panel =
-            collab_ui::collab_panel::CollabPanel::load(workspace_handle.clone(), cx.clone());
 
         async fn add_panel_when_ready(
             panel_task: impl Future<Output = anyhow::Result<Entity<impl workspace::Panel>>> + 'static,
@@ -763,8 +745,6 @@ fn initialize_panels(window: &mut Window, cx: &mut Context<Workspace>) -> Task<a
         futures::join!(
             add_panel_when_ready(project_panel, workspace_handle.clone(), cx.clone()),
             add_panel_when_ready(terminal_panel, workspace_handle.clone(), cx.clone()),
-            add_panel_when_ready(git_panel, workspace_handle.clone(), cx.clone()),
-            add_panel_when_ready(channels_panel, workspace_handle.clone(), cx.clone()),
             initialize_agent_panel(workspace_handle.clone(), cx.clone()).map(|r| r.log_err()),
         );
 
@@ -1279,14 +1259,6 @@ fn register_actions(
         )
         .register_action(
             |workspace: &mut Workspace,
-             _: &collab_ui::collab_panel::ToggleFocus,
-             window: &mut Window,
-             cx: &mut Context<Workspace>| {
-                workspace.toggle_panel_focus::<collab_ui::collab_panel::CollabPanel>(window, cx);
-            },
-        )
-        .register_action(
-            |workspace: &mut Workspace,
              _: &terminal_panel::ToggleFocus,
              window: &mut Window,
              cx: &mut Context<Workspace>| {
@@ -1427,10 +1399,6 @@ fn initialize_pane(
         pane.toolbar().update(cx, |toolbar, cx| {
             let multibuffer_hint = cx.new(|_| MultibufferHint::new());
             toolbar.add_item(multibuffer_hint, window, cx);
-            let solo_diff_style_toolbar = cx.new(SoloDiffStyleToolbar::new);
-            toolbar.add_item(solo_diff_style_toolbar, window, cx);
-            let file_diff_style_toolbar = cx.new(FileDiffStyleToolbar::new);
-            toolbar.add_item(file_diff_style_toolbar, window, cx);
             let breadcrumbs = cx.new(|_| Breadcrumbs::new());
             toolbar.add_item(breadcrumbs, window, cx);
             let buffer_search_bar = cx.new(|cx| {
@@ -1463,18 +1431,6 @@ fn initialize_pane(
             let highlights_tree_item =
                 cx.new(|_| language_tools::HighlightsTreeToolbarItemView::new());
             toolbar.add_item(highlights_tree_item, window, cx);
-            let project_diff_toolbar = cx.new(|cx| ProjectDiffToolbar::new(workspace, cx));
-            toolbar.add_item(project_diff_toolbar, window, cx);
-            let staged_diff_toolbar = cx.new(|cx| StagedDiffToolbar::new(workspace, cx));
-            toolbar.add_item(staged_diff_toolbar, window, cx);
-            let unstaged_diff_toolbar = cx.new(|cx| UnstagedDiffToolbar::new(workspace, cx));
-            toolbar.add_item(unstaged_diff_toolbar, window, cx);
-            let branch_diff_toolbar = cx.new(BranchDiffToolbar::new);
-            toolbar.add_item(branch_diff_toolbar, window, cx);
-            let solo_diff_git_toolbar = cx.new(SoloDiffGitToolbar::new);
-            toolbar.add_item(solo_diff_git_toolbar, window, cx);
-            let commit_view_toolbar = cx.new(|_| CommitViewToolbar::new());
-            toolbar.add_item(commit_view_toolbar, window, cx);
             let agent_diff_toolbar = cx.new(AgentDiffToolbar::new);
             toolbar.add_item(agent_diff_toolbar, window, cx);
             let basedpyright_banner = cx.new(|cx| BasedPyrightBanner::new(workspace, cx));
@@ -6162,13 +6118,7 @@ mod tests {
             ("keymaps/default-linux.json", "keymaps/linux/jetbrains.json"),
             ("keymaps/default-macos.json", "keymaps/macos/jetbrains.json"),
         ] {
-            for context_stack in [
-                "Workspace > Dock > ProjectPanel",
-                "Workspace > Dock > GitPanel",
-                "Workspace > Dock > GitPanel CommitEditor > Editor",
-                "Workspace > Dock > DebugPanel > DebugSessionItem > Pane > DebugConsole > Editor",
-                "Workspace > Dock > DebugPanel > DebugSessionItem > Pane > VariableList",
-            ] {
+            for context_stack in ["Workspace > Dock > ProjectPanel"] {
                 let bindings = base_keymap_bindings_for(
                     default_keymap,
                     jetbrains_keymap,
@@ -6485,16 +6435,11 @@ mod tests {
                 "assistant",
                 "assistant2",
                 "auto_update",
-                "branch_picker",
                 "bedrock",
-                "branches",
                 "buffer_search",
                 "call_hierarchy",
-                "channel_modal",
                 "cli",
                 "client",
-                "collab",
-                "collab_panel",
                 "command_palette",
                 "console",
                 "context_server",
@@ -6505,9 +6450,6 @@ mod tests {
                 "feedback",
                 "file_finder",
                 "git",
-                "git_graph",
-                "git_panel",
-                "git_picker",
                 "go_to_line",
                 "highlights_tree_view",
                 "icon_theme_selector",
@@ -6535,14 +6477,12 @@ mod tests {
                 "project_symbols",
                 "projects",
                 "recent_projects",
-                "remote_debug",
                 "repl",
                 "search",
                 "settings_editor",
                 "settings_profile_selector",
                 "skill_creator",
                 "snippets",
-                "stash_picker",
                 "svg",
                 "syntax_tree_view",
                 "tab_switcher",
@@ -6742,16 +6682,10 @@ mod tests {
             gpui_tokio::init(cx);
             AppState::set_global(app_state.clone(), cx);
             theme_settings::init(theme::LoadThemes::JustBase, cx);
-            audio::init(cx);
-            channel::init(&app_state.client, app_state.user_store.clone(), cx);
-            call::init(app_state.client.clone(), app_state.user_store.clone(), cx);
-            notifications::init(app_state.client.clone(), app_state.user_store.clone(), cx);
             workspace::init(app_state.clone(), cx);
             release_channel::init(Version::new(0, 0, 0), cx);
             command_palette::init(cx);
             editor::init(cx);
-            collab_ui::init(&app_state, cx);
-            git_ui::init(cx);
             project_panel::init(cx);
             terminal_view::init(cx);
             let credentials_provider = codecraft_credentials_provider::global(cx);
@@ -6776,13 +6710,7 @@ mod tests {
                 app_state.fs.clone(),
                 app_state.client.http_client(),
             );
-            agent_ui::init(
-                app_state.fs.clone(),
-                app_state.languages.clone(),
-                true,
-                false,
-                cx,
-            );
+            agent_ui::init(app_state.fs.clone(), app_state.languages.clone(), false, cx);
 
             repl::init(app_state.fs.clone(), cx);
             repl::notebook::init(cx);
@@ -9157,15 +9085,12 @@ mod tests {
         cli::CliRequest::Open {
             paths: paths.iter().map(|path| path.to_string()).collect(),
             urls: urls.to_vec(),
-            diff_paths: Vec::new(),
-            diff_all: false,
             wsl: None,
             wait: false,
             open_behavior,
             env,
             user_data_dir: None,
             dev_container: false,
-            cwd: None,
         }
     }
 
@@ -9501,24 +9426,6 @@ mod tests {
                 other_window(),
                 project_window_with(&[("project draft", true)]),
             ]
-        );
-    }
-
-    #[gpui::test]
-    async fn test_startup_link_request_opens_only_its_window(cx: &mut TestAppContext) {
-        let app_state = save_project_and_other_session(cx).await;
-        let request = OpenRequest {
-            kind: Some(OpenRequestKind::GitCommit {
-                sha: "0123456789abcdef".to_owned(),
-            }),
-            open_paths: vec![path!("/new").to_owned()],
-            ..OpenRequest::default()
-        };
-        open_on_startup(request, &app_state, cx).await;
-
-        assert_eq!(
-            startup_windows(cx),
-            vec![(vec![PathBuf::from(path!("/new"))], Vec::new())]
         );
     }
 

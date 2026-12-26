@@ -451,10 +451,6 @@ impl GoToDiagnosticSeverityFilter {
 
 #[derive(Clone, Debug)]
 pub struct GitSettings {
-    /// How absolute dates are shown across Git views.
-    ///
-    /// Default: locale
-    pub date_format: GitDateFormat,
     /// Whether or not git integration is enabled.
     ///
     /// Default: true
@@ -467,31 +463,10 @@ pub struct GitSettings {
     ///
     /// Default: 0
     pub gutter_debounce: u64,
-    /// Whether or not to show git blame data inline in
-    /// the currently focused line.
-    ///
-    /// Default: on
-    pub inline_blame: InlineBlameSettings,
-    /// Git blame settings.
-    pub blame: BlameSettings,
-    /// Which information to show in the branch picker.
-    ///
-    /// Default: on
-    pub branch_picker: BranchPickerSettings,
-    /// Stash picker configuration.
-    pub stash_picker: StashPickerSettings,
     /// How hunks are displayed visually in the editor.
     ///
     /// Default: staged_hollow
     pub hunk_style: settings::GitHunkStyleSetting,
-    /// Which base git features diff against.
-    ///
-    /// Default: head
-    pub diff_base: settings::GitDiffBaseSetting,
-    /// How file paths are displayed in the git gutter.
-    ///
-    /// Default: file_name_first
-    pub path_style: GitPathStyle,
     /// Whether to show the stage and restore buttons on diff hunks.
     ///
     /// Default: true
@@ -503,21 +478,6 @@ pub struct GitSettings {
     ///
     /// Default: ../worktrees
     pub worktree_directory: String,
-    /// Settings for automatically fetching the default branch's remote and the current branch's upstream remote.
-    pub auto_fetch: AutoFetchSettings,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AutoFetchSettings {
-    /// Whether to automatically fetch in the background.
-    ///
-    /// Default: false
-    pub enabled: bool,
-    /// How long to wait between automatic fetches, in seconds.
-    /// Only applies when `enabled` is true. (min: 15)
-    ///
-    /// Default: 60
-    pub interval_secs: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -530,163 +490,6 @@ pub struct GitEnabledSettings {
     ///
     /// Default: true
     pub diff: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub enum GitPathStyle {
-    #[default]
-    FileNameFirst,
-    FilePathFirst,
-}
-
-impl From<settings::GitPathStyle> for GitPathStyle {
-    fn from(style: settings::GitPathStyle) -> Self {
-        match style {
-            settings::GitPathStyle::FileNameFirst => GitPathStyle::FileNameFirst,
-            settings::GitPathStyle::FilePathFirst => GitPathStyle::FilePathFirst,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum InlineBlameLocation {
-    #[default]
-    Inline,
-    StatusBar,
-}
-
-impl From<settings::InlineBlameLocation> for InlineBlameLocation {
-    fn from(location: settings::InlineBlameLocation) -> Self {
-        match location {
-            settings::InlineBlameLocation::Inline => InlineBlameLocation::Inline,
-            settings::InlineBlameLocation::StatusBar => InlineBlameLocation::StatusBar,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct InlineBlameSettings {
-    /// Whether dates are shown as relative or absolute.
-    ///
-    /// Default: relative
-    pub date_style: settings::GitDateStyle,
-    /// Whether or not to show git blame data inline in
-    /// the currently focused line.
-    ///
-    /// Default: true
-    pub enabled: bool,
-    /// Whether to only show the inline blame information
-    /// after a delay once the cursor stops moving.
-    ///
-    /// Default: 0
-    pub delay_ms: settings::DelayMs,
-    /// Where to render the blame information when enabled.
-    ///
-    /// Default: inline
-    pub location: InlineBlameLocation,
-    /// The amount of padding between the end of the source line and the start
-    /// of the inline blame in units of columns.
-    ///
-    /// Default: 7
-    pub padding: u32,
-    /// The minimum column number to show the inline blame information at
-    ///
-    /// Default: 0
-    pub min_column: u32,
-    /// Whether to show commit summary as part of the inline blame.
-    ///
-    /// Default: false
-    pub show_commit_summary: bool,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct BlameSettings {
-    /// Whether dates are shown as relative or absolute.
-    ///
-    /// Default: relative
-    pub date_style: settings::GitDateStyle,
-    /// Whether to show the avatar of the author of the commit.
-    ///
-    /// Default: true
-    pub show_avatar: bool,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct StashPickerSettings {
-    /// Whether dates are shown as relative or absolute.
-    ///
-    /// Default: relative
-    pub date_style: settings::GitDateStyle,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum GitDateFormat {
-    #[default]
-    Locale,
-    Iso,
-    Custom(Arc<time::format_description::OwnedFormatItem>),
-}
-
-impl GitDateFormat {
-    pub fn parse(format: &str) -> Self {
-        match format {
-            "locale" => Self::Locale,
-            format if format.trim().is_empty() => Self::Locale,
-            "iso" => Self::Iso,
-            format => match time::format_description::parse_strftime_owned(format) {
-                Ok(format) => Self::Custom(Arc::new(format)),
-                Err(error) => {
-                    log::warn!("Invalid git.date_format: {error}");
-                    Self::Locale
-                }
-            },
-        }
-    }
-
-    pub fn format(&self, timestamp: time::OffsetDateTime) -> Option<String> {
-        let result = match self {
-            Self::Locale => return None,
-            Self::Iso => timestamp.format(time::macros::format_description!(
-                "[year]-[month]-[day] [hour]:[minute]"
-            )),
-            Self::Custom(format) => timestamp.format(format.as_ref()),
-        };
-        result.log_err()
-    }
-}
-
-impl GitSettings {
-    pub fn inline_blame_delay(&self) -> Option<Duration> {
-        if self.inline_blame.delay_ms.0 > 0 {
-            Some(Duration::from_millis(self.inline_blame.delay_ms.0))
-        } else {
-            None
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub struct BranchPickerSettings {
-    #[serde(default)]
-    /// Whether dates are shown as relative or absolute.
-    ///
-    /// Default: relative
-    pub date_style: settings::GitDateStyle,
-    /// Whether to show author name as part of the commit information.
-    ///
-    /// Default: false
-    #[serde(default)]
-    pub show_author_name: bool,
-}
-
-impl Default for BranchPickerSettings {
-    fn default() -> Self {
-        Self {
-            show_author_name: true,
-            date_style: settings::GitDateStyle::Relative,
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -758,54 +561,15 @@ impl Settings for ProjectSettings {
             }
         };
         let git_settings = GitSettings {
-            date_format: GitDateFormat::parse(git.date_format.as_deref().unwrap()),
             enabled: git_enabled,
             git_gutter: git.git_gutter.unwrap(),
             gutter_debounce: git.gutter_debounce.unwrap_or_default(),
-            inline_blame: {
-                let inline = git.inline_blame.unwrap();
-                InlineBlameSettings {
-                    date_style: inline.date_style.unwrap(),
-                    enabled: inline.enabled.unwrap(),
-                    delay_ms: inline.delay_ms.unwrap(),
-                    location: inline.location.unwrap().into(),
-                    padding: inline.padding.unwrap(),
-                    min_column: inline.min_column.unwrap(),
-                    show_commit_summary: inline.show_commit_summary.unwrap(),
-                }
-            },
-            blame: {
-                let blame = git.blame.unwrap();
-                BlameSettings {
-                    date_style: blame.date_style.unwrap(),
-                    show_avatar: blame.show_avatar.unwrap(),
-                }
-            },
-            branch_picker: {
-                let branch_picker = git.branch_picker.unwrap();
-                BranchPickerSettings {
-                    date_style: branch_picker.date_style.unwrap(),
-                    show_author_name: branch_picker.show_author_name.unwrap(),
-                }
-            },
-            stash_picker: StashPickerSettings {
-                date_style: git.stash_picker.unwrap().date_style.unwrap(),
-            },
             hunk_style: git.hunk_style.unwrap(),
-            diff_base: git.diff_base.unwrap_or_default(),
-            path_style: git.path_style.unwrap().into(),
             show_stage_restore_buttons: git.show_stage_restore_buttons.unwrap_or(true),
             worktree_directory: git
                 .worktree_directory
                 .clone()
                 .unwrap_or_else(|| DEFAULT_WORKTREE_DIRECTORY.to_string()),
-            auto_fetch: {
-                let auto_fetch = git.auto_fetch.unwrap_or_default();
-                AutoFetchSettings {
-                    enabled: auto_fetch.enabled.unwrap_or(false),
-                    interval_secs: auto_fetch.interval_secs.unwrap_or(60).max(15),
-                }
-            },
         };
         Self {
             context_servers: project

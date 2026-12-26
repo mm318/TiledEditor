@@ -84,8 +84,6 @@
   "agent_buffer_font_family": null,
   // The default font size for user messages in the agent panel.
   "agent_buffer_font_size": 12,
-  // The default font size for the commit editor in the git panel and commit modal.
-  "git_commit_buffer_font_size": 12,
   // The font family for Mermaid diagrams in the agent panel and markdown preview.
   // Falls back to the UI font family if unset.
   "mermaid_font_family": null,
@@ -577,13 +575,6 @@
     "space": "•",
     "tab": "→",
   },
-  // Settings related to calls in CodeCraft
-  "calls": {
-    // Join calls with the microphone live by default
-    "mute_on_join": false,
-    // Share your project when you are the first to join a channel
-    "share_on_join": false,
-  },
   // Toolbar related settings
   "toolbar": {
     // Whether to show breadcrumbs.
@@ -619,30 +610,14 @@
     "show_worktree_name": true,
     // Whether to show the project host and name in the titlebar.
     "show_project_items": true,
-    // Whether to show onboarding banners in the titlebar.
-    "show_onboarding_banner": true,
-    // Whether to show user picture in the titlebar.
-    "show_user_picture": true,
     // Whether to show the user menu in the titlebar.
     "show_user_menu": true,
-    // Whether to show the sign in button in the titlebar.
-    "show_sign_in": true,
     // Whether to show the menus in the titlebar.
     "show_menus": false,
     // Whether to open the menus in the titlebar on hover.
     "open_menus_on_hover": false,
     // The layout of window control buttons in the title bar (Linux only).
     "button_layout": "platform_default",
-  },
-  "audio": {
-    // Select specific output audio device.
-    // `null` means use system default.
-    // Any unrecognized output device will fall back to system default.
-    "experimental.output_audio_device": null,
-    // Select specific input audio device.
-    // `null` means use system default.
-    // Any unrecognized input device will fall back to system default.
-    "experimental.input_audio_device": null,
   },
   // Scrollbar related settings
   "scrollbar": {
@@ -1000,106 +975,7 @@
       "on_drop": true,
     },
   },
-  "collaboration_panel": {
-    // Whether to show the collaboration panel button in the status bar.
-    "button": true,
-    // Where to dock the collaboration panel. Can be 'left' or 'right'.
-    "dock": "right",
-    // Default width of the collaboration panel.
-    "default_width": 240,
-  },
-  "git_graph": {
-    // Show "absolute" or "relative" dates in graph rows.
-    "date_style": "absolute",
-  },
-  "git_panel": {
-    // Show "relative" or "absolute" dates in commit history.
-    "date_style": "relative",
-    // Whether to show the git panel button in the status bar.
-    "button": true,
-    // Where to dock the git panel. Can be 'left' or 'right'.
-    "dock": "right",
-    // Default width of the git panel.
-    "default_width": 360,
-    // Style of the git status indicator in the panel.
-    //
-    // Choices: label_color, icon
-    // Default: icon
-    "status_style": "icon",
-    // Whether to show file icons in the git panel.
-    //
-    // Default: false
-    "file_icons": false,
-    // What to show for directories in the git panel.
-    //
-    // 1. A folder icon:
-    //   "icon"
-    // 2. A disclosure chevron:
-    //   "chevron"
-    // 3. A disclosure chevron followed by a folder icon:
-    //   "both"
-    //
-    // Default: icon
-    "folder_indicator": "icon",
-    // What branch name to use if `init.defaultBranch` is not set
-    //
-    // Default: main
-    "fallback_branch_name": "main",
-    // How to sort entries in the git panel.
-    //
-    // Default: path
-    "sort_by": "path",
-    // How to group entries in the git panel.
-    //
-    // Default: status
-    "group_by": "status",
-    // Whether to collapse untracked files in the diff panel.
-    //
-    // Default: false
-    "collapse_untracked_diff": false,
-    // Whether to show entries with tree or flat view in the panel
-    //
-    // Default: false
-    "tree_view": false,
-    // Whether the git panel should open on startup.
-    //
-    // Default: false
-    "starts_open": false,
-    // Whether to show a badge on the git panel icon with the count of uncommitted changes.
-    //
-    // Default: false
-    "show_count_badge": false,
-    "scrollbar": {
-      // When to show the scrollbar in the git panel.
-      //
-      // Choices: always, auto, never, system
-      // Default: inherits editor scrollbar settings
-      // "show": null
-    },
-    // Whether to show the addition/deletion change count next to each file in the Git panel.
-    //
-    // Default: true
-    "diff_stats": true,
-    // Maximum length of the commit message title before a warning is shown.
-    // Set to 0 to disable.
-    //
-    // Default: 0
-    "commit_title_max_length": 0,
-    // Default action when clicking a changed file in the Git panel.
-    //
-    // Choices: project_diff, file_diff, view_file
-    // Default: project_diff
-    "entry_primary_click_action": "project_diff",
-    // Whether the commit message editor is shown in the git panel by default.
-    //
-    // Choices: expanded, collapsed
-    // Default: expanded
-    "commit_editor": "expanded",
-  },
   "agent": {
-    // Whether to include project rules files (AGENTS.md, CLAUDE.md, .rules, etc.)
-    // in the prompt when generating git commit messages.
-    "commit_message_include_project_rules": true,
     // Whether the agent is enabled.
     "enabled": true,
     // Whether to show the agent panel button in the status bar.
@@ -1353,11 +1229,6 @@
     //
     // Default: false
     "show_turn_stats": false,
-    // Whether to show the merge conflict indicator in the status bar
-    // that offers to resolve conflicts using the agent.
-    //
-    // Default: true
-    "show_merge_conflict_indicator": true,
     // Whether to automatically generate a title for CodeCraft Agent threads using the
     // summary model. When disabled, titles are only created when manually
     // requested (e.g. via the thread's "Regenerate Thread Title" action).
@@ -1548,8 +1419,6 @@
     //   * "indexed": Use only the files CodeCraft had indexed
     //   * "smart": Be smart and search for ignored when called from a gitignored worktree
     "include_ignored": "smart",
-    // Whether to include text channels in file finder results.
-    "include_channels": false,
     // Whether to pre-fill the file finder's query with the text selected in the
     // focused item (e.g. an editor or a terminal) when it is opened.
     //
@@ -1769,9 +1638,6 @@
   "read_only_files": [],
   // Git gutter behavior configuration.
   "git": {
-    // Format for absolute Git dates: "locale", "iso", or a strftime format
-    // such as "%Y-%m-%d %H:%M". Tooltips and commit views always show absolute dates.
-    "date_format": "locale",
     // Global switch to enable or disable all git integration features.
     // If set to true, disables all git integration features.
     // If set to false, individual git integration features below will be independently enabled or disabled.
@@ -1790,51 +1656,6 @@
     //
     // Default: 0
     "gutter_debounce": 0,
-    // Control whether the git blame information is shown for the currently
-    // focused line, and where it is rendered.
-    "inline_blame": {
-      // Show "relative" or "absolute" dates inline and in the status bar.
-      "date_style": "relative",
-      "enabled": true,
-      // Sets a delay after which the inline blame information is shown.
-      // Delay is restarted with every cursor movement.
-      "delay_ms": 0,
-      // Where to render the blame information when it is enabled.
-      "location": "inline",
-      // The amount of padding between the end of the source line and the start
-      // of the inline blame in units of em widths.
-      "padding": 7,
-      // Whether or not to display the git commit summary on the same line.
-      "show_commit_summary": false,
-      // The minimum column number to show the inline blame information at
-      "min_column": 0,
-    },
-    "blame": {
-      // Show "relative" or "absolute" dates in the blame gutter.
-      "date_style": "relative",
-      "show_avatar": true,
-    },
-    // Control which information is shown in the branch picker.
-    "branch_picker": {
-      // Show "relative" or "absolute" dates in the branch picker.
-      "date_style": "relative",
-      "show_author_name": true,
-    },
-    // Control which information is shown in the stash picker.
-    "stash_picker": {
-      // Show "relative" or "absolute" dates in the stash picker.
-      "date_style": "relative",
-    },
-    "commit_view": {
-      // Whether newly opened commit views show the full commit description.
-      "expand_description": false,
-      // Whether newly opened commit views expand every changed file.
-      "expand_files": true,
-    },
-    "file_diff": {
-      // Whether newly opened file diffs show the full file instead of changes only.
-      "show_full_file": true,
-    },
     // How git hunks are displayed visually in the editor.
     // This setting can take two values:
     //
@@ -1843,11 +1664,6 @@
     // 2. Show unstaged hunks hollow and staged hunks filled:
     //    "hunk_style": "unstaged_hollow"
     "hunk_style": "staged_hollow",
-    // Whether git features diff against HEAD ("head") or the default branch ("default_branch").
-    "diff_base": "head",
-    // Should the name or path be displayed first in the git view.
-    // "path_style": "file_name_first" or "file_path_first"
-    "path_style": "file_name_first",
     // Whether to show the stage and restore buttons on diff hunks.
     "show_stage_restore_buttons": true,
     // Directory where git worktrees are created, relative to the repository
@@ -1869,14 +1685,6 @@
     //
     // Trailing slashes are ignored.
     "worktree_directory": "../worktrees",
-    // Settings for automatically fetching the default branch's remote and the current branch's upstream remote.
-    "auto_fetch": {
-      // Whether to automatically fetch in the background.
-      "enabled": false,
-      // How long to wait between automatic fetches, in seconds.
-      // Only applies when auto fetch is enabled. (min: 15)
-      "interval_secs": 60,
-    },
   },
   // The list of custom Git hosting providers.
   "git_hosting_providers": [

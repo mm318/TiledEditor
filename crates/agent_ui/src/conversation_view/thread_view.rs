@@ -1855,9 +1855,7 @@ impl ThreadView {
     pub(crate) fn sync_follow_agent_state(&mut self, cx: &mut Context<Self>) {
         self.should_be_following = self
             .workspace
-            .update(cx, |workspace, _| {
-                workspace.is_being_followed(CollaboratorId::Agent)
-            })
+            .update(cx, |workspace, _| workspace.is_following_agent())
             .unwrap_or_default();
     }
 
@@ -2476,7 +2474,7 @@ impl ThreadView {
         if self.should_be_following {
             self.workspace
                 .update(cx, |workspace, cx| {
-                    workspace.follow(CollaboratorId::Agent, window, cx);
+                    workspace.follow_agent(window, cx);
                 })
                 .ok();
         }
@@ -3338,7 +3336,7 @@ impl ThreadView {
             if should_be_following {
                 workspace
                     .update_in(cx, |workspace, window, cx| {
-                        workspace.follow(CollaboratorId::Agent, window, cx);
+                        workspace.follow_agent(window, cx);
                     })
                     .ok();
             }
@@ -3654,7 +3652,7 @@ impl ThreadView {
         if self.should_be_following {
             self.workspace
                 .update(cx, |workspace, cx| {
-                    workspace.follow(CollaboratorId::Agent, window, cx);
+                    workspace.follow_agent(window, cx);
                 })
                 .ok();
         }
@@ -3713,7 +3711,7 @@ impl ThreadView {
         if self.should_be_following {
             self.workspace
                 .update(cx, |workspace, cx| {
-                    workspace.follow(CollaboratorId::Agent, window, cx);
+                    workspace.follow_agent(window, cx);
                 })
                 .ok();
         }
@@ -4056,7 +4054,7 @@ impl ThreadView {
         if self.should_be_following {
             self.workspace
                 .update(cx, |workspace, cx| {
-                    workspace.follow(CollaboratorId::Agent, window, cx);
+                    workspace.follow_agent(window, cx);
                 })
                 .ok();
         }
@@ -4141,9 +4139,7 @@ impl ThreadView {
         match self.thread.read(cx).status() {
             ThreadStatus::Generating => self
                 .workspace
-                .read_with(cx, |workspace, _| {
-                    workspace.is_being_followed(CollaboratorId::Agent)
-                })
+                .read_with(cx, |workspace, _| workspace.is_following_agent())
                 .unwrap_or(false),
             _ => self.should_be_following,
         }
@@ -4156,9 +4152,9 @@ impl ThreadView {
         self.workspace
             .update(cx, |workspace, cx| {
                 if following {
-                    workspace.unfollow(CollaboratorId::Agent, window, cx);
+                    workspace.unfollow_agent(window, cx);
                 } else {
-                    workspace.follow(CollaboratorId::Agent, window, cx);
+                    workspace.follow_agent(window, cx);
                 }
             })
             .ok();
@@ -15047,7 +15043,6 @@ pub(crate) fn open_link(
             MentionUri::Diagnostics { .. } => {}
             MentionUri::TerminalSelection { .. } => {}
             MentionUri::GitDiff { .. } => {}
-            MentionUri::MergeConflict { .. } => {}
             MentionUri::Rule { name, .. } => {
                 crate::ui::open_migrated_rule(workspace, &name, window, cx);
             }

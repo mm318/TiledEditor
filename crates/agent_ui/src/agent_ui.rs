@@ -48,7 +48,6 @@ use gpui::{
 use language::LanguageRegistry;
 use language_model::{LanguageModelId, LanguageModelProviderId, LanguageModelRegistry};
 use project::{AgentId, DisableAiSettings, Project, ProjectPath};
-use prompt_store::{self, rules_to_skills_migration};
 use rope::Point;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -251,12 +250,10 @@ pub(crate) fn open_abs_path_at_point(
 }
 
 pub const DEFAULT_THREAD_TITLE: &str = "New Agent Thread";
-const PARALLEL_AGENT_LAYOUT_BACKFILL_KEY: &str = "parallel_agent_layout_backfilled";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AgentThreadSource {
     AgentPanel,
-    GitPanel,
     Sidebar,
 }
 
@@ -264,7 +261,6 @@ impl AgentThreadSource {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::AgentPanel => "agent_panel",
-            Self::GitPanel => "git_panel",
             Self::Sidebar => "sidebar",
         }
     }
@@ -306,8 +302,6 @@ actions!(
         CopyThreadToClipboard,
         /// Loads a thread from the clipboard JSON for debugging.
         LoadThreadFromClipboard,
-        /// Reruns the rules-to-skills migration.
-        RerunRulesToSkillsMigration,
         /// Keeps the current suggestion or change.
         Keep,
         /// Rejects the current suggestion or change.
@@ -643,7 +637,6 @@ pub(crate) fn humanize_token_count(count: u64) -> String {
 pub fn init(
     fs: Arc<dyn Fs>,
     language_registry: Arc<LanguageRegistry>,
-    is_new_install: bool,
     is_eval: bool,
     cx: &mut App,
 ) {
@@ -723,22 +716,6 @@ pub fn init(
     })
     .detach();
 
-    {
-        let fs = fs.clone();
-        cx.observe_new(move |workspace: &mut Workspace, _window, _cx| {
-            let fs = fs.clone();
-            workspace.register_action(
-                move |workspace: &mut Workspace,
-                      _: &RerunRulesToSkillsMigration,
-                      window: &mut Window,
-                      cx: &mut Context<Workspace>| {
-                    rerun_rules_to_skills_migration(workspace, fs.clone(), window, cx);
-                },
-            );
-        })
-        .detach();
-    }
-
     // Update command palette filter based on AI settings
     update_command_palette_filter(cx);
 
@@ -753,96 +730,6 @@ pub fn init(
         update_command_palette_filter(cx);
     })
     .detach();
-
-    // Kick off the one-time migration of non-Default Rules to global
-    // Skills. Test builds keep the old feature-flag deferral because
-    // server flags are never received in `gpui::test` contexts, avoiding
-    // sqlite worker activity that can race with the deterministic scheduler.
-    #[cfg(any(test, feature = "test-support"))]
-    {
-        let fs = fs.clone();
-        cx.on_flags_ready(move |_, cx| {
-            rules_to_skills_migration::migrate_rules_to_skills_if_needed(fs.clone(), cx);
-        })
-        .detach();
-    }
-    #[cfg(not(any(test, feature = "test-support")))]
-    {
-        rules_to_skills_migration::migrate_rules_to_skills_if_needed(fs.clone(), cx);
-    }
-
-    maybe_backfill_editor_layout(fs, is_new_install, cx);
-}
-
-fn rerun_rules_to_skills_migration(
-    _workspace: &mut Workspace,
-    fs: Arc<dyn Fs>,
-    window: &mut Window,
-    cx: &mut Context<Workspace>,
-) {
-    let workspace = cx.weak_entity();
-    window
-        .spawn(cx, async move |cx| {
-            let migration_task = cx.update(|_window, cx| {
-                rules_to_skills_migration::rerun_rules_to_skills_migration(fs, cx)
-            })?;
-            let result = migration_task.await?;
-            log::info!("Forced rules-to-skills migration result: {result:?}");
-
-            cx.update(|_window, cx| {
-                show_rules_to_skills_migration_toast(
-                    &workspace,
-                    "Rules-to-skills migration rerun. Please double-check AGENTS.md and Skills for missing or duplicated prompts.",
-                    cx,
-                );
-            })?;
-            anyhow::Ok(())
-        })
-        .detach_and_log_err(cx);
-}
-
-fn show_rules_to_skills_migration_toast(
-    workspace: &gpui::WeakEntity<Workspace>,
-    message: &'static str,
-    cx: &mut App,
-) {
-    if let Some(workspace) = workspace.upgrade() {
-        workspace.update(cx, |workspace, cx| {
-            struct RulesToSkillsMigrationRerunToast;
-            workspace.show_toast(
-                workspace::Toast::new(
-                    workspace::notifications::NotificationId::unique::<
-                        RulesToSkillsMigrationRerunToast,
-                    >(),
-                    message,
-                )
-                .autohide(),
-                cx,
-            );
-        });
-    }
-}
-
-fn maybe_backfill_editor_layout(fs: Arc<dyn Fs>, is_new_install: bool, cx: &mut App) {
-    let kvp = db::kvp::KeyValueStore::global(cx);
-    let already_backfilled =
-        util::ResultExt::log_err(kvp.read_kvp(PARALLEL_AGENT_LAYOUT_BACKFILL_KEY))
-            .flatten()
-            .is_some();
-
-    if !already_backfilled {
-        if !is_new_install {
-            AgentSettings::backfill_editor_layout(fs, cx);
-        }
-
-        db::write_and_log(cx, move || async move {
-            kvp.write_kvp(
-                PARALLEL_AGENT_LAYOUT_BACKFILL_KEY.to_string(),
-                "1".to_string(),
-            )
-            .await
-        });
-    }
 }
 
 fn update_command_palette_filter(cx: &mut App) {
@@ -922,10 +809,6 @@ fn update_active_language_model_from_settings(cx: &mut App) {
         .is_none();
 
     let default = settings.default_model.as_ref().map(to_selected_model);
-    let commit_message = settings
-        .commit_message_model
-        .as_ref()
-        .map(to_selected_model);
     let thread_summary = settings
         .thread_summary_model
         .as_ref()
@@ -934,7 +817,6 @@ fn update_active_language_model_from_settings(cx: &mut App) {
 
     LanguageModelRegistry::global(cx).update(cx, |registry, cx| {
         registry.select_default_model(default.as_ref(), cx);
-        registry.select_commit_message_model(commit_message.as_ref(), cx);
         registry.select_thread_summary_model(thread_summary.as_ref(), cx);
         registry.select_compaction_model(compaction.as_ref(), cx);
         registry.set_should_use_fallback(should_use_fallback);
@@ -946,7 +828,6 @@ mod tests {
     use super::*;
     use agent_settings::{AgentProfileId, AgentSettings};
     use command_palette_hooks::CommandPaletteFilter;
-    use db::kvp::KeyValueStore;
     use gpui::{BorrowAppContext, TestAppContext, px};
     use project::DisableAiSettings;
     use settings::{
@@ -999,7 +880,7 @@ mod tests {
             let registry = LanguageModelRegistry::read_global(cx);
             assert_eq!(registry.default_model().unwrap().id(), claude.id());
             assert_eq!(registry.default_fast_model(cx).unwrap().id(), claude.id());
-            assert_eq!(registry.commit_message_model(cx).unwrap().id(), claude.id());
+            assert_eq!(registry.thread_summary_model(cx).unwrap().id(), claude.id());
         });
         cx.run_until_parked();
 
@@ -1022,7 +903,6 @@ mod tests {
             assert!(luna_only.default_fast_model(cx).is_some());
             assert!(registry.default_model().is_none());
             assert!(registry.default_fast_model(cx).is_none());
-            assert!(registry.commit_message_model(cx).is_none());
             assert!(registry.thread_summary_model(cx).is_none());
             assert_eq!(
                 AgentSettings::get_global(cx)
@@ -1042,7 +922,7 @@ mod tests {
                 store.update_user_settings(cx, |settings| {
                     let agent = settings.agent.get_or_insert_default();
                     agent.default_model = Some(selection("zed.dev", "gpt-6-luna"));
-                    agent.commit_message_model = Some(selection("zed.dev", "claude-opus-4-6"));
+                    agent.thread_summary_model = Some(selection("zed.dev", "claude-opus-4-6"));
                 });
             });
         });
@@ -1051,7 +931,6 @@ mod tests {
             let registry = LanguageModelRegistry::read_global(cx);
             assert_eq!(registry.default_model().unwrap().id(), luna.id());
             assert_eq!(registry.default_fast_model(cx).unwrap().id(), luna.id());
-            assert_eq!(registry.commit_message_model(cx).unwrap().id(), luna.id());
             assert_eq!(registry.thread_summary_model(cx).unwrap().id(), luna.id());
         });
 
@@ -1061,7 +940,7 @@ mod tests {
                 store.update_user_settings(cx, |settings| {
                     let agent = settings.agent.get_or_insert_default();
                     agent.default_model = Some(selection("personal", "personal-model"));
-                    agent.commit_message_model = Some(selection("personal", "personal-model"));
+                    agent.thread_summary_model = Some(selection("personal", "personal-model"));
                 });
             });
             LanguageModelRegistry::global(cx).update(cx, |registry, cx| {
@@ -1076,7 +955,7 @@ mod tests {
                 personal.id()
             );
             assert_eq!(
-                registry.commit_message_model(cx).unwrap().provider_id(),
+                registry.thread_summary_model(cx).unwrap().provider_id(),
                 personal.id()
             );
         });
@@ -1103,9 +982,6 @@ mod tests {
             max_content_width: Some(px(850.)),
             default_model: None,
             subagent_model: None,
-            commit_message_model: None,
-            commit_message_include_project_rules: true,
-            commit_message_instructions: None,
             thread_summary_model: None,
             compaction_model: None,
             favorite_models: vec![],
@@ -1130,7 +1006,6 @@ mod tests {
             tool_permissions: Default::default(),
             sandbox_permissions: Default::default(),
             show_turn_stats: false,
-            show_merge_conflict_indicator: true,
             auto_generate_thread_titles: true,
             max_idle_retained_threads: 5,
             threads_sidebar: agent_settings::ThreadsSidebarSettings {
@@ -1236,101 +1111,6 @@ mod tests {
                 "NewThread should be hidden when AI is disabled"
             );
         });
-    }
-
-    async fn setup_backfill_test(cx: &mut TestAppContext) -> Arc<dyn Fs> {
-        let fs = fs::FakeFs::new(cx.background_executor.clone());
-        fs.save(
-            paths::settings_file().as_path(),
-            &"{}".into(),
-            Default::default(),
-        )
-        .await
-        .unwrap();
-
-        cx.update(|cx| {
-            cx.set_global(db::AppDatabase::test_new());
-            let store = SettingsStore::test(cx);
-            cx.set_global(store);
-            AgentSettings::register(cx);
-            DisableAiSettings::register(cx);
-            cx.set_staff(true);
-        });
-
-        fs
-    }
-
-    #[gpui::test]
-    async fn test_backfill_sets_kvp_flag(cx: &mut TestAppContext) {
-        let fs = setup_backfill_test(cx).await;
-
-        cx.update(|cx| {
-            let kvp = KeyValueStore::global(cx);
-            assert!(
-                kvp.read_kvp(PARALLEL_AGENT_LAYOUT_BACKFILL_KEY)
-                    .unwrap()
-                    .is_none()
-            );
-
-            maybe_backfill_editor_layout(fs.clone(), false, cx);
-        });
-
-        cx.run_until_parked();
-
-        let kvp = cx.update(|cx| KeyValueStore::global(cx));
-        assert!(
-            kvp.read_kvp(PARALLEL_AGENT_LAYOUT_BACKFILL_KEY)
-                .unwrap()
-                .is_some(),
-            "flag should be set after backfill"
-        );
-    }
-
-    #[gpui::test]
-    async fn test_backfill_new_install_sets_flag_without_writing_settings(cx: &mut TestAppContext) {
-        let fs = setup_backfill_test(cx).await;
-
-        cx.update(|cx| {
-            maybe_backfill_editor_layout(fs.clone(), true, cx);
-        });
-
-        cx.run_until_parked();
-
-        let kvp = cx.update(|cx| KeyValueStore::global(cx));
-        assert!(
-            kvp.read_kvp(PARALLEL_AGENT_LAYOUT_BACKFILL_KEY)
-                .unwrap()
-                .is_some(),
-            "flag should be set even for new installs"
-        );
-
-        let written = fs.load(paths::settings_file().as_path()).await.unwrap();
-        assert_eq!(written.trim(), "{}", "settings file should be unchanged");
-    }
-
-    #[gpui::test]
-    async fn test_backfill_is_idempotent(cx: &mut TestAppContext) {
-        let fs = setup_backfill_test(cx).await;
-
-        cx.update(|cx| {
-            maybe_backfill_editor_layout(fs.clone(), false, cx);
-        });
-
-        cx.run_until_parked();
-
-        let after_first = fs.load(paths::settings_file().as_path()).await.unwrap();
-
-        cx.update(|cx| {
-            maybe_backfill_editor_layout(fs.clone(), false, cx);
-        });
-
-        cx.run_until_parked();
-
-        let after_second = fs.load(paths::settings_file().as_path()).await.unwrap();
-        assert_eq!(
-            after_first, after_second,
-            "second call should not change settings"
-        );
     }
 
     #[test]

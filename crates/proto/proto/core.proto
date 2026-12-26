@@ -15,11 +15,6 @@ message User {
   optional string name = 5;
 }
 
-message Nonce {
-  uint64 upper_half = 1;
-  uint64 lower_half = 2;
-}
-
 message Collaborator {
   PeerId peer_id = 1;
   uint32 replica_id = 2;

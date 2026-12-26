@@ -1,7 +1,6 @@
 use auto_update::DismissMessage;
 use editor::Editor;
 use extension_host::{ExtensionOperation, ExtensionStore};
-use futures::StreamExt;
 use gpui::{
     App, Context, Entity, EventEmitter, InteractiveElement as _, ParentElement as _, Render,
     SharedString, Styled, Task, Window, actions,
@@ -11,7 +10,7 @@ use language::{
 };
 use project::{
     LanguageServerProgress, LspStoreEvent, ProgressToken, Project, ProjectEnvironmentEvent,
-    git_store::{GitStoreEvent, Repository},
+    git_store::Repository,
 };
 use smallvec::SmallVec;
 use std::{
@@ -47,7 +46,6 @@ pub struct ActivityIndicator {
     statuses: Vec<ServerStatus>,
     project: Entity<Project>,
     context_menu_handle: PopoverMenuHandle<ContextMenu>,
-    fs_jobs: Vec<fs::JobInfo>,
     deferred_scan_message: DeferredScanMessage,
 }
 
@@ -95,36 +93,9 @@ impl ActivityIndicator {
     ) -> Entity<ActivityIndicator> {
         let project = workspace.project().clone();
         let this = cx.new(|cx| {
-            let fs = project.read(cx).fs().clone();
-            let mut job_events = fs.subscribe_to_jobs();
-            cx.spawn(async move |this, cx| {
-                while let Some(job_event) = job_events.next().await {
-                    this.update(cx, |this: &mut ActivityIndicator, cx| {
-                        match job_event {
-                            fs::JobEvent::Started { info } => {
-                                this.fs_jobs.retain(|job| job.id != info.id);
-                                this.fs_jobs.push(info);
-                            }
-                            fs::JobEvent::Updated { id, message } => {
-                                if let Some(job) = this.fs_jobs.iter_mut().find(|job| job.id == id)
-                                {
-                                    job.message = message;
-                                }
-                            }
-                            fs::JobEvent::Completed { id } => {
-                                this.fs_jobs.retain(|job| job.id != id);
-                            }
-                        }
-                        cx.notify();
-                    })?;
-                }
-                anyhow::Ok(())
-            })
-            .detach();
-
             cx.subscribe(
                 &project.read(cx).lsp_store(),
-                |activity_indicator, _, event, cx| {
+                |activity_indicator: &mut ActivityIndicator, _, event, cx| {
                     if let LspStoreEvent::LanguageServerUpdate { name, message, .. } = event {
                         if let proto::update_language_server::Variant::StatusUpdate(status_update) =
                             message
@@ -207,16 +178,6 @@ impl ActivityIndicator {
             .detach();
 
             cx.subscribe(
-                &project.read(cx).git_store().clone(),
-                |_, _, event: &GitStoreEvent, cx| {
-                    if let project::git_store::GitStoreEvent::JobsUpdated = event {
-                        cx.notify()
-                    }
-                },
-            )
-            .detach();
-
-            cx.subscribe(
                 &project,
                 |this, _, event: &project::Event, cx| match event {
                     project::Event::WorktreeAdded(_)
@@ -233,7 +194,6 @@ impl ActivityIndicator {
                 statuses: Vec::new(),
                 project: project.clone(),
                 context_menu_handle: PopoverMenuHandle::default(),
-                fs_jobs: Vec::new(),
                 deferred_scan_message: DeferredScanMessage::default(),
             };
             this.update_deferred_scan_status(cx);
@@ -454,18 +414,6 @@ impl ActivityIndicator {
                 on_click: None,
                 tooltip_message: None,
             });
-        }
-
-        // Show any long-running fs command
-        for fs_job in &self.fs_jobs {
-            if Instant::now().duration_since(fs_job.start) >= GIT_OPERATION_DELAY {
-                return Some(Content {
-                    icon: ActivityIcon::LoadingSpinner,
-                    message: fs_job.message.clone().into(),
-                    on_click: None,
-                    tooltip_message: None,
-                });
-            }
         }
 
         // Show any language server installation info.

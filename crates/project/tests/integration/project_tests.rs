@@ -28,11 +28,10 @@ use futures::{FutureExt as _, StreamExt, channel::oneshot, future};
 use git::{
     GitHostingProviderRegistry,
     repository::{RepoPath, repo_path},
-    status::{DiffStat, FileStatus, StatusCode, TrackedStatus},
+    status::{FileStatus, StatusCode, TrackedStatus},
 };
 use gpui::{
-    App, BackgroundExecutor, BorrowAppContext, Entity, FutureExt, SharedString, TestAppContext,
-    UpdateGlobal,
+    App, BackgroundExecutor, BorrowAppContext, Entity, SharedString, TestAppContext, UpdateGlobal,
 };
 use itertools::Itertools;
 use language::{
@@ -57,7 +56,7 @@ use postage::stream::Stream as _;
 use pretty_assertions::{assert_eq, assert_matches};
 use project::{
     Event,
-    git_store::{GitStoreEvent, Repository, RepositoryEvent, StatusEntry, pending_op},
+    git_store::{GitStoreEvent, Repository, RepositoryEvent, StatusEntry},
     search::{SearchQuery, SearchResult, SearchScope},
     *,
 };
@@ -88,7 +87,6 @@ use std::{
     fs::OpenOptions,
     sync::mpsc::{self, RecvTimeoutError},
 };
-use sum_tree::SumTree;
 use task::ShellKind;
 use text::{Anchor, PointUtf16, ReplicaId, ToOffset, Unclipped};
 use unindent::Unindent as _;
@@ -16914,144 +16912,6 @@ async fn test_reopening_unstaged_diff_after_drop(cx: &mut gpui::TestAppContext) 
 }
 
 #[gpui::test]
-async fn test_staged_diff_for_buffer(cx: &mut gpui::TestAppContext) {
-    init_test(cx);
-
-    let committed_contents = r#"
-        fn main() {
-            println!("hello world");
-        }
-    "#
-    .unindent();
-    let staged_contents = r#"
-        // print goodbye
-        fn main() {
-            println!("goodbye world");
-        }
-    "#
-    .unindent();
-    let file_contents = r#"
-        // print goodbye
-        fn main() {
-            println!("working copy only");
-        }
-    "#
-    .unindent();
-
-    let fs = FakeFs::new(cx.background_executor.clone());
-    fs.insert_tree(
-        "/dir",
-        json!({
-            ".git": {},
-           "src": {
-               "main.rs": file_contents,
-           }
-        }),
-    )
-    .await;
-    fs.set_head_for_repo(
-        Path::new("/dir/.git"),
-        &[("src/main.rs", committed_contents)],
-        "deadbeef",
-    );
-    fs.set_index_for_repo(Path::new("/dir/.git"), &[("src/main.rs", staged_contents)]);
-
-    let project = Project::test(fs.clone(), ["/dir".as_ref()], cx).await;
-    let language_registry = project.read_with(cx, |project, _| project.languages().clone());
-    let language = rust_lang();
-    language_registry.add(language.clone());
-
-    let buffer = project
-        .update(cx, |project, cx| {
-            project.open_local_buffer("/dir/src/main.rs", cx)
-        })
-        .await
-        .unwrap();
-    let unstaged_diff = project
-        .update(cx, |project, cx| {
-            project.open_unstaged_diff(buffer.clone(), cx)
-        })
-        .await
-        .unwrap();
-    cx.run_until_parked();
-    unstaged_diff.read_with(cx, |diff, cx| {
-        assert_eq!(
-            diff.base_text(cx).language().cloned(),
-            Some(language.clone())
-        );
-    });
-
-    let (staged_diff, index_text_buffer) = project
-        .update(cx, |project, cx| {
-            project.open_staged_diff(buffer.clone(), cx)
-        })
-        .await
-        .unwrap();
-
-    cx.run_until_parked();
-    index_text_buffer.read_with(cx, |buffer, cx| {
-        let file = buffer.file().unwrap();
-        assert_eq!(file.file_name(cx), "main.rs");
-        assert_eq!(
-            file.disk_state(),
-            DiskState::Historic { was_deleted: false }
-        );
-    });
-    unstaged_diff.read_with(cx, |diff, cx| {
-        assert_eq!(
-            diff.base_text(cx).language().cloned(),
-            Some(language.clone())
-        );
-    });
-    staged_diff.update(cx, |staged_diff, cx| {
-        let snapshot = staged_diff.snapshot(cx);
-        let buffer_snapshot = snapshot.buffer_snapshot();
-        assert_hunks(
-            snapshot.hunks(buffer_snapshot),
-            buffer_snapshot,
-            &staged_diff.base_text_string(cx).unwrap(),
-            &[
-                (0..1, "", "// print goodbye\n", DiffHunkStatus::added_none()),
-                (
-                    2..3,
-                    "    println!(\"hello world\");\n",
-                    "    println!(\"goodbye world\");\n",
-                    DiffHunkStatus::modified_none(),
-                ),
-            ],
-        );
-    });
-
-    let staged_contents = r#"
-        // print goodbye
-        fn main() {
-        }
-    "#
-    .unindent();
-    fs.set_index_for_repo(Path::new("/dir/.git"), &[("src/main.rs", staged_contents)]);
-
-    cx.run_until_parked();
-    staged_diff.update(cx, |staged_diff, cx| {
-        let snapshot = staged_diff.snapshot(cx);
-        let buffer_snapshot = snapshot.buffer_snapshot();
-        assert_hunks(
-            snapshot.hunks(buffer_snapshot),
-            buffer_snapshot,
-            &staged_diff.base_text_string(cx).unwrap(),
-            &[
-                (0..1, "", "// print goodbye\n", DiffHunkStatus::added_none()),
-                (
-                    2..2,
-                    "    println!(\"hello world\");\n",
-                    "",
-                    DiffHunkStatus::deleted_none(),
-                ),
-            ],
-        );
-    });
-}
-
-#[gpui::test]
 async fn test_base_text_buffers_released_when_diffs_dropped(cx: &mut gpui::TestAppContext) {
     init_test(cx);
 
@@ -17143,85 +17003,6 @@ async fn test_base_text_buffers_released_when_diffs_dropped(cx: &mut gpui::TestA
                 "two\nthree\n",
                 "TWO\nTHREE\n",
                 DiffHunkStatus::modified(DiffHunkSecondaryStatus::OverlapsWithSecondaryHunk),
-            )],
-        );
-    });
-}
-
-#[gpui::test]
-async fn test_staged_diff_without_unstaged_diff(cx: &mut gpui::TestAppContext) {
-    init_test(cx);
-
-    let committed_contents = "one\ntwo\nthree\n";
-    let staged_contents = "one\nTWO\nthree\n";
-    let file_contents = "one\nTWO\nthree\n";
-
-    let fs = FakeFs::new(cx.background_executor.clone());
-    fs.insert_tree(
-        "/dir",
-        json!({
-            ".git": {},
-            "src": {
-                "main.rs": file_contents,
-            }
-        }),
-    )
-    .await;
-    fs.set_head_for_repo(
-        Path::new("/dir/.git"),
-        &[("src/main.rs", committed_contents.to_owned())],
-        "deadbeef",
-    );
-    fs.set_index_for_repo(
-        Path::new("/dir/.git"),
-        &[("src/main.rs", staged_contents.to_owned())],
-    );
-
-    let project = Project::test(fs.clone(), ["/dir".as_ref()], cx).await;
-    let buffer = project
-        .update(cx, |project, cx| {
-            project.open_local_buffer("/dir/src/main.rs", cx)
-        })
-        .await
-        .unwrap();
-
-    let (staged_diff, _) = project
-        .update(cx, |project, cx| {
-            project.open_staged_diff(buffer.clone(), cx)
-        })
-        .await
-        .unwrap();
-    cx.run_until_parked();
-
-    staged_diff.update(cx, |staged_diff, cx| {
-        let snapshot = staged_diff.snapshot(cx);
-        let buffer_snapshot = snapshot.buffer_snapshot();
-        assert_hunks(
-            snapshot.hunks(buffer_snapshot),
-            buffer_snapshot,
-            &staged_diff.base_text_string(cx).unwrap(),
-            &[(1..2, "two\n", "TWO\n", DiffHunkStatus::modified_none())],
-        );
-    });
-
-    fs.set_index_for_repo(
-        Path::new("/dir/.git"),
-        &[("src/main.rs", "one\nTWO\nTHREE\n".to_owned())],
-    );
-    cx.run_until_parked();
-
-    staged_diff.update(cx, |staged_diff, cx| {
-        let snapshot = staged_diff.snapshot(cx);
-        let buffer_snapshot = snapshot.buffer_snapshot();
-        assert_hunks(
-            snapshot.hunks(buffer_snapshot),
-            buffer_snapshot,
-            &staged_diff.base_text_string(cx).unwrap(),
-            &[(
-                1..3,
-                "two\nthree\n",
-                "TWO\nTHREE\n",
-                DiffHunkStatus::modified_none(),
             )],
         );
     });
@@ -18336,682 +18117,6 @@ async fn test_staging_non_utf8_hunk_preserves_index_encoding(cx: &mut gpui::Test
     );
 }
 
-#[gpui::test]
-async fn test_blame_buffer_at_head(cx: &mut gpui::TestAppContext) {
-    disable_git_global_config();
-    init_test(cx);
-    cx.executor().allow_parking();
-
-    struct Case {
-        file_name: &'static str,
-        renamed_from: Option<&'static str>,
-        first: Vec<u8>,
-        second: Vec<u8>,
-        working_copy: Option<Vec<u8>>,
-        edited_row: u32,
-        mapped_from_head: bool,
-        row_commits: &'static [u8],
-    }
-
-    let encode = |text: &str, encoding, has_bom| {
-        file_content::encode_text(text.to_owned(), encoding, has_bom)
-    };
-    let latin_first = "x = \"café\"\ny = \"crème brûlée\"\nz = \"déjà vu\"\n";
-    let latin_second = "x = \"café\"\ny = \"crème brûlée\"\nz = \"déjà vu!\"\n";
-    let utf_8 = |file_name, working_copy| Case {
-        file_name,
-        renamed_from: None,
-        first: latin_first.as_bytes().to_vec(),
-        second: latin_second.as_bytes().to_vec(),
-        working_copy,
-        edited_row: 1,
-        mapped_from_head: true,
-        row_commits: &[1, 0, 2],
-    };
-    let iso_2022_jp_first = b"head\n\\\n\x1b$BF|K\\8l\x1b(B\ntail\nanchor\n".to_vec();
-    let iso_2022_jp_second = [b"\x1b(J".as_slice(), &iso_2022_jp_first].concat();
-    let hungarian_first = "név = \"Béla\"\nár = \"drága\"\n";
-    let hungarian_second = format!(
-        "{hungarian_first}főnök = \"Győző\"\nszöveg = \"gyönyörű tűzőgép, őrült űrhajó\"\n"
-    );
-    let windows_1250_first = encode(hungarian_first, encoding_rs::WINDOWS_1250, false);
-    let windows_1250_second = encode(&hungarian_second, encoding_rs::WINDOWS_1250, false);
-    for (contents, encoding, second_row) in [
-        (&iso_2022_jp_first, encoding_rs::ISO_2022_JP, "\\"),
-        (&iso_2022_jp_second, encoding_rs::ISO_2022_JP, "¥"),
-        (
-            &windows_1250_first,
-            encoding_rs::WINDOWS_1250,
-            "ár = \"drága\"",
-        ),
-        (
-            &windows_1250_second,
-            encoding_rs::WINDOWS_1252,
-            "ár = \"drága\"",
-        ),
-    ] {
-        let decoded = file_content::decode_text(contents.clone()).unwrap();
-        assert_eq!(decoded.encoding, encoding);
-        assert_eq!(decoded.text.lines().nth(1), Some(second_row));
-    }
-    let cases = [
-        Case {
-            mapped_from_head: false,
-            ..utf_8("plain_utf8.py", None)
-        },
-        Case {
-            first: encode(latin_first, encoding_rs::WINDOWS_1252, false),
-            second: encode(latin_second, encoding_rs::WINDOWS_1252, false),
-            ..utf_8("latin.py", None)
-        },
-        utf_8(
-            "reencoded.py",
-            Some(encode(latin_second, encoding_rs::WINDOWS_1252, false)),
-        ),
-        utf_8(
-            "bom_added.py",
-            Some(encode(latin_second, encoding_rs::UTF_8, true)),
-        ),
-        Case {
-            first: encode("a\nb\nc\nd\n", encoding_rs::UTF_8, true),
-            second: encode("a\nb\nC\nd\n", encoding_rs::UTF_8, true),
-            row_commits: &[1, 0, 2, 1],
-            ..utf_8("bom_committed.py", None)
-        },
-        Case {
-            first: encode("a\r\nb\r\nc\nd\r\n", encoding_rs::UTF_8, true),
-            second: encode("a\r\nb\r\nc\nD\r\n", encoding_rs::UTF_8, true),
-            row_commits: &[1, 0, 1, 2],
-            ..utf_8("mixed_line_endings.txt", None)
-        },
-        Case {
-            first: encode("keep\nP上Q\nnext\n", encoding_rs::UTF_16LE, true),
-            second: encode("keep\nQ\nnext\n", encoding_rs::UTF_16LE, true),
-            edited_row: 2,
-            row_commits: &[1, 2],
-            ..utf_8("working_tree_encoding.txt", None)
-        },
-        Case {
-            first: encode("keep\nP上Q\nnext\n", encoding_rs::UTF_16BE, true),
-            second: encode("keep\nQ\nnext\n", encoding_rs::UTF_16BE, true),
-            edited_row: 2,
-            mapped_from_head: false,
-            row_commits: &[],
-            ..utf_8("utf_16be.txt", None)
-        },
-        Case {
-            first: encode("keep\nP上Q\nnext", encoding_rs::UTF_16LE, true),
-            second: encode("keep\nP\nnext", encoding_rs::UTF_16LE, true),
-            edited_row: 2,
-            mapped_from_head: false,
-            row_commits: &[],
-            ..utf_8("utf_16le.txt", None)
-        },
-        Case {
-            first: iso_2022_jp_first,
-            second: iso_2022_jp_second,
-            edited_row: 3,
-            mapped_from_head: false,
-            row_commits: &[0, 0, 0, 0, 1],
-            ..utf_8("iso_2022_jp.txt", None)
-        },
-        Case {
-            first: [
-                b"\xfe\xff\x00\n".as_slice(),
-                &encode("café?\ndéjà\n", encoding_rs::WINDOWS_1252, false),
-            ]
-            .concat(),
-            second: encode("café?\ndéjà\n", encoding_rs::WINDOWS_1252, false),
-            row_commits: &[1],
-            ..utf_8("utf_16be_history.txt", None)
-        },
-        Case {
-            first: windows_1250_first,
-            second: windows_1250_second,
-            edited_row: 2,
-            row_commits: &[1, 1, 0, 2],
-            ..utf_8("detected_encoding_changed.txt", None)
-        },
-        Case {
-            first: encode("a\n上の行\nb\nc\nd\n", encoding_rs::UTF_16LE, true),
-            second: encode("a\n上の行\nB\nc\nd\n", encoding_rs::UTF_16LE, true),
-            edited_row: 3,
-            row_commits: &[1, 1, 2, 0, 1],
-            ..utf_8("utf_16le_textconv.txt", None)
-        },
-        Case {
-            first: encode("keep\ncafé\nold\nlast\n", encoding_rs::UTF_16LE, true),
-            second: encode("keep\ncafé\nold\nlast!\n", encoding_rs::UTF_16LE, true),
-            edited_row: 2,
-            row_commits: &[1, 1, 0, 2],
-            ..utf_8("windows_1252_textconv.txt", None)
-        },
-        Case {
-            first: encode("a\nb\nc\nd\n", encoding_rs::UTF_8, true),
-            second: encode("a\nb\nc\nD\n", encoding_rs::UTF_8, true),
-            row_commits: &[0, 0, 1, 2],
-            ..utf_8("drop_first_line.txt", None)
-        },
-        Case {
-            first: encode("a\nb\nc\nd\ne\n", encoding_rs::UTF_8, true),
-            second: encode("a\nB\nc\nd\ne\n", encoding_rs::UTF_8, true),
-            edited_row: 3,
-            row_commits: &[0, 2, 1, 0, 1],
-            ..utf_8("first_line_last.txt", None)
-        },
-        Case {
-            first: encode(latin_first, encoding_rs::WINDOWS_1252, false),
-            second: encode(latin_second, encoding_rs::WINDOWS_1252, false),
-            ..utf_8("identity_textconv.py", None)
-        },
-        Case {
-            first: encode(latin_first, encoding_rs::WINDOWS_1252, false),
-            second: encode(latin_second, encoding_rs::WINDOWS_1252, false),
-            ..utf_8("disabled_filter.py", None)
-        },
-        Case {
-            renamed_from: Some("old.py"),
-            working_copy: Some(encode(latin_second, encoding_rs::UTF_8, true)),
-            mapped_from_head: false,
-            ..utf_8("renamed.py", None)
-        },
-        Case {
-            first: b"%PDF-1.4\nkeep\nold\nlast\n".to_vec(),
-            second: b"%PDF-1.4\nkeep\nold\nlast!\n".to_vec(),
-            working_copy: Some(encode("text\nkeep\nold\nlast!\n", encoding_rs::UTF_8, true)),
-            edited_row: 2,
-            mapped_from_head: false,
-            row_commits: &[0, 1, 0, 2],
-            ..utf_8("binary_header.txt", None)
-        },
-        Case {
-            first: encode("", encoding_rs::UTF_8, true),
-            second: encode("", encoding_rs::UTF_8, true),
-            edited_row: 0,
-            row_commits: &[],
-            ..utf_8("empty.txt", None)
-        },
-    ];
-
-    let root = TempTree::new(json!({
-        "project": {
-            ".gitattributes":
-                "disabled_filter.py -filter\ndrop_first_line.txt diff=drop_first_line\nfirst_line_last.txt diff=first_line_last\nidentity_textconv.py diff=identity\nutf_16le_textconv.txt diff=utf_16\nwindows_1252_textconv.txt diff=windows_1252\nworking_tree_encoding.txt working-tree-encoding=UTF-16LE-BOM\n"
-        }
-    }));
-    let work_dir = root.path().join("project");
-    git_init(&work_dir);
-    git_config("diff.drop_first_line.textconv", "sed 1d", &work_dir);
-    git_config(
-        "diff.first_line_last.textconv",
-        "sed -n '1{h;d;};p;${x;p;}'",
-        &work_dir,
-    );
-    git_config("diff.identity.textconv", "cat", &work_dir);
-    git_config(
-        "diff.utf_16.textconv",
-        "iconv -f UTF-16 -t UTF-8",
-        &work_dir,
-    );
-    git_config(
-        "diff.windows_1252.textconv",
-        "iconv -f UTF-16 -t CP1252",
-        &work_dir,
-    );
-    git_add(".gitattributes", &work_dir);
-    let mut commits = Vec::new();
-    for is_first in [true, false] {
-        for case in &cases {
-            let committed_name = case.renamed_from.unwrap_or(case.file_name);
-            let contents = if is_first { &case.first } else { &case.second };
-            std::fs::write(work_dir.join(committed_name), contents).unwrap();
-            git_add(committed_name, &work_dir);
-        }
-        git_commit("commit", &work_dir);
-        commits.push(git_rev_parse("HEAD", &work_dir));
-    }
-    for case in &cases {
-        if let Some(renamed_from) = case.renamed_from {
-            git_mv(renamed_from, case.file_name, &work_dir);
-        }
-        if let Some(working_copy) = &case.working_copy {
-            std::fs::write(work_dir.join(case.file_name), working_copy).unwrap();
-        }
-    }
-
-    let project = Project::test(RealFs::new(None, cx.executor()), [root.path()], cx).await;
-    let tree = project.read_with(cx, |project, cx| project.worktrees(cx).next().unwrap());
-    tree.flush_fs_events(cx).await;
-    project
-        .update(cx, |project, cx| project.git_scans_complete(cx))
-        .await;
-    cx.executor().run_until_parked();
-
-    for case in cases {
-        let file_name = case.file_name;
-        let buffer = project
-            .update(cx, |project, cx| {
-                project.open_local_buffer(work_dir.join(file_name), cx)
-            })
-            .await
-            .unwrap();
-        buffer.update(cx, |buffer, cx| {
-            let row = case.edited_row;
-            let edited_line = Point::new(row, 0)..Point::new(row, buffer.line_len(row));
-            buffer.edit([(edited_line, "changed")], None, cx);
-        });
-
-        let git_store = project.read_with(cx, |project, _| project.git_store().clone());
-        let head_blame = git_store
-            .update(cx, |git_store, cx| {
-                git_store.blame_buffer_at_head(&buffer, cx)
-            })
-            .await
-            .unwrap();
-        assert_eq!(
-            head_blame.is_some(),
-            case.mapped_from_head,
-            "source of the blame of {file_name}"
-        );
-        let blame = project
-            .update(cx, |project, cx| project.blame_buffer(&buffer, None, cx))
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            blame_row_commits(&blame, &commits),
-            case.row_commits,
-            "blame of {file_name}"
-        );
-    }
-}
-
-#[gpui::test]
-async fn test_blame_buffer_at_head_ignores_stale_diff_base(cx: &mut gpui::TestAppContext) {
-    disable_git_global_config();
-    init_test(cx);
-    cx.executor().allow_parking();
-
-    let old_text = "a\nb\nc\nd\ne\n";
-    let new_text = "a\nX\nb\nc\ne\n";
-    let root = TempTree::new(json!({ "project": { "file.txt": format!("\u{feff}{old_text}") } }));
-    let work_dir = root.path().join("project");
-    git_init(&work_dir);
-    git_add("file.txt", &work_dir);
-    git_commit("first", &work_dir);
-    let old_sha = git_rev_parse("HEAD", &work_dir);
-
-    let project = Project::test(RealFs::new(None, cx.executor()), [root.path()], cx).await;
-    let tree = project.read_with(cx, |project, cx| project.worktrees(cx).next().unwrap());
-    tree.flush_fs_events(cx).await;
-    project
-        .update(cx, |project, cx| project.git_scans_complete(cx))
-        .await;
-    cx.executor().run_until_parked();
-
-    let buffer = project
-        .update(cx, |project, cx| {
-            project.open_local_buffer(work_dir.join("file.txt"), cx)
-        })
-        .await
-        .unwrap();
-    let diff = project
-        .update(cx, |project, cx| {
-            project.open_uncommitted_diff(buffer.clone(), cx)
-        })
-        .await
-        .unwrap();
-    let repository = project.read_with(cx, |project, cx| {
-        project.repositories(cx).values().next().unwrap().clone()
-    });
-    let head_sha = |repository: &Entity<Repository>, cx: &App| {
-        repository
-            .read(cx)
-            .head_commit
-            .as_ref()
-            .map(|commit| commit.sha.to_string())
-    };
-    cx.update(|cx| {
-        assert_eq!(head_sha(&repository, cx), Some(old_sha.clone()));
-        assert_eq!(
-            diff.read(cx).base_text_string(cx).as_deref(),
-            Some(old_text)
-        );
-    });
-
-    let (head_changed_tx, head_changed_rx) = oneshot::channel::<()>();
-    let mut head_changed_tx = Some(head_changed_tx);
-    let _subscription = cx.update(|cx| {
-        cx.subscribe(&repository, move |_, event, _| {
-            if matches!(event, RepositoryEvent::HeadChanged)
-                && let Some(tx) = head_changed_tx.take()
-            {
-                tx.send(()).ok();
-            }
-        })
-    });
-
-    std::fs::write(work_dir.join("file.txt"), format!("\u{feff}{new_text}")).unwrap();
-    git_add("file.txt", &work_dir);
-    git_commit("second", &work_dir);
-    let new_sha = git_rev_parse("HEAD", &work_dir);
-
-    head_changed_rx.await.unwrap();
-    let (snapshot_head, diff_base, head_blame) = cx.update(|cx| {
-        (
-            head_sha(&repository, cx),
-            diff.read(cx).base_text_string(cx),
-            project
-                .read(cx)
-                .git_store()
-                .clone()
-                .update(cx, |git_store, cx| {
-                    git_store.blame_buffer_at_head(&buffer, cx)
-                }),
-        )
-    });
-    assert_eq!(snapshot_head, Some(new_sha.clone()));
-    assert_eq!(diff_base.as_deref(), Some(old_text));
-
-    let head_blame = head_blame.await.unwrap().unwrap();
-    assert_eq!(
-        blame_row_commits(&head_blame, &[old_sha, new_sha]),
-        [1, 2, 1, 1, 1]
-    );
-}
-
-#[gpui::test]
-async fn test_blame_buffer_at_head_with_filter_or_ident(cx: &mut gpui::TestAppContext) {
-    disable_git_global_config();
-    init_test(cx);
-    cx.executor().allow_parking();
-
-    struct Case {
-        file_name: &'static str,
-        first: &'static str,
-        second: &'static str,
-        edited_row: Option<u32>,
-        row_commits: &'static [u8],
-    }
-
-    let ident = |edited_row, row_commits| Case {
-        file_name: "ident.txt",
-        first: "\u{feff}000\n$Id$\nkeep\nlast\n",
-        second: "\u{feff}000\n$Id$\nkeep\nlast\n",
-        edited_row,
-        row_commits,
-    };
-    let rot13 = |file_name| Case {
-        file_name,
-        first: "\u{feff}000\nnycun\nbyq\n123\n",
-        second: "\u{feff}000\nnycun\nalpha\n123\n",
-        edited_row: Some(2),
-        row_commits: &[0, 1, 0, 1],
-    };
-    let cases = [
-        rot13("rot13.txt"),
-        rot13("driver_named_unset.txt"),
-        rot13("driver_named_unspecified.txt"),
-        Case {
-            file_name: "upper.txt",
-            first: "\u{feff}000\nalpha\n123\n",
-            second: "\u{feff}000\nalpha\n123\n",
-            edited_row: None,
-            row_commits: &[0, 0, 1],
-        },
-        Case {
-            file_name: "bom_only.txt",
-            first: "\u{feff}# original\n",
-            second: "\u{feff}# original\n",
-            edited_row: Some(0),
-            row_commits: &[1],
-        },
-        ident(None, &[0, 1, 1, 1]),
-        ident(Some(2), &[0, 1, 0, 1]),
-    ];
-
-    let root = TempTree::new(json!({
-        "project": {
-            ".gitattributes":
-                "rot13.txt filter=rot13\ndriver_named_unset.txt filter=unset\ndriver_named_unspecified.txt filter=unspecified\nupper.txt filter=upper\nbom_only.txt filter=bom_only\nident.txt ident\n"
-        }
-    }));
-    let work_dir = root.path().join("project");
-    git_init(&work_dir);
-    let rot13_command = "tr A-Za-z N-ZA-Mn-za-m";
-    for driver in ["rot13", "unset", "unspecified"] {
-        git_config(&format!("filter.{driver}.clean"), rot13_command, &work_dir);
-        git_config(&format!("filter.{driver}.smudge"), rot13_command, &work_dir);
-    }
-    git_config(
-        "filter.bom_only.clean",
-        "printf '\\357\\273\\277'",
-        &work_dir,
-    );
-    git_add(".gitattributes", &work_dir);
-    let mut commits = Vec::new();
-    for is_first in [true, false] {
-        for case in &cases {
-            let contents = if is_first { case.first } else { case.second };
-            std::fs::write(work_dir.join(case.file_name), contents).unwrap();
-            git_add(case.file_name, &work_dir);
-        }
-        git_commit("commit", &work_dir);
-        commits.push(git_rev_parse("HEAD", &work_dir));
-    }
-    for case in &cases {
-        if work_dir.join(case.file_name).exists() {
-            std::fs::remove_file(work_dir.join(case.file_name)).unwrap();
-        }
-    }
-    git_output(&["checkout", "--", "."], &work_dir);
-    assert_eq!(git_output(&["status", "--porcelain"], &work_dir), "");
-    git_config("filter.upper.clean", "tr a-z A-Z", &work_dir);
-    assert_eq!(
-        std::fs::read_to_string(work_dir.join("rot13.txt")).unwrap(),
-        "\u{feff}000\nnycun\nalpha\n123\n"
-    );
-    assert_eq!(
-        git_output(&["cat-file", "blob", "HEAD:rot13.txt"], &work_dir),
-        "\u{feff}000\nalpha\nnycun\n123\n"
-    );
-    assert!(
-        std::fs::read_to_string(work_dir.join("ident.txt"))
-            .unwrap()
-            .starts_with("\u{feff}000\n$Id: ")
-    );
-
-    let project = Project::test(RealFs::new(None, cx.executor()), [root.path()], cx).await;
-    let tree = project.read_with(cx, |project, cx| project.worktrees(cx).next().unwrap());
-    tree.flush_fs_events(cx).await;
-    project
-        .update(cx, |project, cx| project.git_scans_complete(cx))
-        .await;
-    cx.executor().run_until_parked();
-
-    for case in cases {
-        let file_name = case.file_name;
-        let buffer = project
-            .update(cx, |project, cx| {
-                project.open_local_buffer(work_dir.join(file_name), cx)
-            })
-            .await
-            .unwrap();
-        if let Some(row) = case.edited_row {
-            buffer.update(cx, |buffer, cx| {
-                let edited_line = Point::new(row, 0)..Point::new(row, buffer.line_len(row));
-                buffer.edit([(edited_line, "changed")], None, cx);
-            });
-        }
-
-        let git_store = project.read_with(cx, |project, _| project.git_store().clone());
-        let head_blame = git_store
-            .update(cx, |git_store, cx| {
-                git_store.blame_buffer_at_head(&buffer, cx)
-            })
-            .await
-            .unwrap();
-        assert!(head_blame.is_none(), "source of the blame of {file_name}");
-        let blame = project
-            .update(cx, |project, cx| project.blame_buffer(&buffer, None, cx))
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            blame_row_commits(&blame, &commits),
-            case.row_commits,
-            "blame of {file_name} edited at {:?}",
-            case.edited_row
-        );
-    }
-
-    let buffer = project
-        .update(cx, |project, cx| {
-            project.open_local_buffer(work_dir.join("rot13.txt"), cx)
-        })
-        .await
-        .unwrap();
-    let blame = project.update(cx, |project, cx| {
-        let blame = project.blame_buffer(&buffer, None, cx);
-        buffer.update(cx, |buffer, cx| {
-            buffer.edit([(Point::zero()..Point::zero(), "later\n")], None, cx);
-        });
-        blame
-    });
-    assert_eq!(
-        blame_row_commits(&blame.await.unwrap().unwrap(), &commits),
-        [0, 1, 2, 1]
-    );
-
-    buffer.update(cx, |buffer, cx| {
-        buffer.set_text("000\nalpha\nnycun\n123\n", cx);
-    });
-    let blame = project
-        .update(cx, |project, cx| project.blame_buffer(&buffer, None, cx))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(blame_row_commits(&blame, &commits), [0, 2, 0, 1]);
-}
-
-#[gpui::test]
-async fn test_blame_buffer_falls_back_when_head_blame_fails(cx: &mut gpui::TestAppContext) {
-    init_test(cx);
-
-    let fs = FakeFs::new(cx.executor());
-    let file_bytes = b"\xef\xbb\xbfone\ntwo\n".to_vec();
-    fs.insert_tree(path!("/project"), json!({ ".git": {} }))
-        .await;
-    fs.insert_file(path!("/project/file.txt"), file_bytes.clone())
-        .await;
-    let dot_git = Path::new(path!("/project/.git"));
-    let head_sha = "a".repeat(40);
-    let fallback_sha = "b".repeat(40).parse::<git::Oid>().unwrap();
-    fs.with_git_state(dot_git, true, |state| {
-        state
-            .head_contents
-            .insert(RepoPath::from_rel_path(rel_path("file.txt")), file_bytes);
-        state.index_contents = state.head_contents.clone();
-        state.refs.insert("HEAD".into(), head_sha.clone());
-    })
-    .unwrap();
-    fs.set_blame_for_repo(
-        dot_git,
-        vec![(
-            RepoPath::from_rel_path(rel_path("file.txt")),
-            git::blame::Blame {
-                entries: vec![git::blame::BlameEntry {
-                    sha: fallback_sha,
-                    range: 0..2,
-                    original_line_number: 1,
-                    author: None,
-                    author_mail: None,
-                    author_time: None,
-                    author_tz: None,
-                    committer_name: None,
-                    committer_email: None,
-                    committer_time: None,
-                    committer_tz: None,
-                    summary: None,
-                    previous: None,
-                    filename: String::from("file.txt"),
-                    boundary: false,
-                }],
-                ..git::blame::Blame::default()
-            },
-        )],
-    );
-
-    let project = Project::test(fs, [Path::new(path!("/project"))], cx).await;
-    project
-        .update(cx, |project, cx| project.git_scans_complete(cx))
-        .await;
-    cx.executor().run_until_parked();
-    let loaded_head_sha = project.read_with(cx, |project, cx| {
-        project
-            .repositories(cx)
-            .values()
-            .next()
-            .unwrap()
-            .read(cx)
-            .head_commit
-            .as_ref()
-            .map(|commit| commit.sha.to_string())
-    });
-    assert_eq!(loaded_head_sha.as_deref(), Some(head_sha.as_str()));
-
-    let buffer = project
-        .update(cx, |project, cx| {
-            project.open_local_buffer(path!("/project/file.txt"), cx)
-        })
-        .await
-        .unwrap();
-    assert!(buffer.read_with(cx, |buffer, _| buffer.has_bom()));
-
-    let git_store = project.read_with(cx, |project, _| project.git_store().clone());
-    let head_blame = git_store
-        .update(cx, |git_store, cx| {
-            git_store.blame_buffer_at_head(&buffer, cx)
-        })
-        .await
-        .unwrap();
-    assert!(head_blame.is_none());
-
-    let blame = project
-        .update(cx, |project, cx| project.blame_buffer(&buffer, None, cx))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        blame
-            .entries
-            .into_iter()
-            .map(|entry| (entry.sha, entry.range))
-            .collect::<Vec<_>>(),
-        [(fallback_sha, 0..2)]
-    );
-}
-
-fn blame_row_commits(blame: &git::blame::Blame, commits: &[String]) -> Vec<u8> {
-    let mut row_commits = Vec::new();
-    for entry in &blame.entries {
-        let commit = commits
-            .iter()
-            .position(|commit| *commit == entry.sha.to_string())
-            .unwrap();
-        row_commits.resize(entry.range.end as usize, 0);
-        row_commits[entry.range.start as usize..].fill(commit as u8 + 1);
-    }
-    row_commits
-}
-
-fn disable_git_global_config() {
-    unsafe {
-        env::set_var("GIT_CONFIG_GLOBAL", "");
-        env::set_var("GIT_CONFIG_SYSTEM", "");
-    }
-}
-
 #[gpui::test(iterations = 25)]
 async fn test_staging_random_hunks(
     mut rng: StdRng,
@@ -19341,12 +18446,6 @@ async fn test_staging_random_hunks_with_edits(
         })
         .await
         .unwrap();
-    let (staged_diff, index_buffer) = project
-        .update(cx, |project, cx| {
-            project.open_staged_diff(buffer.clone(), cx)
-        })
-        .await
-        .unwrap();
     let uncommitted_diff = project
         .update(cx, |project, cx| {
             project.open_uncommitted_diff(buffer.clone(), cx)
@@ -19369,7 +18468,7 @@ async fn test_staging_random_hunks_with_edits(
                     })
                     .unwrap();
             }
-            20..35 => {
+            20..50 => {
                 let snapshot = buffer.read_with(cx, |buffer, _| buffer.text_snapshot());
                 let (range, rows) = random_row_range(&snapshot, &mut rng);
                 log::info!("unstaging rows {rows:?} via the uncommitted diff");
@@ -19381,16 +18480,6 @@ async fn test_staging_random_hunks_with_edits(
                             vec![range],
                             cx,
                         )
-                    })
-                    .unwrap();
-            }
-            35..50 => {
-                let snapshot = index_buffer.read_with(cx, |buffer, _| buffer.text_snapshot());
-                let (range, rows) = random_row_range(&snapshot, &mut rng);
-                log::info!("unstaging index rows {rows:?} via the staged diff");
-                project
-                    .update(cx, |project, cx| {
-                        project.unstage_staged_hunks(staged_diff.clone(), vec![range], cx)
                     })
                     .unwrap();
             }
@@ -19440,10 +18529,7 @@ async fn test_staging_random_hunks_with_edits(
                 let buffer_full_range = Anchor::min_max_range_for_buffer(
                     buffer.read_with(cx, |buffer, _| buffer.remote_id()),
                 );
-                let index_full_range = Anchor::min_max_range_for_buffer(
-                    index_buffer.read_with(cx, |buffer, _| buffer.remote_id()),
-                );
-                match rng.random_range(0..4) {
+                match rng.random_range(0..3) {
                     // Commit: HEAD becomes whatever the index currently
                     // contains on disk, which may lag in-flight optimistic
                     // writes, just like running `git commit` in a terminal.
@@ -19493,31 +18579,6 @@ async fn test_staging_random_hunks_with_edits(
                         );
                         committed_text = disk;
                     }
-                    // Unstage everything via the staged diff, which by
-                    // definition covers every index-vs-HEAD difference.
-                    2 => {
-                        log::info!("checkpoint: unstage-all");
-                        if events_paused {
-                            fs.unpause_events_and_flush();
-                            events_paused = false;
-                        }
-                        cx.run_until_parked();
-                        project
-                            .update(cx, |project, cx| {
-                                project.unstage_staged_hunks(
-                                    staged_diff.clone(),
-                                    vec![index_full_range],
-                                    cx,
-                                )
-                            })
-                            .unwrap();
-                        cx.run_until_parked();
-                        let disk = disk_index_text(&fs);
-                        assert_eq!(
-                            disk, committed_text,
-                            "after unstaging everything, the index must equal HEAD"
-                        );
-                    }
                     // Unstage everything and immediately re-stage everything
                     // with no settling in between: the re-stage must supersede
                     // the in-flight unstage (the footprint mechanism), leaving
@@ -19531,9 +18592,10 @@ async fn test_staging_random_hunks_with_edits(
                         cx.run_until_parked();
                         project
                             .update(cx, |project, cx| {
-                                project.unstage_staged_hunks(
-                                    staged_diff.clone(),
-                                    vec![index_full_range],
+                                project.unstage_uncommitted_hunks(
+                                    buffer.clone(),
+                                    uncommitted_diff.clone(),
+                                    vec![buffer_full_range.clone()],
                                     cx,
                                 )
                             })
@@ -19590,11 +18652,9 @@ async fn test_staging_random_hunks_with_edits(
     cx.run_until_parked();
 
     assert_settled(&unstaged_diff, "unstaged diff", cx);
-    assert_settled(&staged_diff, "staged diff", cx);
     assert_settled(&uncommitted_diff, "uncommitted diff", cx);
 
     let old_unstaged_state = capture_diff_state(&unstaged_diff, cx);
-    let old_staged_state = capture_diff_state(&staged_diff, cx);
     let old_uncommitted_state = capture_diff_state(&uncommitted_diff, cx);
 
     let disk_index_text = String::from_utf8(
@@ -19609,15 +18669,6 @@ async fn test_staging_random_hunks_with_edits(
         "unstaged diff base text differs from the index on disk"
     );
     assert_eq!(
-        old_staged_state.0, disk_index_text,
-        "staged diff buffer differs from the index on disk"
-    );
-    assert_eq!(
-        old_staged_state.1.as_deref(),
-        Some(committed_text.as_str()),
-        "staged diff base text differs from HEAD"
-    );
-    assert_eq!(
         old_uncommitted_state.1.as_deref(),
         Some(committed_text.as_str()),
         "uncommitted diff base text differs from HEAD"
@@ -19626,13 +18677,8 @@ async fn test_staging_random_hunks_with_edits(
     // Differential check: a from-scratch computation over (HEAD, index,
     // worktree) must agree with the incrementally-maintained state that just
     // settled.
-    let old_entity_ids = [
-        unstaged_diff.entity_id(),
-        staged_diff.entity_id(),
-        uncommitted_diff.entity_id(),
-    ];
+    let old_entity_ids = [unstaged_diff.entity_id(), uncommitted_diff.entity_id()];
     drop(unstaged_diff);
-    drop(staged_diff);
     drop(uncommitted_diff);
     // An empty update flushes effects so that the dropped entities are
     // actually released before we reopen.
@@ -19642,12 +18688,6 @@ async fn test_staging_random_hunks_with_edits(
     let unstaged_diff = project
         .update(cx, |project, cx| {
             project.open_unstaged_diff(buffer.clone(), cx)
-        })
-        .await
-        .unwrap();
-    let (staged_diff, _) = project
-        .update(cx, |project, cx| {
-            project.open_staged_diff(buffer.clone(), cx)
         })
         .await
         .unwrap();
@@ -19665,13 +18705,8 @@ async fn test_staging_random_hunks_with_edits(
         "the unstaged diff was not actually closed"
     );
     assert_ne!(
-        staged_diff.entity_id(),
-        old_entity_ids[1],
-        "the staged diff was not actually closed"
-    );
-    assert_ne!(
         uncommitted_diff.entity_id(),
-        old_entity_ids[2],
+        old_entity_ids[1],
         "the uncommitted diff was not actually closed"
     );
 
@@ -19679,11 +18714,6 @@ async fn test_staging_random_hunks_with_edits(
         capture_diff_state(&unstaged_diff, cx),
         old_unstaged_state,
         "reopened unstaged diff differs from the settled one"
-    );
-    assert_eq!(
-        capture_diff_state(&staged_diff, cx),
-        old_staged_state,
-        "reopened staged diff differs from the settled one"
     );
     assert_eq!(
         capture_diff_state(&uncommitted_diff, cx),
@@ -20041,42 +19071,21 @@ async fn test_git_repository_status(cx: &mut gpui::TestAppContext) {
 
     // Check that the right git state is observed on startup
     repository.read_with(cx, |repository, _| {
-        let entries = repository.cached_status().collect::<Vec<_>>();
+        let entries = repository.status().collect::<Vec<_>>();
         assert_eq!(
             entries,
             [
                 StatusEntry {
                     repo_path: repo_path("a.txt"),
                     status: StatusCode::Modified.worktree(),
-                    diff_stat: Some(DiffStat {
-                        added: 1,
-                        deleted: 1,
-                    }),
-                    staged_diff_stat: None,
-                    unstaged_diff_stat: Some(DiffStat {
-                        added: 1,
-                        deleted: 1,
-                    }),
                 },
                 StatusEntry {
                     repo_path: repo_path("b.txt"),
                     status: FileStatus::Untracked,
-                    diff_stat: None,
-                    staged_diff_stat: None,
-                    unstaged_diff_stat: None,
                 },
                 StatusEntry {
                     repo_path: repo_path("d.txt"),
                     status: StatusCode::Deleted.worktree(),
-                    diff_stat: Some(DiffStat {
-                        added: 0,
-                        deleted: 1,
-                    }),
-                    staged_diff_stat: None,
-                    unstaged_diff_stat: Some(DiffStat {
-                        added: 0,
-                        deleted: 1,
-                    }),
                 },
             ]
         );
@@ -20091,55 +19100,25 @@ async fn test_git_repository_status(cx: &mut gpui::TestAppContext) {
     cx.executor().run_until_parked();
 
     repository.read_with(cx, |repository, _| {
-        let entries = repository.cached_status().collect::<Vec<_>>();
+        let entries = repository.status().collect::<Vec<_>>();
         assert_eq!(
             entries,
             [
                 StatusEntry {
                     repo_path: repo_path("a.txt"),
                     status: StatusCode::Modified.worktree(),
-                    diff_stat: Some(DiffStat {
-                        added: 1,
-                        deleted: 1,
-                    }),
-                    staged_diff_stat: None,
-                    unstaged_diff_stat: Some(DiffStat {
-                        added: 1,
-                        deleted: 1,
-                    }),
                 },
                 StatusEntry {
                     repo_path: repo_path("b.txt"),
                     status: FileStatus::Untracked,
-                    diff_stat: None,
-                    staged_diff_stat: None,
-                    unstaged_diff_stat: None,
                 },
                 StatusEntry {
                     repo_path: repo_path("c.txt"),
                     status: StatusCode::Modified.worktree(),
-                    diff_stat: Some(DiffStat {
-                        added: 1,
-                        deleted: 1,
-                    }),
-                    staged_diff_stat: None,
-                    unstaged_diff_stat: Some(DiffStat {
-                        added: 1,
-                        deleted: 1,
-                    }),
                 },
                 StatusEntry {
                     repo_path: repo_path("d.txt"),
                     status: StatusCode::Deleted.worktree(),
-                    diff_stat: Some(DiffStat {
-                        added: 0,
-                        deleted: 1,
-                    }),
-                    staged_diff_stat: None,
-                    unstaged_diff_stat: Some(DiffStat {
-                        added: 0,
-                        deleted: 1,
-                    }),
                 },
             ]
         );
@@ -20164,7 +19143,7 @@ async fn test_git_repository_status(cx: &mut gpui::TestAppContext) {
     cx.executor().run_until_parked();
 
     repository.read_with(cx, |repository, _cx| {
-        let entries = repository.cached_status().collect::<Vec<_>>();
+        let entries = repository.status().collect::<Vec<_>>();
 
         // Deleting an untracked entry, b.txt, should leave no status
         // a.txt was tracked, and so should have a status
@@ -20173,15 +19152,6 @@ async fn test_git_repository_status(cx: &mut gpui::TestAppContext) {
             [StatusEntry {
                 repo_path: repo_path("a.txt"),
                 status: StatusCode::Deleted.worktree(),
-                diff_stat: Some(DiffStat {
-                    added: 0,
-                    deleted: 1,
-                }),
-                staged_diff_stat: None,
-                unstaged_diff_stat: Some(DiffStat {
-                    added: 0,
-                    deleted: 1,
-                }),
             }]
         );
     });
@@ -20225,13 +19195,10 @@ async fn test_git_repository_status_removes_directory_descendants(cx: &mut gpui:
 
     repository.read_with(cx, |repository, _| {
         assert_eq!(
-            repository.cached_status().collect::<Vec<_>>(),
+            repository.status().collect::<Vec<_>>(),
             [StatusEntry {
                 repo_path: repo_path("ci2/Dockerfile.namespace"),
                 status: FileStatus::Untracked,
-                diff_stat: None,
-                staged_diff_stat: None,
-                unstaged_diff_stat: None,
             }]
         );
     });
@@ -20269,13 +19236,10 @@ async fn test_git_repository_status_removes_directory_descendants(cx: &mut gpui:
 
     repository.read_with(cx, |repository, _| {
         assert_eq!(
-            repository.cached_status().collect::<Vec<_>>(),
+            repository.status().collect::<Vec<_>>(),
             [StatusEntry {
                 repo_path: repo_path("ci3/Dockerfile.namespace"),
                 status: FileStatus::Untracked,
-                diff_stat: None,
-                staged_diff_stat: None,
-                unstaged_diff_stat: None,
             }]
         );
     });
@@ -20414,7 +19378,7 @@ async fn test_git_status_postprocessing(cx: &mut gpui::TestAppContext) {
     });
 
     repository.read_with(cx, |repository, _cx| {
-        let entries = repository.cached_status().collect::<Vec<_>>();
+        let entries = repository.status().collect::<Vec<_>>();
 
         // `sub` doesn't appear in our computed statuses.
         // a.txt appears with a combined `DA` status.
@@ -20427,475 +19391,8 @@ async fn test_git_status_postprocessing(cx: &mut gpui::TestAppContext) {
                     worktree_status: StatusCode::Added
                 }
                 .into(),
-                diff_stat: None,
-                staged_diff_stat: Some(DiffStat {
-                    added: 0,
-                    deleted: 0,
-                }),
-                unstaged_diff_stat: None,
             }]
         )
-    });
-}
-
-#[track_caller]
-/// We merge lhs into rhs.
-fn merge_pending_ops_snapshots(
-    source: Vec<pending_op::PendingOps>,
-    mut target: Vec<pending_op::PendingOps>,
-) -> Vec<pending_op::PendingOps> {
-    for s_ops in source {
-        if let Some(idx) = target.iter().zip(0..).find_map(|(ops, idx)| {
-            if ops.repo_path == s_ops.repo_path {
-                Some(idx)
-            } else {
-                None
-            }
-        }) {
-            let t_ops = &mut target[idx];
-            for s_op in s_ops.ops {
-                if let Some(op_idx) = t_ops
-                    .ops
-                    .iter()
-                    .zip(0..)
-                    .find_map(|(op, idx)| if op.id == s_op.id { Some(idx) } else { None })
-                {
-                    let t_op = &mut t_ops.ops[op_idx];
-                    match (s_op.job_status, t_op.job_status) {
-                        (pending_op::JobStatus::Running, _) => {}
-                        (s_st, pending_op::JobStatus::Running) => t_op.job_status = s_st,
-                        (s_st, t_st) if s_st == t_st => {}
-                        _ => unreachable!(),
-                    }
-                } else {
-                    t_ops.ops.push(s_op);
-                }
-            }
-            t_ops.ops.sort_by_key(|op| op.id);
-        } else {
-            target.push(s_ops);
-        }
-    }
-    target
-}
-
-#[gpui::test]
-async fn test_repository_pending_ops_staging(
-    executor: gpui::BackgroundExecutor,
-    cx: &mut gpui::TestAppContext,
-) {
-    init_test(cx);
-
-    let fs = FakeFs::new(executor);
-    fs.insert_tree(
-        path!("/root"),
-        json!({
-            "my-repo": {
-                ".git": {},
-                "a.txt": "a",
-            }
-
-        }),
-    )
-    .await;
-
-    fs.set_status_for_repo(
-        path!("/root/my-repo/.git").as_ref(),
-        &[("a.txt", FileStatus::Untracked)],
-    );
-
-    let project = Project::test(fs.clone(), [path!("/root/my-repo").as_ref()], cx).await;
-    let pending_ops_all = Arc::new(Mutex::new(SumTree::default()));
-    project.update(cx, |project, cx| {
-        let pending_ops_all = pending_ops_all.clone();
-        cx.subscribe(project.git_store(), move |_, _, e, _| {
-            if let GitStoreEvent::RepositoryUpdated(
-                _,
-                RepositoryEvent::PendingOpsChanged { pending_ops },
-                _,
-            ) = e
-            {
-                let merged = merge_pending_ops_snapshots(
-                    pending_ops.items(()),
-                    pending_ops_all.lock().items(()),
-                );
-                *pending_ops_all.lock() = SumTree::from_iter(merged.into_iter(), ());
-            }
-        })
-        .detach();
-    });
-    project
-        .update(cx, |project, cx| project.git_scans_complete(cx))
-        .await;
-
-    let repo = project.read_with(cx, |project, cx| {
-        project.repositories(cx).values().next().unwrap().clone()
-    });
-
-    // Ensure we have no pending ops for any of the untracked files
-    repo.read_with(cx, |repo, _cx| {
-        assert!(repo.pending_ops().next().is_none());
-    });
-
-    let mut id = 1u16;
-
-    let mut assert_stage = async |path: RepoPath, stage| {
-        let git_status = if stage {
-            pending_op::GitStatus::Staged
-        } else {
-            pending_op::GitStatus::Unstaged
-        };
-        repo.update(cx, |repo, cx| {
-            let task = if stage {
-                repo.stage_entries(vec![path.clone()], cx)
-            } else {
-                repo.unstage_entries(vec![path.clone()], cx)
-            };
-            let ops = repo.pending_ops_for_path(&path).unwrap();
-            assert_eq!(
-                ops.ops.last(),
-                Some(&pending_op::PendingOp {
-                    id: id.into(),
-                    git_status,
-                    job_status: pending_op::JobStatus::Running
-                })
-            );
-            task
-        })
-        .await
-        .unwrap();
-
-        repo.read_with(cx, |repo, _cx| {
-            let ops = repo.pending_ops_for_path(&path).unwrap();
-            assert_eq!(
-                ops.ops.last(),
-                Some(&pending_op::PendingOp {
-                    id: id.into(),
-                    git_status,
-                    job_status: pending_op::JobStatus::Finished
-                })
-            );
-        });
-
-        id += 1;
-    };
-
-    assert_stage(repo_path("a.txt"), true).await;
-    assert_stage(repo_path("a.txt"), false).await;
-    assert_stage(repo_path("a.txt"), true).await;
-    assert_stage(repo_path("a.txt"), false).await;
-    assert_stage(repo_path("a.txt"), true).await;
-
-    cx.run_until_parked();
-
-    assert_eq!(
-        pending_ops_all
-            .lock()
-            .get(&worktree::PathKey(repo_path("a.txt").as_ref().clone()), ())
-            .unwrap()
-            .ops,
-        vec![
-            pending_op::PendingOp {
-                id: 1u16.into(),
-                git_status: pending_op::GitStatus::Staged,
-                job_status: pending_op::JobStatus::Finished
-            },
-            pending_op::PendingOp {
-                id: 2u16.into(),
-                git_status: pending_op::GitStatus::Unstaged,
-                job_status: pending_op::JobStatus::Finished
-            },
-            pending_op::PendingOp {
-                id: 3u16.into(),
-                git_status: pending_op::GitStatus::Staged,
-                job_status: pending_op::JobStatus::Finished
-            },
-            pending_op::PendingOp {
-                id: 4u16.into(),
-                git_status: pending_op::GitStatus::Unstaged,
-                job_status: pending_op::JobStatus::Finished
-            },
-            pending_op::PendingOp {
-                id: 5u16.into(),
-                git_status: pending_op::GitStatus::Staged,
-                job_status: pending_op::JobStatus::Finished
-            }
-        ],
-    );
-
-    repo.update(cx, |repo, _cx| {
-        let git_statuses = repo.cached_status().collect::<Vec<_>>();
-
-        assert_eq!(
-            git_statuses,
-            [StatusEntry {
-                repo_path: repo_path("a.txt"),
-                status: TrackedStatus {
-                    index_status: StatusCode::Added,
-                    worktree_status: StatusCode::Unmodified
-                }
-                .into(),
-                diff_stat: Some(DiffStat {
-                    added: 1,
-                    deleted: 0,
-                }),
-                staged_diff_stat: Some(DiffStat {
-                    added: 1,
-                    deleted: 0,
-                }),
-                unstaged_diff_stat: None,
-            }]
-        );
-    });
-}
-
-#[gpui::test]
-async fn test_repository_pending_ops_long_running_staging(
-    executor: gpui::BackgroundExecutor,
-    cx: &mut gpui::TestAppContext,
-) {
-    init_test(cx);
-
-    let fs = FakeFs::new(executor);
-    fs.insert_tree(
-        path!("/root"),
-        json!({
-            "my-repo": {
-                ".git": {},
-                "a.txt": "a",
-            }
-
-        }),
-    )
-    .await;
-
-    fs.set_status_for_repo(
-        path!("/root/my-repo/.git").as_ref(),
-        &[("a.txt", FileStatus::Untracked)],
-    );
-
-    let project = Project::test(fs.clone(), [path!("/root/my-repo").as_ref()], cx).await;
-    let pending_ops_all = Arc::new(Mutex::new(SumTree::default()));
-    project.update(cx, |project, cx| {
-        let pending_ops_all = pending_ops_all.clone();
-        cx.subscribe(project.git_store(), move |_, _, e, _| {
-            if let GitStoreEvent::RepositoryUpdated(
-                _,
-                RepositoryEvent::PendingOpsChanged { pending_ops },
-                _,
-            ) = e
-            {
-                let merged = merge_pending_ops_snapshots(
-                    pending_ops.items(()),
-                    pending_ops_all.lock().items(()),
-                );
-                *pending_ops_all.lock() = SumTree::from_iter(merged.into_iter(), ());
-            }
-        })
-        .detach();
-    });
-
-    project
-        .update(cx, |project, cx| project.git_scans_complete(cx))
-        .await;
-
-    let repo = project.read_with(cx, |project, cx| {
-        project.repositories(cx).values().next().unwrap().clone()
-    });
-
-    repo.update(cx, |repo, cx| {
-        repo.stage_entries(vec![repo_path("a.txt")], cx)
-    })
-    .detach();
-
-    repo.update(cx, |repo, cx| {
-        repo.stage_entries(vec![repo_path("a.txt")], cx)
-    })
-    .unwrap()
-    .with_timeout(Duration::from_secs(1), &cx.executor())
-    .await
-    .unwrap();
-
-    cx.run_until_parked();
-
-    assert_eq!(
-        pending_ops_all
-            .lock()
-            .get(&worktree::PathKey(repo_path("a.txt").as_ref().clone()), ())
-            .unwrap()
-            .ops,
-        vec![
-            pending_op::PendingOp {
-                id: 1u16.into(),
-                git_status: pending_op::GitStatus::Staged,
-                job_status: pending_op::JobStatus::Skipped
-            },
-            pending_op::PendingOp {
-                id: 2u16.into(),
-                git_status: pending_op::GitStatus::Staged,
-                job_status: pending_op::JobStatus::Finished
-            }
-        ],
-    );
-
-    repo.update(cx, |repo, _cx| {
-        let git_statuses = repo.cached_status().collect::<Vec<_>>();
-
-        assert_eq!(
-            git_statuses,
-            [StatusEntry {
-                repo_path: repo_path("a.txt"),
-                status: TrackedStatus {
-                    index_status: StatusCode::Added,
-                    worktree_status: StatusCode::Unmodified
-                }
-                .into(),
-                diff_stat: Some(DiffStat {
-                    added: 1,
-                    deleted: 0,
-                }),
-                staged_diff_stat: Some(DiffStat {
-                    added: 1,
-                    deleted: 0,
-                }),
-                unstaged_diff_stat: None,
-            }]
-        );
-    });
-}
-
-#[gpui::test]
-async fn test_repository_pending_ops_stage_all(
-    executor: gpui::BackgroundExecutor,
-    cx: &mut gpui::TestAppContext,
-) {
-    init_test(cx);
-
-    let fs = FakeFs::new(executor);
-    fs.insert_tree(
-        path!("/root"),
-        json!({
-            "my-repo": {
-                ".git": {},
-                "a.txt": "a",
-                "b.txt": "b"
-            }
-
-        }),
-    )
-    .await;
-
-    fs.set_status_for_repo(
-        path!("/root/my-repo/.git").as_ref(),
-        &[
-            ("a.txt", FileStatus::Untracked),
-            ("b.txt", FileStatus::Untracked),
-        ],
-    );
-
-    let project = Project::test(fs.clone(), [path!("/root/my-repo").as_ref()], cx).await;
-    let pending_ops_all = Arc::new(Mutex::new(SumTree::default()));
-    project.update(cx, |project, cx| {
-        let pending_ops_all = pending_ops_all.clone();
-        cx.subscribe(project.git_store(), move |_, _, e, _| {
-            if let GitStoreEvent::RepositoryUpdated(
-                _,
-                RepositoryEvent::PendingOpsChanged { pending_ops },
-                _,
-            ) = e
-            {
-                let merged = merge_pending_ops_snapshots(
-                    pending_ops.items(()),
-                    pending_ops_all.lock().items(()),
-                );
-                *pending_ops_all.lock() = SumTree::from_iter(merged.into_iter(), ());
-            }
-        })
-        .detach();
-    });
-    project
-        .update(cx, |project, cx| project.git_scans_complete(cx))
-        .await;
-
-    let repo = project.read_with(cx, |project, cx| {
-        project.repositories(cx).values().next().unwrap().clone()
-    });
-
-    repo.update(cx, |repo, cx| {
-        repo.stage_entries(vec![repo_path("a.txt")], cx)
-    })
-    .await
-    .unwrap();
-    repo.update(cx, |repo, cx| repo.stage_all(cx))
-        .await
-        .unwrap();
-    repo.update(cx, |repo, cx| repo.unstage_all(cx))
-        .await
-        .unwrap();
-
-    cx.run_until_parked();
-
-    assert_eq!(
-        pending_ops_all
-            .lock()
-            .get(&worktree::PathKey(repo_path("a.txt").as_ref().clone()), ())
-            .unwrap()
-            .ops,
-        vec![
-            pending_op::PendingOp {
-                id: 1u16.into(),
-                git_status: pending_op::GitStatus::Staged,
-                job_status: pending_op::JobStatus::Finished
-            },
-            pending_op::PendingOp {
-                id: 2u16.into(),
-                git_status: pending_op::GitStatus::Unstaged,
-                job_status: pending_op::JobStatus::Finished
-            },
-        ],
-    );
-    assert_eq!(
-        pending_ops_all
-            .lock()
-            .get(&worktree::PathKey(repo_path("b.txt").as_ref().clone()), ())
-            .unwrap()
-            .ops,
-        vec![
-            pending_op::PendingOp {
-                id: 1u16.into(),
-                git_status: pending_op::GitStatus::Staged,
-                job_status: pending_op::JobStatus::Finished
-            },
-            pending_op::PendingOp {
-                id: 2u16.into(),
-                git_status: pending_op::GitStatus::Unstaged,
-                job_status: pending_op::JobStatus::Finished
-            },
-        ],
-    );
-
-    repo.update(cx, |repo, _cx| {
-        let git_statuses = repo.cached_status().collect::<Vec<_>>();
-
-        assert_eq!(
-            git_statuses,
-            [
-                StatusEntry {
-                    repo_path: repo_path("a.txt"),
-                    status: FileStatus::Untracked,
-                    diff_stat: None,
-                    staged_diff_stat: None,
-                    unstaged_diff_stat: None,
-                },
-                StatusEntry {
-                    repo_path: repo_path("b.txt"),
-                    status: FileStatus::Untracked,
-                    diff_stat: None,
-                    staged_diff_stat: None,
-                    unstaged_diff_stat: None,
-                },
-            ]
-        );
     });
 }
 
@@ -23550,34 +22047,6 @@ fn git_init(path: &Path) -> PathBuf {
 
 #[allow(clippy::disallowed_methods)]
 #[track_caller]
-fn git_config(key: &str, value: &str, work_dir: &Path) {
-    let output = git_cmd(work_dir)
-        .args(["config", key, value])
-        .output()
-        .expect("Failed to run git config");
-    assert!(
-        output.status.success(),
-        "git config failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
-
-#[allow(clippy::disallowed_methods)]
-#[track_caller]
-fn git_mv(from: &str, to: &str, work_dir: &Path) {
-    let output = git_cmd(work_dir)
-        .args(["mv", from, to])
-        .output()
-        .expect("Failed to run git mv");
-    assert!(
-        output.status.success(),
-        "git mv failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
-
-#[allow(clippy::disallowed_methods)]
-#[track_caller]
 fn git_add<P: AsRef<Path>>(path: P, work_dir: &Path) {
     let output = git_cmd(work_dir)
         .args(["add"])
@@ -23677,36 +22146,6 @@ fn git_checkout(name: &str, work_dir: &Path) {
         "git checkout failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-}
-
-#[allow(clippy::disallowed_methods)]
-#[track_caller]
-fn git_output(args: &[&str], work_dir: &Path) -> String {
-    let output = git_cmd(work_dir)
-        .args(args)
-        .output()
-        .expect("Failed to run git");
-    assert!(
-        output.status.success(),
-        "git {args:?} failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout).unwrap()
-}
-
-#[allow(clippy::disallowed_methods)]
-#[track_caller]
-fn git_rev_parse(rev: &str, work_dir: &Path) -> String {
-    let output = git_cmd(work_dir)
-        .args(["rev-parse", rev])
-        .output()
-        .expect("Failed to run git rev-parse");
-    assert!(
-        output.status.success(),
-        "git rev-parse failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout).unwrap().trim().to_string()
 }
 
 #[cfg(any())]
@@ -23943,151 +22382,6 @@ async fn test_git_worktree_remove(cx: &mut gpui::TestAppContext) {
             .map(|r| r.read(cx).work_directory_abs_path.clone())
     });
     assert!(active_repo_path.is_none());
-}
-
-#[gpui::test]
-async fn test_optimistic_hunks_in_staged_files(cx: &mut gpui::TestAppContext) {
-    use DiffHunkSecondaryStatus::*;
-    init_test(cx);
-
-    let committed_contents = r#"
-        one
-        two
-        three
-    "#
-    .unindent();
-    let file_contents = r#"
-        one
-        TWO
-        three
-    "#
-    .unindent();
-
-    let fs = FakeFs::new(cx.background_executor.clone());
-    fs.insert_tree(
-        path!("/dir"),
-        json!({
-            ".git": {},
-            "file.txt": file_contents.clone()
-        }),
-    )
-    .await;
-
-    fs.set_head_and_index_for_repo(
-        path!("/dir/.git").as_ref(),
-        &[("file.txt", committed_contents.clone())],
-    );
-
-    let project = Project::test(fs.clone(), [path!("/dir").as_ref()], cx).await;
-
-    let buffer = project
-        .update(cx, |project, cx| {
-            project.open_local_buffer(path!("/dir/file.txt"), cx)
-        })
-        .await
-        .unwrap();
-    let snapshot = buffer.read_with(cx, |buffer, _| buffer.snapshot());
-    let uncommitted_diff = project
-        .update(cx, |project, cx| {
-            project.open_uncommitted_diff(buffer.clone(), cx)
-        })
-        .await
-        .unwrap();
-
-    // The hunk is initially unstaged.
-    uncommitted_diff.read_with(cx, |diff, cx| {
-        assert_hunks(
-            diff.snapshot(cx).hunks(&snapshot),
-            &snapshot,
-            &diff.base_text_string(cx).unwrap(),
-            &[(
-                1..2,
-                "two\n",
-                "TWO\n",
-                DiffHunkStatus::modified(HasSecondaryHunk),
-            )],
-        );
-    });
-
-    // Get the repository handle.
-    let repo = project.read_with(cx, |project, cx| {
-        project.repositories(cx).values().next().unwrap().clone()
-    });
-
-    // Stage the file.
-    let stage_task = repo.update(cx, |repo, cx| {
-        repo.stage_entries(vec![repo_path("file.txt")], cx)
-    });
-
-    // Run a few ticks to let the job start and mark hunks as pending,
-    // but don't run_until_parked which would complete the entire operation.
-    for _ in 0..10 {
-        cx.executor().tick();
-        let [hunk]: [_; 1] = uncommitted_diff
-            .read_with(cx, |diff, cx| {
-                diff.snapshot(cx).hunks(&snapshot).collect::<Vec<_>>()
-            })
-            .try_into()
-            .unwrap();
-        match hunk.secondary_status {
-            HasSecondaryHunk => {}
-            SecondaryHunkRemovalPending => break,
-            NoSecondaryHunk => panic!("hunk was not optimistically staged"),
-            _ => panic!("unexpected hunk state"),
-        }
-    }
-    uncommitted_diff.read_with(cx, |diff, cx| {
-        assert_hunks(
-            diff.snapshot(cx).hunks(&snapshot),
-            &snapshot,
-            &diff.base_text_string(cx).unwrap(),
-            &[(
-                1..2,
-                "two\n",
-                "TWO\n",
-                DiffHunkStatus::modified(SecondaryHunkRemovalPending),
-            )],
-        );
-    });
-
-    // Let the staging complete.
-    stage_task.await.unwrap();
-    cx.run_until_parked();
-
-    // The hunk is now fully staged.
-    uncommitted_diff.read_with(cx, |diff, cx| {
-        assert_hunks(
-            diff.snapshot(cx).hunks(&snapshot),
-            &snapshot,
-            &diff.base_text_string(cx).unwrap(),
-            &[(
-                1..2,
-                "two\n",
-                "TWO\n",
-                DiffHunkStatus::modified(NoSecondaryHunk),
-            )],
-        );
-    });
-
-    // Simulate a commit by updating HEAD to match the current file contents.
-    // The FakeGitRepository's commit method is a no-op, so we need to manually
-    // update HEAD to simulate the commit completing.
-    fs.set_head_for_repo(
-        path!("/dir/.git").as_ref(),
-        &[("file.txt", file_contents.clone())],
-        "newhead",
-    );
-    cx.run_until_parked();
-
-    // After committing, there are no more hunks.
-    uncommitted_diff.read_with(cx, |diff, cx| {
-        assert_hunks(
-            diff.snapshot(cx).hunks(&snapshot),
-            &snapshot,
-            &diff.base_text_string(cx).unwrap(),
-            &[] as &[(Range<u32>, &str, &str, DiffHunkStatus)],
-        );
-    });
 }
 
 #[gpui::test]

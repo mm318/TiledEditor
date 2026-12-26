@@ -108,8 +108,7 @@ pub fn stream_completion(
         CompletionIntent::UserPrompt
         | CompletionIntent::ThreadContextSummarization
         | CompletionIntent::InlineAssist
-        | CompletionIntent::TerminalInlineAssist
-        | CompletionIntent::GenerateGitCommitMessage => true,
+        | CompletionIntent::TerminalInlineAssist => true,
 
         CompletionIntent::Subagent
         | CompletionIntent::ToolResults
@@ -1031,7 +1030,6 @@ fn intent_to_chat_location(intent: Option<CompletionIntent>) -> ChatLocation {
         Some(CompletionIntent::ThreadContextSummarization) => ChatLocation::Panel,
         Some(CompletionIntent::InlineAssist) => ChatLocation::Editor,
         Some(CompletionIntent::TerminalInlineAssist) => ChatLocation::Terminal,
-        Some(CompletionIntent::GenerateGitCommitMessage) => ChatLocation::Other,
         None => ChatLocation::Panel,
     }
 }

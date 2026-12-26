@@ -93,7 +93,6 @@ impl EditorPreview {
             editor.set_show_git_diff_gutter(false, cx);
             editor.set_show_wrap_guides(false, cx);
             editor.set_show_indent_guides(false, cx);
-            editor.set_show_cursor_when_unfocused(true, cx);
             editor.set_soft_wrap_mode(language::language_settings::SoftWrap::None, cx);
             editor
         });

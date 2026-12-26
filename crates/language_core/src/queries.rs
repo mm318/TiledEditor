@@ -239,7 +239,7 @@ mod tests {
     fn query_files_serialize_as_bits() {
         let query_files = QueryFiles::HIGHLIGHTS | QueryFiles::TEXT_OBJECTS;
         let serialized = serde_json::to_string(&query_files).unwrap();
-        assert_eq!(serialized, "513");
+        assert_eq!(serialized, "129");
         assert_eq!(
             serde_json::from_str::<QueryFiles>(&serialized).unwrap(),
             query_files

@@ -39,7 +39,6 @@ cli = [
     "dep:sandbox",
     "dep:tempfile",
     "dep:util",
-    "dep:walkdir",
     "dep:windows",
     "dep:windows_resources",
 ]
@@ -61,7 +60,6 @@ serde = { workspace = true, features = ["derive"] }
 util = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
-walkdir = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true

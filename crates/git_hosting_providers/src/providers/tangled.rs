@@ -1,9 +1,6 @@
 use std::str::FromStr;
 
-use git::{
-    BuildCommitPermalinkParams, BuildPermalinkParams, GitHostingProvider, ParsedGitRemote,
-    RemoteUrl,
-};
+use git::{BuildPermalinkParams, GitHostingProvider, ParsedGitRemote, RemoteUrl};
 use url::Url;
 
 pub struct Tangled {
@@ -43,10 +40,6 @@ impl GitHostingProvider for Tangled {
         self.base_url.clone()
     }
 
-    fn supports_avatars(&self) -> bool {
-        false
-    }
-
     fn format_line_number(&self, line: u32) -> String {
         format!("L{line}")
     }
@@ -74,17 +67,6 @@ impl GitHostingProvider for Tangled {
             owner: owner.into(),
             repo: repo.into(),
         })
-    }
-
-    fn build_commit_permalink(
-        &self,
-        remote: &ParsedGitRemote,
-        params: BuildCommitPermalinkParams,
-    ) -> Url {
-        let BuildCommitPermalinkParams { sha } = params;
-        let ParsedGitRemote { owner, repo } = remote;
-
-        self.join_path(&format!("{owner}/{repo}/commit/{sha}"))
     }
 
     fn build_permalink(&self, remote: ParsedGitRemote, params: BuildPermalinkParams) -> Url {
@@ -185,23 +167,6 @@ mod tests {
                 repo: "core".into(),
             }
         );
-    }
-
-    #[test]
-    fn test_build_tangled_commit_permalink() {
-        let permalink = Tangled::public_instance().build_commit_permalink(
-            &ParsedGitRemote {
-                owner: "user.tngl.sh".into(),
-                repo: "zed".into(),
-            },
-            BuildCommitPermalinkParams {
-                sha: "faa6f979be417239b2e070dbbf6392b909224e0b",
-            },
-        );
-
-        let expected_url =
-            "https://tangled.org/user.tngl.sh/zed/commit/faa6f979be417239b2e070dbbf6392b909224e0b";
-        assert_eq!(permalink.to_string(), expected_url.to_string())
     }
 
     #[test]

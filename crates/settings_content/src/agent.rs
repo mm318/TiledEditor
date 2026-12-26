@@ -289,16 +289,6 @@ pub struct AgentSettingsContent {
     /// Favorite models to show at the top of the model selector.
     #[serde(default)]
     pub favorite_models: Vec<LanguageModelSelection>,
-    /// Model to use for generating git commit messages. Defaults to default_model when not specified.
-    pub commit_message_model: Option<LanguageModelSelection>,
-    /// Whether to include project rules files (AGENTS.md, CLAUDE.md, .rules, etc.)
-    /// in the prompt when generating git commit messages.
-    ///
-    /// Default: true
-    pub commit_message_include_project_rules: Option<bool>,
-    /// Custom instructions to include in the prompt when generating git commit messages.
-    /// Applied in addition to any project rules files (such as `.rules` or `AGENTS.md`).
-    pub commit_message_instructions: Option<String>,
     /// Model to use for generating thread summaries. Defaults to default_model when not specified.
     pub thread_summary_model: Option<LanguageModelSelection>,
     /// Model to use for context compaction (`/compact` and auto-compaction).
@@ -389,11 +379,6 @@ pub struct AgentSettingsContent {
     ///
     /// Default: false
     pub show_turn_stats: Option<bool>,
-    /// Whether to show the merge conflict indicator in the status bar
-    /// that offers to resolve conflicts using the agent.
-    ///
-    /// Default: true
-    pub show_merge_conflict_indicator: Option<bool>,
     /// Whether to automatically generate a title for CodeCraft Agent threads using the
     /// summary model. When disabled, titles are only created when manually
     /// requested (e.g. via the thread's "Regenerate Thread Title" action).
@@ -447,16 +432,6 @@ impl AgentSettingsContent {
 
     pub fn set_model(&mut self, language_model: LanguageModelSelection) {
         self.default_model = Some(language_model)
-    }
-
-    pub fn set_commit_message_model(&mut self, provider: String, model: String) {
-        self.commit_message_model = Some(LanguageModelSelection {
-            provider: provider.into(),
-            model,
-            enable_thinking: false,
-            effort: None,
-            speed: None,
-        });
     }
 
     pub fn set_profile(&mut self, profile_id: Arc<str>) {

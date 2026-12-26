@@ -3,10 +3,7 @@ use std::str::FromStr;
 use anyhow::{Result, bail};
 use url::Url;
 
-use git::{
-    BuildCommitPermalinkParams, BuildPermalinkParams, GitHostingProvider, ParsedGitRemote,
-    RemoteUrl,
-};
+use git::{BuildPermalinkParams, GitHostingProvider, ParsedGitRemote, RemoteUrl};
 
 use crate::get_host_from_git_remote_url;
 
@@ -56,10 +53,6 @@ impl GitHostingProvider for SourceHut {
         self.base_url.clone()
     }
 
-    fn supports_avatars(&self) -> bool {
-        false
-    }
-
     fn format_line_number(&self, line: u32) -> String {
         format!("L{line}")
     }
@@ -89,19 +82,6 @@ impl GitHostingProvider for SourceHut {
             owner: owner.into(),
             repo: repo.into(),
         })
-    }
-
-    fn build_commit_permalink(
-        &self,
-        remote: &ParsedGitRemote,
-        params: BuildCommitPermalinkParams,
-    ) -> Url {
-        let BuildCommitPermalinkParams { sha } = params;
-        let ParsedGitRemote { owner, repo } = remote;
-
-        self.base_url()
-            .join(&format!("~{owner}/{repo}/commit/{sha}"))
-            .unwrap()
     }
 
     fn build_permalink(&self, remote: ParsedGitRemote, params: BuildPermalinkParams) -> Url {

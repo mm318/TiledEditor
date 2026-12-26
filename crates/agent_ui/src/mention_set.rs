@@ -168,7 +168,6 @@ impl MentionSet {
             ))),
             MentionUri::PastedImage { .. }
             | MentionUri::TerminalSelection { .. }
-            | MentionUri::MergeConflict { .. }
             | MentionUri::Rule { .. } => {
                 Task::ready(Err(anyhow!("Unsupported mention URI type for paste")))
             }
@@ -341,10 +340,6 @@ impl MentionSet {
             }
             MentionUri::GitDiff { base_ref } => {
                 self.confirm_mention_for_git_diff(base_ref.into(), cx)
-            }
-            MentionUri::MergeConflict { .. } => {
-                debug_panic!("unexpected merge conflict URI");
-                Task::ready(Err(anyhow!("unexpected merge conflict URI")))
             }
             MentionUri::Rule { .. } => {
                 debug_panic!("unexpected rule URI");

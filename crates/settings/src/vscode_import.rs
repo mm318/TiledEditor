@@ -183,11 +183,8 @@ impl VsCodeSettings {
         SettingsContent {
             agent: self.agent_settings_content(),
             agent_servers: None,
-            audio: None,
             auto_update: None,
             base_keymap: Some(BaseKeymapContent::VSCode),
-            calls: None,
-            collaboration_panel: None,
             command_palette: self
                 .read_u64("workbench.commandPalette.history")
                 .map(|history| CommandPaletteSettingsContent {
@@ -201,9 +198,7 @@ impl VsCodeSettings {
             extension: ExtensionSettingsContent::default(),
             call_hierarchy: None,
             file_finder: None,
-            git: self.git_settings_content(),
-            git_panel: self.git_panel_settings_content(),
-            git_graph: None,
+            git: None,
             global_lsp_settings: skip_default(GlobalLspSettingsContent {
                 semantic_token_rules: self.semantic_token_rules(),
                 ..GlobalLspSettingsContent::default()
@@ -521,14 +516,6 @@ impl VsCodeSettings {
         })
     }
 
-    fn git_panel_settings_content(&self) -> Option<GitPanelSettingsContent> {
-        skip_default(GitPanelSettingsContent {
-            button: self.read_bool("git.enabled"),
-            fallback_branch_name: self.read_string("git.defaultBranchName"),
-            ..Default::default()
-        })
-    }
-
     fn project_settings_content(&self) -> ProjectSettingsContent {
         ProjectSettingsContent {
             all_languages: AllLanguageSettingsContent {
@@ -684,17 +671,6 @@ impl VsCodeSettings {
             npm_path: self.read_enum("npm.packageManager", |s| match s {
                 v @ ("npm" | "yarn" | "bun" | "pnpm") => Some(v.to_owned()),
                 _ => None,
-            }),
-            ..Default::default()
-        })
-    }
-
-    fn git_settings_content(&self) -> Option<GitSettings> {
-        let inline_blame = self.read_bool("git.blame.editorDecoration.enabled")?;
-        skip_default(GitSettings {
-            inline_blame: Some(InlineBlameSettings {
-                enabled: Some(inline_blame),
-                ..Default::default()
             }),
             ..Default::default()
         })
@@ -994,7 +970,6 @@ impl VsCodeSettings {
             agent_ui_font_size: None,
             agent_buffer_font_family: None,
             agent_buffer_font_size: None,
-            git_commit_buffer_font_size: None,
             mermaid_font_family: None,
             theme: None,
             icon_theme: None,

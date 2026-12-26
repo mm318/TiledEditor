@@ -1,9 +1,6 @@
 use std::str::FromStr;
 
-use git::{
-    BuildCommitPermalinkParams, BuildPermalinkParams, GitHostingProvider, ParsedGitRemote,
-    RemoteUrl,
-};
+use git::{BuildPermalinkParams, GitHostingProvider, ParsedGitRemote, RemoteUrl};
 use url::Url;
 
 pub struct Gitiles {
@@ -40,10 +37,6 @@ impl GitHostingProvider for Gitiles {
         self.base_url.clone()
     }
 
-    fn supports_avatars(&self) -> bool {
-        false
-    }
-
     fn format_line_number(&self, line: u32) -> String {
         format!("{line}")
     }
@@ -68,17 +61,6 @@ impl GitHostingProvider for Gitiles {
             owner: "".into(),
             repo: repo.into(),
         })
-    }
-
-    fn build_commit_permalink(
-        &self,
-        remote: &ParsedGitRemote,
-        params: BuildCommitPermalinkParams,
-    ) -> Url {
-        let BuildCommitPermalinkParams { sha } = params;
-        let ParsedGitRemote { owner: _, repo } = remote;
-
-        self.build_url(&format!("{repo}/+/{sha}"))
     }
 
     fn build_permalink(&self, remote: ParsedGitRemote, params: BuildPermalinkParams) -> Url {
@@ -295,23 +277,6 @@ mod tests {
         );
 
         let expected_url = "https://git.example.com/plugins/gitiles/project/my-repo/+/a9409d9529e6f2da746e126dba7a8f4126f01d3e/src/main.rs#10";
-        assert_eq!(permalink.to_string(), expected_url.to_string())
-    }
-
-    #[test]
-    fn test_build_gitiles_commit_permalink() {
-        let permalink = gerrit().build_commit_permalink(
-            &ParsedGitRemote {
-                owner: "".into(),
-                repo: "gitiles".into(),
-            },
-            BuildCommitPermalinkParams {
-                sha: "a9409d9529e6f2da746e126dba7a8f4126f01d3e",
-            },
-        );
-
-        let expected_url =
-            "https://gerrit.googlesource.com/gitiles/+/a9409d9529e6f2da746e126dba7a8f4126f01d3e";
         assert_eq!(permalink.to_string(), expected_url.to_string())
     }
 }

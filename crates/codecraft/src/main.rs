@@ -22,7 +22,6 @@ use anyhow::{Context as _, Result};
 use clap::Parser;
 use cli::FORCE_CLI_MODE_ENV_VAR_NAME;
 use client::{Client, ProxySettings, RefreshLlmTokenListener, UserStore, parse_codecraft_link};
-use collab_ui::channel_view::ChannelView;
 use collections::HashMap;
 use crashes::InitCrashHandler;
 use db::kvp::{GlobalKeyValueStore, KeyValueStore};
@@ -35,7 +34,6 @@ use futures::{
     future::{self, FusedFuture},
 };
 use git::GitHostingProviderRegistry;
-use git_ui::clone::clone_and_open;
 use gpui::{
     App, AppContext, Application, AsyncApp, EntityId, QuitMode, Task, TaskExt, UpdateGlobal as _,
     WindowHandle, block_on,
@@ -44,7 +42,6 @@ use gpui::{
 use gpui_tokio::Tokio;
 use language::LanguageRegistry;
 use onboarding::{FIRST_OPEN, show_onboarding_view};
-use project_panel::ProjectPanel;
 use remote::RemoteConnectionOptions;
 use reqwest_client::ReqwestClient;
 
@@ -73,15 +70,13 @@ use std::{
 use theme::{ActiveTheme, GlobalTheme, ThemeRegistry};
 use theme_settings::load_user_theme;
 use util::{
-    ResultExt, maybe,
+    ResultExt,
     paths::{PathStyle, SanitizedPath},
 };
 use uuid::Uuid;
 use workspace::{
     AppState, MultiWorkspace, PathList, SerializedWorkspaceLocation, SessionWorkspace, Toast,
-    WorkspaceSettings, WorkspaceStore,
-    notifications::{NotificationId, NotifyResultExt},
-    restore_multiworkspace,
+    WorkspaceSettings, WorkspaceStore, notifications::NotificationId, restore_multiworkspace,
 };
 
 use crate::codecraft::{CrashHandler, OpenRequestKind, eager_load_active_theme_and_icon_theme};
@@ -471,7 +466,6 @@ fn main() {
         move |urls| {
             open_listener.open(RawOpenRequest {
                 urls,
-                diff_paths: Vec::new(),
                 ..Default::default()
             })
         }
@@ -553,7 +547,7 @@ fn main() {
 
         languages::init(languages.clone(), fs.clone(), managed_resources.clone(), cx);
         let user_store = cx.new(|cx| UserStore::new(client.clone(), cx));
-        let workspace_store = cx.new(|cx| WorkspaceStore::new(client.clone(), cx));
+        let workspace_store = cx.new(|_| WorkspaceStore::default());
 
         language_extension::init(
             language_extension::LspAccess::ViaWorkspaces({
@@ -612,8 +606,6 @@ fn main() {
             }
         })
         .detach();
-
-        let is_new_install = matches!(&installation_id, Some(IdType::New(_)));
 
         // We should rename these in the future to `first app open`, `first app open for release channel`, and `app open`
         if let (Some(system_id), Some(installation_id)) = (&system_id, &installation_id) {
@@ -695,13 +687,7 @@ fn main() {
             app_state.fs.clone(),
             app_state.client.http_client(),
         );
-        agent_ui::init(
-            app_state.fs.clone(),
-            app_state.languages.clone(),
-            is_new_install,
-            false,
-            cx,
-        );
+        agent_ui::init(app_state.fs.clone(), app_state.languages.clone(), false, cx);
         codecraft::watch_user_agents_md(app_state.fs.clone(), cx);
 
         repl::init(app_state.fs.clone(), cx);
@@ -717,7 +703,6 @@ fn main() {
         repl::notebook::init(cx);
         diagnostics::init(cx);
 
-        audio::init(cx);
         workspace::init(app_state.clone(), cx);
         ui_prompt::init(cx);
 
@@ -730,7 +715,6 @@ fn main() {
         project_symbols::init(cx);
         project_panel::init(cx);
         snippets_ui::init(cx);
-        channel::init(&app_state.client, app_state.user_store.clone(), cx);
         search::init(cx);
         lsp_locations::init(cx);
         cx.set_global(workspace::PaneSearchBarCallbacks {
@@ -753,10 +737,6 @@ fn main() {
         theme_selector::init(cx);
         settings_profile_selector::init(cx);
         language_tools::init(cx);
-        call::init(app_state.client.clone(), app_state.user_store.clone(), cx);
-        notifications::init(app_state.client.clone(), app_state.user_store.clone(), cx);
-        collab_ui::init(&app_state, cx);
-        git_ui::init(cx);
         feedback::init(cx);
         markdown_preview::init(cx);
         tabular_data_preview::init(cx);
@@ -870,29 +850,15 @@ fn main() {
             .map(|arg| parse_url_arg(arg, cx))
             .collect();
 
-        // Check if any diff paths are directories to determine diff_all mode
-        let diff_all_mode = args
-            .diff
-            .chunks(2)
-            .any(|pair| Path::new(&pair[0]).is_dir() || Path::new(&pair[1]).is_dir());
-
-        let diff_paths: Vec<[String; 2]> = args
-            .diff
-            .chunks(2)
-            .map(|chunk| [chunk[0].clone(), chunk[1].clone()])
-            .collect();
-
         #[cfg(target_os = "windows")]
         let wsl = args.wsl;
         #[cfg(not(target_os = "windows"))]
         let wsl = None;
 
-        if !urls.is_empty() || !diff_paths.is_empty() {
+        if !urls.is_empty() {
             open_listener.open(RawOpenRequest {
                 urls,
-                diff_paths,
                 wsl,
-                diff_all: diff_all_mode,
                 dev_container: args.dev_container,
                 ..Default::default()
             })
@@ -1125,13 +1091,10 @@ impl RequestedPaths {
     fn of_request(request: &OpenRequest) -> Option<Self> {
         let opens_local_paths = request.kind.is_none()
             && request.remote_connection.is_none()
-            && request.open_channel_notes.is_empty()
-            && request.join_channel.is_none()
-            && (!request.open_paths.is_empty() || !request.diff_paths.is_empty());
+            && !request.open_paths.is_empty();
         opens_local_paths.then(|| Self {
             paths: request.open_paths.clone(),
             reuses_windows: !request.open_paths.is_empty()
-                && request.diff_paths.is_empty()
                 && !request.dev_container
                 && matches!(
                     request.open_behavior,
@@ -1144,14 +1107,11 @@ impl RequestedPaths {
         let cli::CliRequest::Open {
             urls,
             paths,
-            diff_paths,
-            diff_all,
             wait,
             wsl,
             open_behavior,
             dev_container,
             env,
-            cwd,
             ..
         } = request
         else {
@@ -1164,8 +1124,6 @@ impl RequestedPaths {
             let request = OpenRequest::parse(
                 RawOpenRequest {
                     urls: urls.clone(),
-                    diff_paths: diff_paths.clone(),
-                    diff_all: *diff_all,
                     dev_container: *dev_container,
                     wsl: wsl.clone(),
                     open_behavior: Some(*open_behavior),
@@ -1175,23 +1133,12 @@ impl RequestedPaths {
             .ok()?;
             return Self::of_request(&request);
         }
-        if paths.is_empty()
-            && diff_paths.is_empty()
-            && *open_behavior != cli::OpenBehavior::AlwaysNew
-        {
+        if paths.is_empty() && *open_behavior != cli::OpenBehavior::AlwaysNew {
             return None;
         }
-        let mut requested = paths.clone();
-        if paths.is_empty()
-            && !diff_paths.is_empty()
-            && let Some(cwd) = cwd
-        {
-            requested.push(cwd.to_string_lossy().into_owned());
-        }
         Some(Self {
-            paths: requested,
+            paths: paths.clone(),
             reuses_windows: !paths.is_empty()
-                && diff_paths.is_empty()
                 && !dev_container
                 && env.is_none()
                 && matches!(
@@ -1636,90 +1583,6 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut 
                 })
                 .detach_and_log_err(cx);
             }
-            OpenRequestKind::GitClone { repo_url } => {
-                workspace::with_active_or_new_workspace(cx, |_workspace, window, cx| {
-                    if window.is_window_active() {
-                        clone_and_open(
-                            repo_url,
-                            cx.weak_entity(),
-                            window,
-                            cx,
-                            Arc::new(|workspace: &mut workspace::Workspace, window, cx| {
-                                workspace.focus_panel::<ProjectPanel>(window, cx);
-                            }),
-                        );
-                        return;
-                    }
-
-                    let subscription = Rc::new(RefCell::new(None));
-                    subscription.replace(Some(cx.observe_in(&cx.entity(), window, {
-                        let subscription = subscription.clone();
-                        let repo_url = repo_url;
-                        move |_, workspace_entity, window, cx| {
-                            if window.is_window_active() && subscription.take().is_some() {
-                                clone_and_open(
-                                    repo_url.clone(),
-                                    workspace_entity.downgrade(),
-                                    window,
-                                    cx,
-                                    Arc::new(|workspace: &mut workspace::Workspace, window, cx| {
-                                        workspace.focus_panel::<ProjectPanel>(window, cx);
-                                    }),
-                                );
-                            }
-                        }
-                    })));
-                });
-            }
-            OpenRequestKind::GitCommit { sha } => {
-                let base_open_options = codecraft::open_options_for_request(
-                    request.open_behavior,
-                    &workspace::SerializedWorkspaceLocation::Local,
-                    cx,
-                );
-                cx.spawn(async move |cx| {
-                    let paths_with_position =
-                        derive_paths_with_position(app_state.fs.as_ref(), request.open_paths).await;
-                    let (workspace, _results) = open_paths_with_positions(
-                        &paths_with_position,
-                        &[],
-                        false,
-                        app_state,
-                        base_open_options,
-                        cx,
-                    )
-                    .await?;
-
-                    workspace
-                        .update(cx, |multi_workspace, window, cx| {
-                            multi_workspace
-                                .workspace()
-                                .clone()
-                                .update(cx, |workspace, cx| {
-                                    let Some(repo) =
-                                        workspace.project().read(cx).active_repository(cx)
-                                    else {
-                                        log::error!("no active repository found for commit view");
-                                        return Err(anyhow::anyhow!("no active repository found"));
-                                    };
-
-                                    git_ui::commit_view::CommitView::open(
-                                        sha,
-                                        repo.downgrade(),
-                                        workspace.weak_handle(),
-                                        Default::default(),
-                                        window,
-                                        cx,
-                                    );
-                                    Ok(())
-                                })
-                        })
-                        .log_err();
-
-                    anyhow::Ok(())
-                })
-                .detach_and_log_err(cx);
-            }
         }
 
         return;
@@ -1739,7 +1602,7 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut 
 
     let mut task = None;
     let dev_container = request.dev_container;
-    if !request.open_paths.is_empty() || !request.diff_paths.is_empty() {
+    if !request.open_paths.is_empty() {
         let app_state = app_state.clone();
         let base_open_options = codecraft::open_options_for_request(
             request.open_behavior,
@@ -1751,8 +1614,6 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut 
                 derive_paths_with_position(app_state.fs.as_ref(), request.open_paths).await;
             let (_window, results) = open_paths_with_positions(
                 &paths_with_position,
-                &request.diff_paths,
-                request.diff_all,
                 app_state,
                 workspace::OpenOptions {
                     open_in_dev_container: dev_container,
@@ -1770,60 +1631,7 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut 
         }));
     }
 
-    if !request.open_channel_notes.is_empty() || request.join_channel.is_some() {
-        cx.spawn(async move |cx| {
-            let result = maybe!(async {
-                if let Some(task) = task {
-                    task.await?;
-                }
-                let client = app_state.client.clone();
-                // we continue even if connection fails as join_channel/ open channel notes will
-                // show a visible error message.
-                client.connect(true, cx).await.into_response().log_err();
-
-                if let Some(channel_id) = request.join_channel {
-                    cx.update(|cx| {
-                        workspace::join_channel(
-                            client::ChannelId(channel_id),
-                            app_state.clone(),
-                            None,
-                            None,
-                            cx,
-                        )
-                    })
-                    .await?;
-                }
-
-                let workspace_window =
-                    workspace::get_any_active_multi_workspace(app_state, cx.clone()).await?;
-
-                let workspace = workspace_window.read_with(cx, |mw, _| mw.workspace().clone())?;
-                let weak_workspace = workspace.downgrade();
-
-                let mut promises = Vec::new();
-                for (channel_id, heading) in request.open_channel_notes {
-                    promises.push(cx.update_window(workspace_window.into(), |_, window, cx| {
-                        ChannelView::open(
-                            client::ChannelId(channel_id),
-                            heading,
-                            workspace.clone(),
-                            window,
-                            cx,
-                        )
-                    })?)
-                }
-                for result in future::join_all(promises).await {
-                    result.notify_workspace_async_err(weak_workspace.clone(), cx);
-                }
-                anyhow::Ok(())
-            })
-            .await;
-            if let Err(err) = result {
-                fail_to_open_window_async(err, cx);
-            }
-        })
-        .detach()
-    } else if let Some(task) = task {
+    if let Some(task) = task {
         cx.spawn(async move |cx| {
             if let Err(err) = task.await {
                 fail_to_open_window_async(err, cx);
@@ -2142,11 +1950,6 @@ struct Args {
     ///
     /// URLs can either be `file://` or `codecraft://` scheme, or relative to <https://zed.dev>.
     paths_or_urls: Vec<String>,
-
-    /// Pairs of file paths to diff. Can be specified multiple times.
-    /// When directories are provided, recurses into them and shows all changed files in a single multi-diff view.
-    #[arg(long, action = clap::ArgAction::Append, num_args = 2, value_names = ["OLD_PATH", "NEW_PATH"])]
-    diff: Vec<String>,
 
     /// Sets a custom directory for all user data (e.g., database, extensions, logs).
     ///

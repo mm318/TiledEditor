@@ -597,9 +597,6 @@ mod tests {
             max_content_width: Some(px(850.)),
             default_model: None,
             subagent_model: None,
-            commit_message_model: None,
-            commit_message_include_project_rules: true,
-            commit_message_instructions: None,
             thread_summary_model: None,
             compaction_model: None,
             favorite_models: vec![],
@@ -624,7 +621,6 @@ mod tests {
             tool_permissions,
             sandbox_permissions: Default::default(),
             show_turn_stats: false,
-            show_merge_conflict_indicator: true,
             auto_generate_thread_titles: true,
             max_idle_retained_threads: 5,
             threads_sidebar: agent_settings::ThreadsSidebarSettings {

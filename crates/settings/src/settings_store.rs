@@ -2463,9 +2463,6 @@ mod tests {
               "project_panel": {
                 "git_status": true
               },
-              "outline_panel": {
-                "git_status": true
-              },
               "base_keymap": "VSCode",
               "tabs": {
                 "git_status": true
@@ -2910,18 +2907,14 @@ mod tests {
                 current
                     .git
                     .get_or_insert_default()
-                    .inline_blame
-                    .get_or_insert_default()
-                    .enabled = Some(true);
+                    .show_stage_restore_buttons = Some(true);
             })
             .unwrap();
         pretty_assertions::assert_str_eq!(
             actual,
             r#"{
               "git": {
-                "inline_blame": {
-                  "enabled": true
-                }
+                "show_stage_restore_buttons": true
               }
             }
             "#

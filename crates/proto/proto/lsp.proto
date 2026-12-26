@@ -851,10 +851,6 @@ message RpcMessage {
   }
 }
 
-message LspLogTrace {
-  optional string message = 1;
-}
-
 message ApplyCodeActionKind {
   uint64 project_id = 1;
   string kind = 2;
@@ -1072,8 +1068,6 @@ message LspResponse {
   }
   uint64 server_id = 7;
 }
-
-message AllLanguageServers {}
 
 message LanguageServerSelector {
   oneof selector {

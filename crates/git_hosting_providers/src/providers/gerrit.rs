@@ -3,10 +3,7 @@ use std::sync::Arc;
 
 use url::Url;
 
-use git::{
-    BuildCommitPermalinkParams, BuildPermalinkParams, GitHostingProvider, ParsedGitRemote,
-    RemoteUrl,
-};
+use git::{BuildPermalinkParams, GitHostingProvider, ParsedGitRemote, RemoteUrl};
 
 pub struct Gerrit {
     name: String,
@@ -30,10 +27,6 @@ impl GitHostingProvider for Gerrit {
 
     fn base_url(&self) -> Url {
         self.base_url.clone()
-    }
-
-    fn supports_avatars(&self) -> bool {
-        false
     }
 
     fn format_line_number(&self, line: u32) -> String {
@@ -62,17 +55,6 @@ impl GitHostingProvider for Gerrit {
             owner: Arc::from(""),
             repo: repo.into(),
         })
-    }
-
-    fn build_commit_permalink(
-        &self,
-        remote: &ParsedGitRemote,
-        params: BuildCommitPermalinkParams,
-    ) -> Url {
-        let BuildCommitPermalinkParams { sha } = params;
-        let ParsedGitRemote { owner: _, repo } = remote;
-
-        self.base_url().join(&format!("{repo}/+/{sha}")).unwrap()
     }
 
     fn build_permalink(&self, remote: ParsedGitRemote, params: BuildPermalinkParams) -> Url {
@@ -151,24 +133,6 @@ mod tests {
                 owner: Arc::from(""),
                 repo: "my-project".into(),
             }
-        );
-    }
-
-    #[test]
-    fn test_build_commit_permalink() {
-        let permalink = gerrit_instance().build_commit_permalink(
-            &ParsedGitRemote {
-                owner: Arc::from(""),
-                repo: "my-project".into(),
-            },
-            BuildCommitPermalinkParams {
-                sha: "abc123def456",
-            },
-        );
-
-        assert_eq!(
-            permalink.to_string(),
-            "https://gerrit.example.com/my-project/+/abc123def456"
         );
     }
 

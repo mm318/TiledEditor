@@ -1,44 +1,12 @@
 use std::str::FromStr;
-use std::sync::{Arc, LazyLock};
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Result, bail};
 use async_trait::async_trait;
-use futures::AsyncReadExt;
-use gpui::SharedString;
-use http_client::{AsyncBody, HttpClient, HttpRequestExt, Request};
-use regex::Regex;
-use serde::Deserialize;
 use url::Url;
-use urlencoding::encode;
 
-use git::{
-    BuildCommitPermalinkParams, BuildPermalinkParams, GitHostingProvider, ParsedGitRemote,
-    PullRequest, RemoteUrl,
-};
-
-fn merge_commit_reference_regex() -> &'static Regex {
-    static MERGE_COMMIT_REFERENCE_REGEX: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"See merge request [^\s]+!(\d+)").unwrap());
-    &MERGE_COMMIT_REFERENCE_REGEX
-}
-
-fn squash_commit_reference_regex() -> &'static Regex {
-    static SQUASH_COMMIT_REFERENCE_REGEX: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"\(!(\d+)\)$").unwrap());
-    &SQUASH_COMMIT_REFERENCE_REGEX
-}
+use git::{BuildPermalinkParams, GitHostingProvider, ParsedGitRemote, RemoteUrl};
 
 use crate::get_host_from_git_remote_url;
-
-#[derive(Debug, Deserialize)]
-struct CommitDetails {
-    author_email: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct AvatarInfo {
-    avatar_url: String,
-}
 
 #[derive(Debug)]
 pub struct Gitlab {
@@ -76,76 +44,6 @@ impl Gitlab {
             Url::parse(&format!("https://{}", host))?,
         ))
     }
-
-    async fn fetch_gitlab_commit_author(
-        &self,
-        repo_owner: &str,
-        repo: &str,
-        commit: &str,
-        client: &Arc<dyn HttpClient>,
-    ) -> Result<Option<AvatarInfo>> {
-        let Some(host) = self.base_url.host_str() else {
-            bail!("failed to get host from gitlab base url");
-        };
-        let project_path = format!("{}/{}", repo_owner, repo);
-        let project_path_encoded = urlencoding::encode(&project_path);
-        let url = format!(
-            "https://{host}/api/v4/projects/{project_path_encoded}/repository/commits/{commit}"
-        );
-
-        let request = Request::get(&url)
-            .header("Content-Type", "application/json")
-            .follow_redirects(http_client::RedirectPolicy::FollowAll);
-
-        let mut response = client
-            .send(request.body(AsyncBody::default())?)
-            .await
-            .with_context(|| format!("error fetching GitLab commit details at {:?}", url))?;
-
-        let mut body = Vec::new();
-        response.body_mut().read_to_end(&mut body).await?;
-
-        if response.status().is_client_error() {
-            let text = String::from_utf8_lossy(body.as_slice());
-            bail!(
-                "status error {}, response: {text:?}",
-                response.status().as_u16()
-            );
-        }
-
-        let body_str = std::str::from_utf8(&body)?;
-
-        let author_email = serde_json::from_str::<CommitDetails>(body_str)
-            .map(|commit| commit.author_email)
-            .context("failed to deserialize GitLab commit details")?;
-
-        let avatar_info_url = format!("https://{host}/api/v4/avatar?email={author_email}");
-
-        let request = Request::get(&avatar_info_url)
-            .header("Content-Type", "application/json")
-            .follow_redirects(http_client::RedirectPolicy::FollowAll);
-
-        let mut response = client
-            .send(request.body(AsyncBody::default())?)
-            .await
-            .with_context(|| format!("error fetching GitLab avatar info at {:?}", url))?;
-
-        let mut body = Vec::new();
-        response.body_mut().read_to_end(&mut body).await?;
-
-        if response.status().is_client_error() {
-            let text = String::from_utf8_lossy(body.as_slice());
-            bail!(
-                "status error {}, response: {text:?}",
-                response.status().as_u16()
-            );
-        }
-
-        let body_str = std::str::from_utf8(&body)?;
-
-        serde_json::from_str::<Option<AvatarInfo>>(body_str)
-            .context("failed to deserialize GitLab avatar info")
-    }
 }
 
 #[async_trait]
@@ -156,10 +54,6 @@ impl GitHostingProvider for Gitlab {
 
     fn base_url(&self) -> Url {
         self.base_url.clone()
-    }
-
-    fn supports_avatars(&self) -> bool {
-        true
     }
 
     fn format_line_number(&self, line: u32) -> String {
@@ -188,19 +82,6 @@ impl GitHostingProvider for Gitlab {
         })
     }
 
-    fn build_commit_permalink(
-        &self,
-        remote: &ParsedGitRemote,
-        params: BuildCommitPermalinkParams,
-    ) -> Url {
-        let BuildCommitPermalinkParams { sha } = params;
-        let ParsedGitRemote { owner, repo } = remote;
-
-        self.base_url()
-            .join(&format!("{owner}/{repo}/-/commit/{sha}"))
-            .unwrap()
-    }
-
     fn build_permalink(&self, remote: ParsedGitRemote, params: BuildPermalinkParams) -> Url {
         let ParsedGitRemote { owner, repo } = remote;
         let BuildPermalinkParams {
@@ -222,78 +103,6 @@ impl GitHostingProvider for Gitlab {
                 .as_deref(),
         );
         permalink
-    }
-
-    fn build_create_pull_request_url(
-        &self,
-        remote: &ParsedGitRemote,
-        source_branch: &str,
-    ) -> Option<Url> {
-        let mut url = self
-            .base_url()
-            .join(&format!(
-                "{}/{}/-/merge_requests/new",
-                remote.owner, remote.repo
-            ))
-            .ok()?;
-
-        let query = format!("merge_request%5Bsource_branch%5D={}", encode(source_branch));
-
-        url.set_query(Some(&query));
-        Some(url)
-    }
-
-    fn extract_pull_request(&self, remote: &ParsedGitRemote, message: &str) -> Option<PullRequest> {
-        // A merge commit's "See merge request" trailer can appear anywhere in the
-        // message, but the "(!123)" squash suffix only counts on the subject line:
-        // a commit body may mention other merge requests.
-        let capture = merge_commit_reference_regex()
-            .captures(message)
-            .or_else(|| squash_commit_reference_regex().captures(message.lines().next()?))?;
-        let number = capture.get(1)?.as_str().parse::<u32>().ok()?;
-
-        let mut url = self.base_url();
-        let path = format!(
-            "{}/{}/-/merge_requests/{}",
-            remote.owner, remote.repo, number
-        );
-        url.set_path(&path);
-
-        Some(PullRequest { number, url })
-    }
-
-    async fn commit_author_avatar_url(
-        &self,
-        repo_owner: &str,
-        repo: &str,
-        commit: SharedString,
-        _author_email: Option<SharedString>,
-        http_client: Arc<dyn HttpClient>,
-    ) -> Result<Option<Url>> {
-        let commit = commit.to_string();
-        let avatar_url = self
-            .fetch_gitlab_commit_author(repo_owner, repo, &commit, &http_client)
-            .await?
-            .map(|author| -> Result<Url, url::ParseError> {
-                let mut url = Url::parse(&author.avatar_url)?;
-                if let Some(host) = url.host_str() {
-                    let size_query = if host.contains("gravatar") || host.contains("libravatar") {
-                        Some("s=128")
-                    } else if self
-                        .base_url
-                        .host_str()
-                        .is_some_and(|base_host| host.contains(base_host))
-                    {
-                        Some("width=128")
-                    } else {
-                        None
-                    };
-                    url.set_query(size_query);
-                }
-                Ok(url)
-            })
-            .transpose()?;
-        Ok(avatar_url)
     }
 }
 
@@ -431,25 +240,6 @@ mod tests {
     }
 
     #[test]
-    fn test_build_gitlab_create_pr_url() {
-        let remote = ParsedGitRemote {
-            owner: "zed-industries".into(),
-            repo: "zed".into(),
-        };
-
-        let provider = Gitlab::public_instance();
-
-        let url = provider
-            .build_create_pull_request_url(&remote, "feature/cool stuff")
-            .expect("create PR url should be constructed");
-
-        assert_eq!(
-            url.as_str(),
-            "https://gitlab.com/zed-industries/zed/-/merge_requests/new?merge_request%5Bsource_branch%5D=feature%2Fcool%20stuff"
-        );
-    }
-
-    #[test]
     fn test_build_gitlab_self_hosted_permalink_from_ssh_url() {
         let gitlab =
             Gitlab::from_remote_url("git@gitlab.some-enterprise.com:zed-industries/zed.git")
@@ -489,160 +279,5 @@ mod tests {
 
         let expected_url = "https://gitlab-instance.big-co.com/zed-industries/zed/-/blob/b2efec9824c45fcc90c9a7eb107a50d1772a60aa/crates/zed/src/main.rs";
         assert_eq!(permalink.to_string(), expected_url.to_string())
-    }
-
-    #[test]
-    fn test_build_create_pull_request_url() {
-        let remote = ParsedGitRemote {
-            owner: "zed-industries".into(),
-            repo: "zed".into(),
-        };
-
-        let github = Gitlab::public_instance();
-        let url = github
-            .build_create_pull_request_url(&remote, "feature/new-feature")
-            .unwrap();
-
-        assert_eq!(
-            url.as_str(),
-            "https://gitlab.com/zed-industries/zed/-/merge_requests/new?merge_request%5Bsource_branch%5D=feature%2Fnew-feature"
-        );
-
-        let base_url = Url::parse("https://gitlab.zed.com").unwrap();
-        let github = Gitlab::new("GitLab Self-Hosted", base_url);
-        let url = github
-            .build_create_pull_request_url(&remote, "feature/new-feature")
-            .expect("should be able to build pull request url");
-
-        assert_eq!(
-            url.as_str(),
-            "https://gitlab.zed.com/zed-industries/zed/-/merge_requests/new?merge_request%5Bsource_branch%5D=feature%2Fnew-feature"
-        );
-    }
-
-    #[test]
-    fn test_extract_merge_request_from_squash_commit() {
-        let remote = ParsedGitRemote {
-            owner: "zed-industries".into(),
-            repo: "zed".into(),
-        };
-
-        let provider = Gitlab::public_instance();
-
-        // Test squash merge pattern: "commit message (!123)"
-        let message = "Add new feature (!456)";
-        let pull_request = provider.extract_pull_request(&remote, message).unwrap();
-
-        assert_eq!(pull_request.number, 456);
-        assert_eq!(
-            pull_request.url.as_str(),
-            "https://gitlab.com/zed-industries/zed/-/merge_requests/456"
-        );
-    }
-
-    #[test]
-    fn test_extract_merge_request_from_squash_commit_with_body() {
-        let remote = ParsedGitRemote {
-            owner: "zed-industries".into(),
-            repo: "zed".into(),
-        };
-
-        let provider = Gitlab::public_instance();
-
-        let message = "Add new feature (!456)\n\nLonger description of the change.";
-        let pull_request = provider.extract_pull_request(&remote, message).unwrap();
-
-        assert_eq!(pull_request.number, 456);
-        assert_eq!(
-            pull_request.url.as_str(),
-            "https://gitlab.com/zed-industries/zed/-/merge_requests/456"
-        );
-    }
-
-    #[test]
-    fn test_extract_merge_request_ignores_reference_in_body() {
-        let remote = ParsedGitRemote {
-            owner: "zed-industries".into(),
-            repo: "zed".into(),
-        };
-
-        let provider = Gitlab::public_instance();
-
-        let message = "Add new feature (!50)\n\nFollow-up to the earlier attempt (!7)";
-        let pull_request = provider.extract_pull_request(&remote, message).unwrap();
-
-        assert_eq!(pull_request.number, 50);
-    }
-
-    #[test]
-    fn test_extract_merge_request_prefers_merge_commit_reference() {
-        let remote = ParsedGitRemote {
-            owner: "zed-industries".into(),
-            repo: "zed".into(),
-        };
-
-        let provider = Gitlab::public_instance();
-
-        let message = "Follow up on review (!7)\n\nSee merge request zed-industries/zed!789";
-        let pull_request = provider.extract_pull_request(&remote, message).unwrap();
-
-        assert_eq!(pull_request.number, 789);
-    }
-
-    #[test]
-    fn test_extract_merge_request_from_merge_commit() {
-        let remote = ParsedGitRemote {
-            owner: "zed-industries".into(),
-            repo: "zed".into(),
-        };
-
-        let provider = Gitlab::public_instance();
-
-        // Test standard merge commit pattern: "See merge request group/project!123"
-        let message =
-            "Merge branch 'feature' into 'main'\n\nSee merge request zed-industries/zed!789";
-        let pull_request = provider.extract_pull_request(&remote, message).unwrap();
-
-        assert_eq!(pull_request.number, 789);
-        assert_eq!(
-            pull_request.url.as_str(),
-            "https://gitlab.com/zed-industries/zed/-/merge_requests/789"
-        );
-    }
-
-    #[test]
-    fn test_extract_merge_request_self_hosted() {
-        let base_url = Url::parse("https://gitlab.my-company.com").unwrap();
-        let provider = Gitlab::new("GitLab Self-Hosted", base_url);
-
-        let remote = ParsedGitRemote {
-            owner: "team".into(),
-            repo: "project".into(),
-        };
-
-        let message = "Fix bug (!42)";
-        let pull_request = provider.extract_pull_request(&remote, message).unwrap();
-
-        assert_eq!(pull_request.number, 42);
-        assert_eq!(
-            pull_request.url.as_str(),
-            "https://gitlab.my-company.com/team/project/-/merge_requests/42"
-        );
-    }
-
-    #[test]
-    fn test_extract_merge_request_no_match() {
-        let remote = ParsedGitRemote {
-            owner: "zed-industries".into(),
-            repo: "zed".into(),
-        };
-
-        let provider = Gitlab::public_instance();
-
-        // No MR reference in message
-        let message = "Just a regular commit message";
-        let pull_request = provider.extract_pull_request(&remote, message);
-
-        assert!(pull_request.is_none());
     }
 }

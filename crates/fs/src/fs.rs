@@ -1,11 +1,9 @@
 pub mod fs_watcher;
-mod git_clone_progress;
 
 use parking_lot::Mutex;
 use slotmap::{KeyData, SlotMap};
 use std::ffi::OsString;
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
-use std::time::Instant;
+use std::sync::atomic::{AtomicU8, Ordering};
 use util::maybe;
 
 use anyhow::{Context as _, Result};
@@ -14,10 +12,8 @@ use gpui::App;
 use gpui::BackgroundExecutor;
 use gpui::Global;
 use gpui::ReadGlobal as _;
-use gpui::SharedString;
 #[cfg(unix)]
 use std::ffi::CString;
-use util::command::{Stdio, new_command};
 
 #[cfg(unix)]
 use std::os::fd::{AsFd, AsRawFd};
@@ -55,12 +51,10 @@ mod fake_git_repo;
 #[cfg(feature = "test-support")]
 use collections::{BTreeMap, btree_map};
 #[cfg(feature = "test-support")]
-pub use fake_git_repo::FakeBlobReadGate;
-#[cfg(feature = "test-support")]
-use fake_git_repo::{FakeCommitDataEntry, FakeGitRepositoryState};
+use fake_git_repo::FakeGitRepositoryState;
 #[cfg(feature = "test-support")]
 use git::{
-    repository::{CommitData, InitialGraphCommitData, RepoPath, Worktree, repo_path},
+    repository::{RepoPath, Worktree, repo_path},
     status::{FileStatus, StatusCode, TrackedStatus, UnmergedStatus},
 };
 #[cfg(feature = "test-support")]
@@ -208,10 +202,6 @@ pub trait Fs: Send + Sync {
         abs_dot_git: &Path,
         system_git_binary_path: Option<&Path>,
     ) -> Result<Arc<dyn GitRepository>>;
-    async fn git_init(&self, abs_work_directory: &Path, fallback_branch_name: String)
-    -> Result<()>;
-    async fn git_clone(&self, abs_work_directory: &Path, repo_url: &str) -> Result<()>;
-    async fn git_config(&self, abs_work_directory: &Path, args: Vec<String>) -> Result<String>;
     async fn git_command(
         &self,
         git_binary_path: &Path,
@@ -220,7 +210,6 @@ pub trait Fs: Send + Sync {
     ) -> Result<String>;
     fn is_fake(&self) -> bool;
     async fn is_case_sensitive(&self) -> bool;
-    fn subscribe_to_jobs(&self) -> JobEventReceiver;
 
     /// Returns the original absolute path of the item identified by `trash_id`.
     fn original_path_for_trash_id(&self, trash_id: TrashId) -> Option<PathBuf>;
@@ -397,68 +386,6 @@ pub struct Metadata {
 #[serde(transparent)]
 pub struct MTime(SystemTime);
 
-pub type JobId = usize;
-
-#[derive(Clone, Debug)]
-pub struct JobInfo {
-    pub start: Instant,
-    pub message: SharedString,
-    pub id: JobId,
-}
-
-#[derive(Debug, Clone)]
-pub enum JobEvent {
-    Started { info: JobInfo },
-    Updated { id: JobId, message: SharedString },
-    Completed { id: JobId },
-}
-
-pub type JobEventSender = futures::channel::mpsc::UnboundedSender<JobEvent>;
-pub type JobEventReceiver = futures::channel::mpsc::UnboundedReceiver<JobEvent>;
-
-struct JobTracker {
-    id: JobId,
-    subscribers: Arc<Mutex<Vec<JobEventSender>>>,
-}
-
-impl JobTracker {
-    fn new(info: JobInfo, subscribers: Arc<Mutex<Vec<JobEventSender>>>) -> Self {
-        let id = info.id;
-        {
-            let mut subs = subscribers.lock();
-            subs.retain(|sender| {
-                sender
-                    .unbounded_send(JobEvent::Started { info: info.clone() })
-                    .is_ok()
-            });
-        }
-        Self { id, subscribers }
-    }
-
-    fn update(&self, message: SharedString) {
-        let mut subscribers = self.subscribers.lock();
-        subscribers.retain(|sender| {
-            sender
-                .unbounded_send(JobEvent::Updated {
-                    id: self.id,
-                    message: message.clone(),
-                })
-                .is_ok()
-        });
-    }
-}
-
-impl Drop for JobTracker {
-    fn drop(&mut self) {
-        let mut subs = self.subscribers.lock();
-        subs.retain(|sender| {
-            sender
-                .unbounded_send(JobEvent::Completed { id: self.id })
-                .is_ok()
-        });
-    }
-}
-
 impl MTime {
     /// Conversion intended for persistence and testing.
     pub fn from_seconds_and_nanos(secs: u64, nanos: u32) -> Self {
@@ -516,8 +443,6 @@ pub struct RealFs {
     executor: BackgroundExecutor,
     native_watcher: Arc<fs_watcher::OsWatcher>,
     poll_watcher: Arc<fs_watcher::OsWatcher>,
-    next_job_id: Arc<AtomicUsize>,
-    job_event_subscribers: Arc<Mutex<Vec<JobEventSender>>>,
     trash: Arc<Mutex<SlotMap<TrashId, TrashedEntry>>>,
     is_case_sensitive: AtomicU8,
 }
@@ -635,8 +560,6 @@ impl RealFs {
                 executor.clone(),
             ),
             executor,
-            next_job_id: Arc::new(AtomicUsize::new(0)),
-            job_event_subscribers: Arc::new(Mutex::new(Vec::new())),
             trash: Arc::new(Mutex::new(SlotMap::with_key())),
             is_case_sensitive: Default::default(),
         })
@@ -1384,89 +1307,6 @@ impl Fs for RealFs {
         )?))
     }
 
-    async fn git_init(
-        &self,
-        abs_work_directory_path: &Path,
-        fallback_branch_name: String,
-    ) -> Result<()> {
-        let result = new_command("git")
-            .current_dir(abs_work_directory_path)
-            .args(&["config", "--global", "--get", "init.defaultBranch"])
-            .output()
-            .await;
-
-        // In case the `git config` command fails, which would be the case if
-        // the user doesn't have an `init.defaultBranch` value set, we'll just
-        // default to the provided `fallback_branch_name`.
-        let branch_name = match result {
-            Ok(output) if !output.stdout.is_empty() => String::from_utf8(output.stdout)?,
-            _ => fallback_branch_name,
-        };
-
-        new_command("git")
-            .current_dir(abs_work_directory_path)
-            .args(&["init", "-b"])
-            .arg(branch_name.trim())
-            .output()
-            .await?;
-
-        Ok(())
-    }
-
-    async fn git_clone(&self, abs_work_directory: &Path, repo_url: &str) -> Result<()> {
-        let job_id = self.next_job_id.fetch_add(1, Ordering::SeqCst);
-        let job_info = JobInfo {
-            id: job_id,
-            start: Instant::now(),
-            message: SharedString::from(format!("Cloning {}", repo_url)),
-        };
-
-        let job_tracker = JobTracker::new(job_info, self.job_event_subscribers.clone());
-        let mut child = new_command("git")
-            .current_dir(abs_work_directory)
-            .args(["clone", "--progress", repo_url])
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()?;
-        let stderr = child
-            .stderr
-            .take()
-            .context("failed to read git clone progress")?;
-        let stderr_output = git_clone_progress::read(stderr, |message| {
-            job_tracker.update(message.into());
-        })
-        .await?;
-        let status = child.status().await?;
-
-        if !status.success() {
-            anyhow::bail!(
-                "git clone failed: {}",
-                git_clone_progress::failure_message(&stderr_output)
-            );
-        }
-
-        Ok(())
-    }
-
-    /// Runs `git config` with the given arguments.
-    /// Will return `Ok` if the commands exit status is `0`, with the stdout
-    /// contents. Otherwise returns `Err` with the stderr contents.
-    async fn git_config(&self, abs_work_directory: &Path, args: Vec<String>) -> Result<String> {
-        let output = new_command("git")
-            .current_dir(abs_work_directory)
-            .args([String::from("config")].into_iter().chain(args))
-            .output()
-            .await?;
-
-        if !output.status.success() {
-            let err = String::from_utf8(output.stderr)?;
-            anyhow::bail!(err);
-        }
-
-        String::from_utf8(output.stdout).map_err(Into::into)
-    }
-
     async fn git_command(
         &self,
         git_binary_path: &Path,
@@ -1498,12 +1338,6 @@ impl Fs for RealFs {
 
     fn is_fake(&self) -> bool {
         false
-    }
-
-    fn subscribe_to_jobs(&self) -> JobEventReceiver {
-        let (sender, receiver) = futures::channel::mpsc::unbounded();
-        self.job_event_subscribers.lock().push(sender);
-        receiver
     }
 
     /// Checks whether the file system is case sensitive by attempting to create two files
@@ -1624,7 +1458,6 @@ struct FakeFsState {
     read_dir_call_count: usize,
     read_dir_hooks: BTreeMap<PathBuf, BoxFuture<'static, ()>>,
     path_write_counts: std::collections::HashMap<PathBuf, usize>,
-    job_event_subscribers: Arc<Mutex<Vec<JobEventSender>>>,
     trash: Mutex<SlotMap<TrashId, (TrashedEntry, FakeFsEntry)>>,
     remove_dir_errors: std::collections::HashMap<PathBuf, String>,
     case_sensitive: bool,
@@ -2128,7 +1961,6 @@ impl FakeFs {
             metadata_call_count: 0,
             read_dir_hooks: Default::default(),
             path_write_counts: Default::default(),
-            job_event_subscribers: Arc::new(Mutex::new(Vec::new())),
             trash: Mutex::new(SlotMap::with_key()),
             remove_dir_errors: Default::default(),
             case_sensitive: true,
@@ -2746,83 +2578,6 @@ impl FakeFs {
                     .map(|(path, contents)| (repo_path(path), contents.as_bytes().to_vec())),
             );
             state.index_contents = state.head_contents.clone();
-        })
-        .unwrap();
-    }
-
-    pub fn set_merge_base_content_for_repo(
-        &self,
-        dot_git: &Path,
-        contents_by_path: &[(&str, String)],
-    ) -> Vec<git::Oid> {
-        self.with_git_state(dot_git, true, |state| {
-            use git::Oid;
-
-            state.merge_base_contents.clear();
-            let mut assigned = Vec::with_capacity(contents_by_path.len());
-            for (index, (path, content)) in contents_by_path.iter().enumerate() {
-                let mut bytes = [0u8; 20];
-                bytes[..4].copy_from_slice(&((index as u32) + 1).to_be_bytes());
-                let oid = Oid::from_bytes(&bytes).unwrap();
-                state.merge_base_contents.insert(repo_path(path), oid);
-                state.oids.insert(oid, content.as_bytes().to_vec());
-                assigned.push(oid);
-            }
-            assigned
-        })
-        .unwrap()
-    }
-
-    pub fn install_blob_read_gate_for_repo(&self, dot_git: &Path) -> FakeBlobReadGate {
-        let gate = FakeBlobReadGate::default();
-        self.with_git_state(dot_git, false, |state| {
-            state.blob_read_gate = Some(gate.clone());
-        })
-        .unwrap();
-        gate
-    }
-
-    pub fn set_blame_for_repo(&self, dot_git: &Path, blames: Vec<(RepoPath, git::blame::Blame)>) {
-        self.with_git_state(dot_git, true, |state| {
-            state.blames.clear();
-            state.blames.extend(blames);
-        })
-        .unwrap();
-    }
-
-    pub fn set_graph_commits(&self, dot_git: &Path, commits: Vec<Arc<InitialGraphCommitData>>) {
-        self.with_git_state(dot_git, true, |state| {
-            state.graph_commits = commits;
-        })
-        .unwrap();
-    }
-
-    pub fn set_graph_error(&self, dot_git: &Path, error: Option<String>) {
-        self.with_git_state(dot_git, true, |state| {
-            state.simulated_graph_error = error;
-        })
-        .unwrap();
-    }
-
-    pub fn set_commit_data(
-        &self,
-        dot_git: &Path,
-        commit_data: impl IntoIterator<Item = (CommitData, bool)>,
-    ) {
-        self.with_git_state(dot_git, true, |state| {
-            state.commit_data = commit_data
-                .into_iter()
-                .map(|(data, should_fail)| {
-                    (
-                        data.sha,
-                        if should_fail {
-                            FakeCommitDataEntry::Fail(data)
-                        } else {
-                            FakeCommitDataEntry::Success(data)
-                        },
-                    )
-                })
-                .collect();
         })
         .unwrap();
     }
@@ -3787,22 +3542,6 @@ impl Fs for FakeFs {
         )
     }
 
-    async fn git_init(
-        &self,
-        abs_work_directory_path: &Path,
-        _fallback_branch_name: String,
-    ) -> Result<()> {
-        self.create_dir(&abs_work_directory_path.join(".git")).await
-    }
-
-    async fn git_clone(&self, _abs_work_directory: &Path, _repo_url: &str) -> Result<()> {
-        anyhow::bail!("Git clone is not supported in fake Fs")
-    }
-
-    async fn git_config(&self, _abs_work_directory: &Path, _args: Vec<String>) -> Result<String> {
-        anyhow::bail!("Git config is not supported in fake Fs")
-    }
-
     async fn git_command(
         &self,
         _git_binary_path: &Path,
@@ -3840,12 +3579,6 @@ impl Fs for FakeFs {
 
     async fn is_case_sensitive(&self) -> bool {
         self.state.lock().case_sensitive
-    }
-
-    fn subscribe_to_jobs(&self) -> JobEventReceiver {
-        let (sender, receiver) = futures::channel::mpsc::unbounded();
-        self.state.lock().job_event_subscribers.lock().push(sender);
-        receiver
     }
 
     fn original_path_for_trash_id(&self, trash_id: TrashId) -> Option<PathBuf> {

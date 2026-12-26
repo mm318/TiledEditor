@@ -1,67 +1,13 @@
-use std::sync::LazyLock;
-use std::{str::FromStr, sync::Arc};
+use std::str::FromStr;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Result, bail};
 use async_trait::async_trait;
-use futures::AsyncReadExt;
-use gpui::SharedString;
-use http_client::{AsyncBody, HttpClient, HttpRequestExt, Request};
 use itertools::Itertools as _;
-use regex::Regex;
-use serde::Deserialize;
 use url::Url;
 
-use git::{
-    BuildCommitPermalinkParams, BuildPermalinkParams, GitHostingProvider, ParsedGitRemote,
-    PullRequest, RemoteUrl,
-};
-use urlencoding::encode;
+use git::{BuildPermalinkParams, GitHostingProvider, ParsedGitRemote, RemoteUrl};
 
 use crate::get_host_from_git_remote_url;
-
-fn pull_request_regex() -> &'static Regex {
-    static PULL_REQUEST_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-        // This matches Bitbucket PR reference pattern: (pull request #xxx)
-        Regex::new(r"\(pull request #(\d+)\)").unwrap()
-    });
-    &PULL_REQUEST_REGEX
-}
-
-#[derive(Debug, Deserialize)]
-struct CommitDetails {
-    author: Author,
-}
-
-#[derive(Debug, Deserialize)]
-struct Author {
-    user: Account,
-}
-
-#[derive(Debug, Deserialize)]
-struct Account {
-    links: AccountLinks,
-}
-
-#[derive(Debug, Deserialize)]
-struct AccountLinks {
-    avatar: Option<Link>,
-}
-
-#[derive(Debug, Deserialize)]
-struct Link {
-    href: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct CommitDetailsSelfHosted {
-    author: AuthorSelfHosted,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct AuthorSelfHosted {
-    avatar_url: Option<String>,
-}
 
 pub struct Bitbucket {
     name: String,
@@ -104,57 +50,6 @@ impl Bitbucket {
             .host_str()
             .is_some_and(|host| host != "bitbucket.org")
     }
-
-    async fn fetch_bitbucket_commit_author(
-        &self,
-        repo_owner: &str,
-        repo: &str,
-        commit: &str,
-        client: &Arc<dyn HttpClient>,
-    ) -> Result<Option<String>> {
-        let Some(host) = self.base_url.host_str() else {
-            bail!("failed to get host from bitbucket base url");
-        };
-        let is_self_hosted = self.is_self_hosted();
-        let url = if is_self_hosted {
-            format!(
-                "https://{host}/rest/api/latest/projects/{repo_owner}/repos/{repo}/commits/{commit}?avatarSize=128"
-            )
-        } else {
-            format!("https://api.{host}/2.0/repositories/{repo_owner}/{repo}/commit/{commit}")
-        };
-
-        let request = Request::get(&url)
-            .header("Content-Type", "application/json")
-            .follow_redirects(http_client::RedirectPolicy::FollowAll);
-
-        let mut response = client
-            .send(request.body(AsyncBody::default())?)
-            .await
-            .with_context(|| format!("error fetching BitBucket commit details at {:?}", url))?;
-
-        let mut body = Vec::new();
-        response.body_mut().read_to_end(&mut body).await?;
-
-        if response.status().is_client_error() {
-            let text = String::from_utf8_lossy(body.as_slice());
-            bail!(
-                "status error {}, response: {text:?}",
-                response.status().as_u16()
-            );
-        }
-
-        let body_str = std::str::from_utf8(&body)?;
-
-        if is_self_hosted {
-            serde_json::from_str::<CommitDetailsSelfHosted>(body_str)
-                .map(|commit| commit.author.avatar_url)
-        } else {
-            serde_json::from_str::<CommitDetails>(body_str)
-                .map(|commit| commit.author.user.links.avatar.map(|link| link.href))
-        }
-        .context("failed to deserialize BitBucket commit details")
-    }
 }
 
 #[async_trait]
@@ -165,10 +60,6 @@ impl GitHostingProvider for Bitbucket {
 
     fn base_url(&self) -> Url {
         self.base_url.clone()
-    }
-
-    fn supports_avatars(&self) -> bool {
-        true
     }
 
     fn format_line_number(&self, line: u32) -> String {
@@ -210,24 +101,6 @@ impl GitHostingProvider for Bitbucket {
         })
     }
 
-    fn build_commit_permalink(
-        &self,
-        remote: &ParsedGitRemote,
-        params: BuildCommitPermalinkParams,
-    ) -> Url {
-        let BuildCommitPermalinkParams { sha } = params;
-        let ParsedGitRemote { owner, repo } = remote;
-        if self.is_self_hosted() {
-            return self
-                .base_url()
-                .join(&format!("projects/{owner}/repos/{repo}/commits/{sha}"))
-                .unwrap();
-        }
-        self.base_url()
-            .join(&format!("{owner}/{repo}/commits/{sha}"))
-            .unwrap()
-    }
-
     fn build_permalink(&self, remote: ParsedGitRemote, params: BuildPermalinkParams) -> Url {
         let ParsedGitRemote { owner, repo } = remote;
         let BuildPermalinkParams {
@@ -254,73 +127,6 @@ impl GitHostingProvider for Bitbucket {
                 .as_deref(),
         );
         permalink
-    }
-
-    fn build_create_pull_request_url(
-        &self,
-        remote: &ParsedGitRemote,
-        source_branch: &str,
-    ) -> Option<Url> {
-        let ParsedGitRemote { owner, repo } = remote;
-
-        if self.is_self_hosted() {
-            let mut url = self
-                .base_url()
-                .join(&format!("projects/{owner}/repos/{repo}/compare/commits"))
-                .ok()?;
-            let source_ref = format!("refs/heads/{source_branch}");
-            let encoded_ref = encode(&source_ref);
-            url.set_query(Some(&format!("sourceBranch={encoded_ref}")));
-            Some(url)
-        } else {
-            let mut url = self
-                .base_url()
-                .join(&format!("{owner}/{repo}/pull-requests/new"))
-                .ok()?;
-            let encoded_branch = encode(source_branch);
-            url.set_query(Some(&format!("source={encoded_branch}")));
-            Some(url)
-        }
-    }
-
-    fn extract_pull_request(&self, remote: &ParsedGitRemote, message: &str) -> Option<PullRequest> {
-        // Check first line of commit message for PR references
-        let first_line = message.lines().next()?;
-
-        // Try to match against our PR patterns
-        let capture = pull_request_regex().captures(first_line)?;
-        let number = capture.get(1)?.as_str().parse::<u32>().ok()?;
-
-        // Construct the PR URL in Bitbucket format
-        let mut url = self.base_url();
-        let path = if self.is_self_hosted() {
-            format!(
-                "/projects/{}/repos/{}/pull-requests/{}",
-                remote.owner, remote.repo, number
-            )
-        } else {
-            format!("/{}/{}/pull-requests/{}", remote.owner, remote.repo, number)
-        };
-        url.set_path(&path);
-
-        Some(PullRequest { number, url })
-    }
-
-    async fn commit_author_avatar_url(
-        &self,
-        repo_owner: &str,
-        repo: &str,
-        commit: SharedString,
-        _author_email: Option<SharedString>,
-        http_client: Arc<dyn HttpClient>,
-    ) -> Result<Option<Url>> {
-        let commit = commit.to_string();
-        let avatar_url = self
-            .fetch_bitbucket_commit_author(repo_owner, repo, &commit, &http_client)
-            .await?
-            .map(|avatar_url| Url::parse(&avatar_url))
-            .transpose()?;
-        Ok(avatar_url)
     }
 }
 
@@ -554,103 +360,5 @@ mod tests {
 
         let expected_url = "https://bitbucket.company.com/projects/zed-industries/repos/zed/browse/main.rs?at=f00b4r#24-48";
         assert_eq!(permalink.to_string(), expected_url.to_string())
-    }
-
-    #[test]
-    fn test_build_bitbucket_create_pr_url() {
-        let remote = ParsedGitRemote {
-            owner: "zed-industries".into(),
-            repo: "zed".into(),
-        };
-
-        let url = Bitbucket::public_instance()
-            .build_create_pull_request_url(&remote, "feature/my-branch")
-            .expect("url should be constructed");
-
-        assert_eq!(
-            url.as_str(),
-            "https://bitbucket.org/zed-industries/zed/pull-requests/new?source=feature%2Fmy-branch"
-        );
-    }
-
-    #[test]
-    fn test_build_bitbucket_self_hosted_create_pr_url() {
-        let remote = ParsedGitRemote {
-            owner: "zed-industries".into(),
-            repo: "zed".into(),
-        };
-
-        let url =
-            Bitbucket::from_remote_url("https://bitbucket.company.com/zed-industries/zed.git")
-                .unwrap()
-                .build_create_pull_request_url(&remote, "feature/my-branch")
-                .expect("url should be constructed");
-
-        assert_eq!(
-            url.as_str(),
-            "https://bitbucket.company.com/projects/zed-industries/repos/zed/compare/commits?sourceBranch=refs%2Fheads%2Ffeature%2Fmy-branch"
-        );
-    }
-
-    #[test]
-    fn test_bitbucket_pull_requests() {
-        use indoc::indoc;
-
-        let remote = ParsedGitRemote {
-            owner: "zed-industries".into(),
-            repo: "zed".into(),
-        };
-
-        let bitbucket = Bitbucket::public_instance();
-
-        // Test message without PR reference
-        let message = "This does not contain a pull request";
-        assert!(bitbucket.extract_pull_request(&remote, message).is_none());
-
-        // Pull request number at end of first line
-        let message = indoc! {r#"
-            Merged in feature-branch (pull request #123)
-
-            Some detailed description of the changes.
-        "#};
-
-        let pr = bitbucket.extract_pull_request(&remote, message).unwrap();
-        assert_eq!(pr.number, 123);
-        assert_eq!(
-            pr.url.as_str(),
-            "https://bitbucket.org/zed-industries/zed/pull-requests/123"
-        );
-    }
-
-    #[test]
-    fn test_bitbucket_self_hosted_pull_requests() {
-        use indoc::indoc;
-
-        let remote = ParsedGitRemote {
-            owner: "zed-industries".into(),
-            repo: "zed".into(),
-        };
-
-        let bitbucket =
-            Bitbucket::from_remote_url("https://bitbucket.company.com/zed-industries/zed.git")
-                .unwrap();
-
-        // Test message without PR reference
-        let message = "This does not contain a pull request";
-        assert!(bitbucket.extract_pull_request(&remote, message).is_none());
-
-        // Pull request number at end of first line
-        let message = indoc! {r#"
-            Merged in feature-branch (pull request #123)
-
-            Some detailed description of the changes.
-        "#};
-
-        let pr = bitbucket.extract_pull_request(&remote, message).unwrap();
-        assert_eq!(pr.number, 123);
-        assert_eq!(
-            pr.url.as_str(),
-            "https://bitbucket.company.com/projects/zed-industries/repos/zed/pull-requests/123"
-        );
     }
 }

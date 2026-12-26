@@ -7647,9 +7647,6 @@ impl Sidebar {
                 cx,
             );
         })
-        .on_clone_repo(|_, window, cx| {
-            window.dispatch_action(git::Clone.boxed_clone(), cx);
-        })
     }
 
     fn render_sidebar_header(

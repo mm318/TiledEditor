@@ -10,12 +10,11 @@ use std::{
     time::Duration,
 };
 
-use acp_thread::{AcpThread, AcpThreadEvent, ExistingSession, MentionUri, line_range_suffix};
+use acp_thread::{AcpThread, AcpThreadEvent, ExistingSession, line_range_suffix};
 use agent::{ContextServerRegistry, SharedThread, ThreadStore};
 use agent_client_protocol::v2::schema as acp_v2;
 use agent_servers::AgentServer;
 use agent_settings::UserAgentsMd;
-use collections::HashSet;
 use db::kvp::{Dismissable, KeyValueStore};
 use itertools::Itertools;
 use project::agent_server_store::AllAgentServersSettings;
@@ -25,9 +24,8 @@ use serde::{Deserialize, Serialize};
 use codecraft_actions::{
     DecreaseBufferFontSize, IncreaseBufferFontSize, ResetBufferFontSize,
     agent::{
-        AddSelectionToThread, ConflictContent, LogoutAgent, OpenSettings, ReauthenticateAgent,
-        ResetAgentZoom, ResetOnboarding, ResolveConflictedFilesWithAgent,
-        ResolveConflictsWithAgent, ReviewBranchDiff, SelectAgent,
+        AddSelectionToThread, LogoutAgent, OpenSettings, ReauthenticateAgent, ResetAgentZoom,
+        ResetOnboarding, SelectAgent,
     },
     assistant::{
         FocusAgent, ManageSkills, OpenGlobalAgentsMdRules, OpenProjectAgentsMdRules, Toggle,
@@ -98,7 +96,7 @@ use ui::{
 };
 use util::ResultExt as _;
 use workspace::{
-    CollaboratorId, DraggedSelection, DraggedTab, MultiWorkspace, PathList, SerializedPathList,
+    DraggedSelection, DraggedTab, MultiWorkspace, PathList, SerializedPathList,
     ToggleWorkspaceSidebar, ToggleZoom, ToolbarItemView, Workspace, WorkspaceId,
     dock::{DockPosition, Panel, PanelEvent},
     item::{ItemEvent, ItemHandle},
@@ -544,7 +542,7 @@ pub fn init(cx: &mut App) {
                     open_project_rules(workspace, window, cx);
                 })
                 .register_action(|workspace, _: &Follow, window, cx| {
-                    workspace.follow(CollaboratorId::Agent, window, cx);
+                    workspace.follow_agent(window, cx);
                 })
                 .register_action(|workspace, _: &OpenAgentDiff, window, cx| {
                     let thread = workspace
@@ -577,8 +575,7 @@ pub fn init(cx: &mut App) {
                         });
                     }
                 })
-                .register_action(|_workspace, _: &ResetOnboarding, window, cx| {
-                    window.dispatch_action(workspace::RestoreBanner.boxed_clone(), cx);
+                .register_action(|_workspace, _: &ResetOnboarding, window, _cx| {
                     window.refresh();
                 })
                 .register_action(|workspace, _: &ResetTrialUpsell, _window, cx| {
@@ -637,108 +634,6 @@ pub fn init(cx: &mut App) {
                         });
                     }
                 })
-                .register_action(|workspace, action: &ReviewBranchDiff, window, cx| {
-                    let Some(panel) = workspace.panel::<AgentPanel>(cx) else {
-                        return;
-                    };
-
-                    let mention_uri = MentionUri::GitDiff {
-                        base_ref: action.base_ref.to_string(),
-                    };
-                    let diff_uri = mention_uri.to_uri().to_string();
-
-                    let content_blocks = vec![
-                        acp_v2::ContentBlock::Text(acp_v2::TextContent::new(
-                            "Please review this branch diff carefully. Point out any issues, \
-                             potential bugs, or improvement opportunities you find.\n\n"
-                                .to_string(),
-                        )),
-                        acp_v2::ContentBlock::Resource(acp_v2::EmbeddedResource::new(
-                            acp_v2::EmbeddedResourceResource::TextResourceContents(
-                                acp_v2::TextResourceContents::new(
-                                    action.diff_text.to_string(),
-                                    diff_uri,
-                                ),
-                            ),
-                        )),
-                    ];
-
-                    workspace.focus_panel::<AgentPanel>(window, cx);
-
-                    panel.update(cx, |panel, cx| {
-                        panel.external_thread(
-                            None,
-                            None,
-                            None,
-                            None,
-                            Some(AgentInitialContent::ContentBlock {
-                                blocks: content_blocks,
-                                auto_submit: true,
-                            }),
-                            true,
-                            AgentThreadSource::GitPanel,
-                            window,
-                            cx,
-                        );
-                    });
-                })
-                .register_action(
-                    |workspace, action: &ResolveConflictsWithAgent, window, cx| {
-                        let Some(panel) = workspace.panel::<AgentPanel>(cx) else {
-                            return;
-                        };
-
-                        let content_blocks = build_conflict_resolution_prompt(&action.conflicts);
-
-                        workspace.focus_panel::<AgentPanel>(window, cx);
-
-                        panel.update(cx, |panel, cx| {
-                            panel.external_thread(
-                                None,
-                                None,
-                                None,
-                                None,
-                                Some(AgentInitialContent::ContentBlock {
-                                    blocks: content_blocks,
-                                    auto_submit: true,
-                                }),
-                                true,
-                                AgentThreadSource::GitPanel,
-                                window,
-                                cx,
-                            );
-                        });
-                    },
-                )
-                .register_action(
-                    |workspace, action: &ResolveConflictedFilesWithAgent, window, cx| {
-                        let Some(panel) = workspace.panel::<AgentPanel>(cx) else {
-                            return;
-                        };
-
-                        let content_blocks =
-                            build_conflicted_files_resolution_prompt(&action.conflicted_file_paths);
-
-                        workspace.focus_panel::<AgentPanel>(window, cx);
-
-                        panel.update(cx, |panel, cx| {
-                            panel.external_thread(
-                                None,
-                                None,
-                                None,
-                                None,
-                                Some(AgentInitialContent::ContentBlock {
-                                    blocks: content_blocks,
-                                    auto_submit: true,
-                                }),
-                                true,
-                                AgentThreadSource::GitPanel,
-                                window,
-                                cx,
-                            );
-                        });
-                    },
-                )
                 .register_action(
                     |workspace: &mut Workspace, _: &AddSelectionToThread, window, cx| {
                         let Some(agent_panel) = workspace.panel::<AgentPanel>(cx) else {
@@ -887,113 +782,6 @@ fn mention_path_for_terminal(
         (Some(abs_path), None) => abs_path.to_string_lossy().into_owned(),
         (None, _) => project_path.path.display(path_style).into_owned(),
     }
-}
-
-fn conflict_resource_block(conflict: &ConflictContent) -> acp_v2::ContentBlock {
-    let mention_uri = MentionUri::MergeConflict {
-        file_path: conflict.file_path.clone(),
-    };
-    acp_v2::ContentBlock::Resource(acp_v2::EmbeddedResource::new(
-        acp_v2::EmbeddedResourceResource::TextResourceContents(acp_v2::TextResourceContents::new(
-            conflict.conflict_text.clone(),
-            mention_uri.to_uri().to_string(),
-        )),
-    ))
-}
-
-fn build_conflict_resolution_prompt(conflicts: &[ConflictContent]) -> Vec<acp_v2::ContentBlock> {
-    if conflicts.is_empty() {
-        return Vec::new();
-    }
-
-    let mut blocks = Vec::new();
-
-    if conflicts.len() == 1 {
-        let conflict = &conflicts[0];
-
-        blocks.push(acp_v2::ContentBlock::Text(acp_v2::TextContent::new(
-            "Please resolve the following merge conflict in ",
-        )));
-        let mention = MentionUri::File {
-            abs_path: PathBuf::from(conflict.file_path.clone()),
-        };
-        blocks.push(acp_v2::ContentBlock::ResourceLink(
-            acp_v2::ResourceLink::new(mention.name(), mention.to_uri()),
-        ));
-
-        blocks.push(acp_v2::ContentBlock::Text(acp_v2::TextContent::new(
-            indoc::formatdoc!(
-                "\nThe conflict is between branch `{ours}` (ours) and `{theirs}` (theirs).
-
-                Analyze both versions carefully and resolve the conflict by editing \
-                the file directly. Choose the resolution that best preserves the intent \
-                of both changes, or combine them if appropriate.
-
-                ",
-                ours = conflict.ours_branch_name,
-                theirs = conflict.theirs_branch_name,
-            ),
-        )));
-    } else {
-        let n = conflicts.len();
-        let unique_files: HashSet<&str> = conflicts.iter().map(|c| c.file_path.as_str()).collect();
-        let ours = &conflicts[0].ours_branch_name;
-        let theirs = &conflicts[0].theirs_branch_name;
-        blocks.push(acp_v2::ContentBlock::Text(acp_v2::TextContent::new(
-            indoc::formatdoc!(
-                "Please resolve all {n} merge conflicts below.
-
-                The conflicts are between branch `{ours}` (ours) and `{theirs}` (theirs).
-
-                For each conflict, analyze both versions carefully and resolve them \
-                by editing the file{suffix} directly. Choose resolutions that best preserve \
-                the intent of both changes, or combine them if appropriate.
-
-                ",
-                suffix = if unique_files.len() > 1 { "s" } else { "" },
-            ),
-        )));
-    }
-
-    for conflict in conflicts {
-        blocks.push(conflict_resource_block(conflict));
-    }
-
-    blocks
-}
-
-fn build_conflicted_files_resolution_prompt(
-    conflicted_file_paths: &[String],
-) -> Vec<acp_v2::ContentBlock> {
-    if conflicted_file_paths.is_empty() {
-        return Vec::new();
-    }
-
-    let instruction = indoc::indoc!(
-        "The following files have unresolved merge conflicts. Please open each \
-         file, find the conflict markers (`<<<<<<<` / `=======` / `>>>>>>>`), \
-         and resolve every conflict by editing the files directly.
-
-         Choose resolutions that best preserve the intent of both changes, \
-         or combine them if appropriate.
-
-         Files with conflicts:
-         ",
-    );
-
-    let mut content = vec![acp_v2::ContentBlock::Text(acp_v2::TextContent::new(
-        instruction,
-    ))];
-    for path in conflicted_file_paths {
-        let mention = MentionUri::File {
-            abs_path: PathBuf::from(path),
-        };
-        content.push(acp_v2::ContentBlock::ResourceLink(
-            acp_v2::ResourceLink::new(mention.name(), mention.to_uri()),
-        ));
-        content.push(acp_v2::ContentBlock::Text(acp_v2::TextContent::new("\n")));
-    }
-    content
 }
 
 fn format_timestamp_human(dt: &DateTime<Utc>) -> String {
@@ -5156,10 +4944,6 @@ impl Panel for AgentPanel {
         }
     }
 
-    fn remote_id() -> Option<proto::PanelId> {
-        Some(proto::PanelId::AssistantPanel)
-    }
-
     fn icon(&self, _window: &Window, cx: &App) -> Option<IconName> {
         (self.enabled(cx) && AgentSettings::get_global(cx).button)
             .then_some(IconName::CodecraftAssistant)
@@ -5974,10 +5758,6 @@ impl AgentPanel {
         .on_open_project(|_, window, cx| {
             telemetry::event!("Agent Panel Add Project Clicked");
             window.dispatch_action(workspace::Open::default().boxed_clone(), cx);
-        })
-        .on_clone_repo(|_, window, cx| {
-            telemetry::event!("Agent Panel Clone Repo Clicked");
-            window.dispatch_action(git::Clone.boxed_clone(), cx);
         })
     }
 
@@ -7112,10 +6892,12 @@ mod tests {
         open_thread_with_custom_connection, register_test_sidebar, send_message,
         set_stub_agent_connection,
     };
+    use acp_thread::MentionUri;
     use acp_thread::{AgentConnection, StubAgentConnection, ThreadStatus};
     use action_log::ActionLog;
     use agent_client_protocol::v1::schema as acp;
     use anyhow::{Result, anyhow};
+    use collections::HashSet;
     use feature_flags::FeatureFlagAppExt;
     use fs::FakeFs;
     use gpui::{App, Modifiers, TestAppContext, UpdateGlobal, VisualTestContext, px, size};
@@ -8439,20 +8221,6 @@ mod tests {
         }
     }
 
-    /// Extracts the (text_content, uri) from a Resource content block, panicking
-    /// if it's not a TextResourceContents resource.
-    fn expect_resource_block(block: &acp_v2::ContentBlock) -> (&str, &str) {
-        match block {
-            acp_v2::ContentBlock::Resource(r) => match &r.resource {
-                acp_v2::EmbeddedResourceResource::TextResourceContents(t) => {
-                    (t.text.as_str(), t.uri.as_str())
-                }
-                other => panic!("expected TextResourceContents, got {:?}", other),
-            },
-            other => panic!("expected Resource block, got {:?}", other),
-        }
-    }
-
     #[gpui::test]
     async fn test_draft_prompt_blocks_use_current_editor_snapshot(cx: &mut TestAppContext) {
         init_test(cx);
@@ -8643,264 +8411,6 @@ mod tests {
             has_user_content,
             "a later live draft copy with content should keep the draft"
         );
-    }
-
-    #[test]
-    fn test_build_conflict_resolution_prompt_single_conflict() {
-        let conflicts = vec![ConflictContent {
-            file_path: "src/main.rs".to_string(),
-            conflict_text: "<<<<<<< HEAD\nlet x = 1;\n=======\nlet x = 2;\n>>>>>>> feature"
-                .to_string(),
-            ours_branch_name: "HEAD".to_string(),
-            theirs_branch_name: "feature".to_string(),
-        }];
-
-        let blocks = build_conflict_resolution_prompt(&conflicts);
-        // 2 Text blocks + 1 ResourceLink + 1 Resource for the conflict
-        assert_eq!(
-            blocks.len(),
-            4,
-            "expected 2 text + 1 resource link + 1 resource block"
-        );
-
-        let intro_text = expect_text_block(&blocks[0]);
-        assert!(
-            intro_text.contains("Please resolve the following merge conflict in"),
-            "prompt should include single-conflict intro text"
-        );
-
-        match &blocks[1] {
-            acp_v2::ContentBlock::ResourceLink(link) => {
-                assert!(
-                    link.uri.contains("file://"),
-                    "resource link URI should use file scheme"
-                );
-                assert!(
-                    link.uri.contains("main.rs"),
-                    "resource link URI should reference file path"
-                );
-            }
-            other => panic!("expected ResourceLink block, got {:?}", other),
-        }
-
-        let body_text = expect_text_block(&blocks[2]);
-        assert!(
-            body_text.contains("`HEAD` (ours)"),
-            "prompt should mention ours branch"
-        );
-        assert!(
-            body_text.contains("`feature` (theirs)"),
-            "prompt should mention theirs branch"
-        );
-        assert!(
-            body_text.contains("editing the file directly"),
-            "prompt should instruct the agent to edit the file"
-        );
-
-        let (resource_text, resource_uri) = expect_resource_block(&blocks[3]);
-        assert!(
-            resource_text.contains("<<<<<<< HEAD"),
-            "resource should contain the conflict text"
-        );
-        assert!(
-            resource_uri.contains("merge-conflict"),
-            "resource URI should use the merge-conflict scheme"
-        );
-        assert!(
-            resource_uri.contains("main.rs"),
-            "resource URI should reference the file path"
-        );
-    }
-
-    #[test]
-    fn test_build_conflict_resolution_prompt_multiple_conflicts_same_file() {
-        let conflicts = vec![
-            ConflictContent {
-                file_path: "src/lib.rs".to_string(),
-                conflict_text: "<<<<<<< main\nfn a() {}\n=======\nfn a_v2() {}\n>>>>>>> dev"
-                    .to_string(),
-                ours_branch_name: "main".to_string(),
-                theirs_branch_name: "dev".to_string(),
-            },
-            ConflictContent {
-                file_path: "src/lib.rs".to_string(),
-                conflict_text: "<<<<<<< main\nfn b() {}\n=======\nfn b_v2() {}\n>>>>>>> dev"
-                    .to_string(),
-                ours_branch_name: "main".to_string(),
-                theirs_branch_name: "dev".to_string(),
-            },
-        ];
-
-        let blocks = build_conflict_resolution_prompt(&conflicts);
-        // 1 Text instruction + 2 Resource blocks
-        assert_eq!(blocks.len(), 3, "expected 1 text + 2 resource blocks");
-
-        let text = expect_text_block(&blocks[0]);
-        assert!(
-            text.contains("all 2 merge conflicts"),
-            "prompt should mention the total count"
-        );
-        assert!(
-            text.contains("`main` (ours)"),
-            "prompt should mention ours branch"
-        );
-        assert!(
-            text.contains("`dev` (theirs)"),
-            "prompt should mention theirs branch"
-        );
-        // Single file, so "file" not "files"
-        assert!(
-            text.contains("file directly"),
-            "single file should use singular 'file'"
-        );
-
-        let (resource_a, _) = expect_resource_block(&blocks[1]);
-        let (resource_b, _) = expect_resource_block(&blocks[2]);
-        assert!(
-            resource_a.contains("fn a()"),
-            "first resource should contain first conflict"
-        );
-        assert!(
-            resource_b.contains("fn b()"),
-            "second resource should contain second conflict"
-        );
-    }
-
-    #[test]
-    fn test_build_conflict_resolution_prompt_multiple_conflicts_different_files() {
-        let conflicts = vec![
-            ConflictContent {
-                file_path: "src/a.rs".to_string(),
-                conflict_text: "<<<<<<< main\nA\n=======\nB\n>>>>>>> dev".to_string(),
-                ours_branch_name: "main".to_string(),
-                theirs_branch_name: "dev".to_string(),
-            },
-            ConflictContent {
-                file_path: "src/b.rs".to_string(),
-                conflict_text: "<<<<<<< main\nC\n=======\nD\n>>>>>>> dev".to_string(),
-                ours_branch_name: "main".to_string(),
-                theirs_branch_name: "dev".to_string(),
-            },
-        ];
-
-        let blocks = build_conflict_resolution_prompt(&conflicts);
-        // 1 Text instruction + 2 Resource blocks
-        assert_eq!(blocks.len(), 3, "expected 1 text + 2 resource blocks");
-
-        let text = expect_text_block(&blocks[0]);
-        assert!(
-            text.contains("files directly"),
-            "multiple files should use plural 'files'"
-        );
-
-        let (_, uri_a) = expect_resource_block(&blocks[1]);
-        let (_, uri_b) = expect_resource_block(&blocks[2]);
-        assert!(
-            uri_a.contains("a.rs"),
-            "first resource URI should reference a.rs"
-        );
-        assert!(
-            uri_b.contains("b.rs"),
-            "second resource URI should reference b.rs"
-        );
-    }
-
-    #[test]
-    fn test_build_conflicted_files_resolution_prompt_file_paths_only() {
-        let file_paths = vec![
-            "src/main.rs".to_string(),
-            "src/lib.rs".to_string(),
-            "tests/integration.rs".to_string(),
-        ];
-
-        let blocks = build_conflicted_files_resolution_prompt(&file_paths);
-        // 1 instruction Text block + (ResourceLink + newline Text) per file
-        assert_eq!(
-            blocks.len(),
-            1 + (file_paths.len() * 2),
-            "expected instruction text plus resource links and separators"
-        );
-
-        let text = expect_text_block(&blocks[0]);
-        assert!(
-            text.contains("unresolved merge conflicts"),
-            "prompt should describe the task"
-        );
-        assert!(
-            text.contains("conflict markers"),
-            "prompt should mention conflict markers"
-        );
-
-        for (index, path) in file_paths.iter().enumerate() {
-            let link_index = 1 + (index * 2);
-            let newline_index = link_index + 1;
-
-            match &blocks[link_index] {
-                acp_v2::ContentBlock::ResourceLink(link) => {
-                    assert!(
-                        link.uri.contains("file://"),
-                        "resource link URI should use file scheme"
-                    );
-                    assert!(
-                        link.uri.contains(path),
-                        "resource link URI should reference file path: {path}"
-                    );
-                }
-                other => panic!(
-                    "expected ResourceLink block at index {}, got {:?}",
-                    link_index, other
-                ),
-            }
-
-            let separator = expect_text_block(&blocks[newline_index]);
-            assert_eq!(
-                separator, "\n",
-                "expected newline separator after each file"
-            );
-        }
-    }
-
-    #[test]
-    fn test_build_conflict_resolution_prompt_empty_conflicts() {
-        let blocks = build_conflict_resolution_prompt(&[]);
-        assert!(
-            blocks.is_empty(),
-            "empty conflicts should produce no blocks, got {} blocks",
-            blocks.len()
-        );
-    }
-
-    #[test]
-    fn test_build_conflicted_files_resolution_prompt_empty_paths() {
-        let blocks = build_conflicted_files_resolution_prompt(&[]);
-        assert!(
-            blocks.is_empty(),
-            "empty paths should produce no blocks, got {} blocks",
-            blocks.len()
-        );
-    }
-
-    #[test]
-    fn test_conflict_resource_block_structure() {
-        let conflict = ConflictContent {
-            file_path: "src/utils.rs".to_string(),
-            conflict_text: "<<<<<<< HEAD\nold code\n=======\nnew code\n>>>>>>> branch".to_string(),
-            ours_branch_name: "HEAD".to_string(),
-            theirs_branch_name: "branch".to_string(),
-        };
-
-        let block = conflict_resource_block(&conflict);
-        let (text, uri) = expect_resource_block(&block);
-
-        assert_eq!(
-            text, conflict.conflict_text,
-            "resource text should be the raw conflict"
-        );
-        assert!(
-            uri.starts_with("codecraft:///agent/merge-conflict"),
-            "URI should use the codecraft merge-conflict scheme, got: {uri}"
-        );
-        assert!(uri.contains("utils.rs"), "URI should encode the file path");
     }
 
     fn open_generating_thread_with_loadable_connection(

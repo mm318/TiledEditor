@@ -409,8 +409,6 @@ actions!(
         ApplyDiffHunk,
         /// Deletes the character before the cursor.
         Backspace,
-        /// Shows git blame information for the current line.
-        BlameHover,
         /// Cancels the current operation.
         Cancel,
         /// Cancels the running flycheck operation.
@@ -487,8 +485,6 @@ actions!(
         DeleteToEndOfLine,
         /// Diffs the text stored in the clipboard against the current selection.
         DiffClipboardWithSelection,
-        /// Displays names of all active cursors.
-        DisplayCursorNames,
         /// Duplicates the current line below.
         DuplicateLineDown,
         /// Duplicates the current line above.
@@ -843,14 +839,6 @@ actions!(
         ToggleCase,
         /// Toggles automatic signature help.
         ToggleAutoSignatureHelp,
-        /// Toggles inline git blame display.
-        ToggleGitBlameInline,
-        /// Opens the git commit for the blame at cursor.
-        OpenGitBlameCommit,
-        /// Opens a blame of the file at the revision of the blame entry at cursor.
-        BlameRevision,
-        /// Opens a blame of the file at the revision preceding the blame entry at cursor.
-        BlamePreviousRevision,
         /// Toggles the diagnostics panel.
         ToggleDiagnostics,
         /// Toggles indent guides display.
@@ -876,10 +864,6 @@ actions!(
         /// Toggles diff display for selected hunks.
         #[action(deprecated_aliases = ["editor::ToggleHunkDiff"])]
         ToggleSelectedDiffHunks,
-        /// Stores the diff review comment locally (for later batch submission).
-        SubmitDiffReviewComment,
-        /// Toggles the expanded state of the comments section in the overlay.
-        ToggleReviewCommentsExpanded,
         /// Sends all stored review comments to the Agent panel.
         SendReviewToAgent,
         /// Toggles the selection menu.
@@ -984,36 +968,4 @@ impl Default for FindAllReferences {
             open_results_in: None,
         }
     }
-}
-
-/// Edits a stored review comment inline.
-#[derive(PartialEq, Clone, Deserialize, JsonSchema, Action)]
-#[action(namespace = editor)]
-#[serde(deny_unknown_fields)]
-pub struct EditReviewComment {
-    pub id: usize,
-}
-
-/// Deletes a stored review comment.
-#[derive(PartialEq, Clone, Deserialize, JsonSchema, Action)]
-#[action(namespace = editor)]
-#[serde(deny_unknown_fields)]
-pub struct DeleteReviewComment {
-    pub id: usize,
-}
-
-/// Confirms an inline edit of a review comment.
-#[derive(PartialEq, Clone, Deserialize, JsonSchema, Action)]
-#[action(namespace = editor)]
-#[serde(deny_unknown_fields)]
-pub struct ConfirmEditReviewComment {
-    pub id: usize,
-}
-
-/// Cancels an inline edit of a review comment.
-#[derive(PartialEq, Clone, Deserialize, JsonSchema, Action)]
-#[action(namespace = editor)]
-#[serde(deny_unknown_fields)]
-pub struct CancelEditReviewComment {
-    pub id: usize,
 }

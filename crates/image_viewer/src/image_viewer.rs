@@ -19,9 +19,7 @@ use gpui::{
 };
 use language::File as _;
 use persistence::ImageViewerDb;
-use project::{
-    ImageItem, Project, ProjectPath, git_store::GitStoreEvent, image_store::ImageItemEvent,
-};
+use project::{ImageItem, Project, ProjectPath, image_store::ImageItemEvent};
 use settings::Settings;
 use theme_settings::ThemeSettings;
 use ui::{Tooltip, prelude::*};
@@ -139,19 +137,8 @@ impl ImageView {
         });
     }
 
-    fn register_callbacks(
-        image_item: &Entity<ImageItem>,
-        project: &Entity<Project>,
-        cx: &mut Context<Self>,
-    ) {
+    fn register_callbacks(image_item: &Entity<ImageItem>, cx: &mut Context<Self>) {
         cx.subscribe(image_item, Self::on_image_event).detach();
-        let git_store = project.read(cx).git_store().clone();
-        cx.subscribe(&git_store, |_, _, event, cx| {
-            if matches!(event, GitStoreEvent::DiffBaseChanged(_)) {
-                cx.emit(ImageViewEvent::TitleChanged);
-            }
-        })
-        .detach();
         cx.on_release(|image_view, cx| {
             if let Some(displayed_image) = image_view.displayed_image.take() {
                 displayed_image.source_image.release_asset(cx);
@@ -175,7 +162,7 @@ impl ImageView {
         pending_image.claim_asset(cx);
         let _render_image = pending_image.clone().get_render_image(window, cx);
 
-        Self::register_callbacks(&image_item, &project, cx);
+        Self::register_callbacks(&image_item, cx);
 
         let image_size = image_item
             .read(cx)
@@ -593,7 +580,7 @@ impl Item for ImageView {
                 .read(cx)
                 .git_store()
                 .read(cx)
-                .display_status_for_project_path(&project_path, cx)
+                .project_path_git_status(&project_path, cx)
                 .map(|status| status.summary())
                 .unwrap_or_default();
 
@@ -682,7 +669,7 @@ impl Item for ImageView {
             if let Some(displayed_image) = displayed_image.as_ref() {
                 displayed_image.source_image.claim_asset(cx);
             }
-            Self::register_callbacks(&image_item, &project, cx);
+            Self::register_callbacks(&image_item, cx);
             Self {
                 image_item,
                 project,

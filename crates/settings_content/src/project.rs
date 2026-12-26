@@ -612,12 +612,6 @@ impl std::fmt::Debug for ContextServerCommand {
 #[with_fallible_options]
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize, JsonSchema, MergeFrom)]
 pub struct GitSettings {
-    /// Format for absolute Git dates: "locale", "iso", or a strftime format
-    /// such as "%Y-%m-%d %H:%M" or "%b %d, %Y". Invalid formats fall back to "locale".
-    ///
-    /// Default: locale
-    #[schemars(extend("examples" = ["locale", "iso", "%Y-%m-%d %H:%M", "%b %d, %Y"]))]
-    pub date_format: Option<String>,
     /// Whether or not to enable git integration.
     ///
     /// Default: true
@@ -631,35 +625,10 @@ pub struct GitSettings {
     ///
     /// Default: 0
     pub gutter_debounce: Option<u64>,
-    /// Whether or not to show git blame data inline in
-    /// the currently focused line.
-    ///
-    /// Default: on
-    pub inline_blame: Option<InlineBlameSettings>,
-    /// Git blame settings.
-    pub blame: Option<BlameSettings>,
-    /// Which information to show in the branch picker.
-    ///
-    /// Default: on
-    pub branch_picker: Option<BranchPickerSettingsContent>,
-    /// Stash picker settings.
-    pub stash_picker: Option<StashPickerSettings>,
-    /// Commit view settings.
-    pub commit_view: Option<CommitViewSettingsContent>,
-    /// File diff settings.
-    pub file_diff: Option<FileDiffSettingsContent>,
     /// How hunks are displayed visually in the editor.
     ///
     /// Default: staged_hollow
     pub hunk_style: Option<GitHunkStyleSetting>,
-    /// Which base git features (gutter, file colors, git::Diff) diff against.
-    ///
-    /// Default: head
-    pub diff_base: Option<GitDiffBaseSetting>,
-    /// How file paths are displayed in the git gutter.
-    ///
-    /// Default: file_name_first
-    pub path_style: Option<GitPathStyle>,
     /// Whether to show the stage and restore buttons on diff hunks.
     ///
     /// Default: true
@@ -685,23 +654,6 @@ pub struct GitSettings {
     ///
     /// Default: ../worktrees
     pub worktree_directory: Option<String>,
-    /// Settings for automatically fetching the default branch's remote and the current branch's upstream remote.
-    pub auto_fetch: Option<AutoFetchSettingsContent>,
-}
-
-#[with_fallible_options]
-#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize, JsonSchema, MergeFrom)]
-#[serde(rename_all = "snake_case")]
-pub struct AutoFetchSettingsContent {
-    /// Whether to automatically fetch in the background.
-    ///
-    /// Default: false
-    pub enabled: Option<bool>,
-    /// How long to wait between automatic fetches, in seconds.
-    /// Only used when `enabled` is true. (min: 15)
-    ///
-    /// Default: 60
-    pub interval_secs: Option<u64>,
 }
 
 #[with_fallible_options]
@@ -748,147 +700,6 @@ pub enum GitGutterSetting {
 #[derive(
     Clone,
     Copy,
-    Debug,
-    PartialEq,
-    Default,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-    MergeFrom,
-    strum::VariantArray,
-    strum::VariantNames,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum InlineBlameLocation {
-    /// Show git blame inline at the current line.
-    #[default]
-    Inline,
-    /// Show git blame in the status bar at the bottom of the window.
-    StatusBar,
-}
-
-#[with_fallible_options]
-#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize, JsonSchema, MergeFrom)]
-#[serde(rename_all = "snake_case")]
-pub struct InlineBlameSettings {
-    /// Whether to show relative or absolute dates.
-    ///
-    /// Default: relative
-    pub date_style: Option<GitDateStyle>,
-    /// Whether or not to show git blame data inline in
-    /// the currently focused line.
-    ///
-    /// Default: true
-    pub enabled: Option<bool>,
-    /// Whether to only show the inline blame information
-    /// after a delay once the cursor stops moving.
-    ///
-    /// Default: 0
-    pub delay_ms: Option<DelayMs>,
-    /// Where to render the blame information when enabled.
-    ///
-    /// Default: inline
-    pub location: Option<InlineBlameLocation>,
-    /// The amount of padding between the end of the source line and the start
-    /// of the inline blame in units of columns.
-    ///
-    /// Default: 7
-    pub padding: Option<u32>,
-    /// The minimum column number to show the inline blame information at
-    ///
-    /// Default: 0
-    pub min_column: Option<u32>,
-    /// Whether to show commit summary as part of the inline blame.
-    ///
-    /// Default: false
-    pub show_commit_summary: Option<bool>,
-}
-
-#[with_fallible_options]
-#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize, JsonSchema, MergeFrom)]
-#[serde(rename_all = "snake_case")]
-pub struct BlameSettings {
-    /// Whether to show relative or absolute dates in the blame gutter.
-    ///
-    /// Default: relative
-    pub date_style: Option<GitDateStyle>,
-    /// Whether to show the avatar of the author of the commit.
-    ///
-    /// Default: true
-    pub show_avatar: Option<bool>,
-}
-
-#[with_fallible_options]
-#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize, JsonSchema, MergeFrom)]
-#[serde(rename_all = "snake_case")]
-pub struct BranchPickerSettingsContent {
-    /// Whether to show relative or absolute dates.
-    ///
-    /// Default: relative
-    pub date_style: Option<GitDateStyle>,
-    /// Whether to show author name as part of the commit information.
-    ///
-    /// Default: true
-    pub show_author_name: Option<bool>,
-}
-
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Default,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-    MergeFrom,
-    strum::VariantArray,
-    strum::VariantNames,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum GitDateStyle {
-    #[default]
-    Relative,
-    Absolute,
-}
-
-#[with_fallible_options]
-#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize, JsonSchema, MergeFrom)]
-pub struct StashPickerSettings {
-    /// Whether to show relative or absolute dates.
-    ///
-    /// Default: relative
-    pub date_style: Option<GitDateStyle>,
-}
-
-#[with_fallible_options]
-#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize, JsonSchema, MergeFrom)]
-#[serde(rename_all = "snake_case")]
-pub struct CommitViewSettingsContent {
-    /// Whether newly opened commit views show the full commit description.
-    ///
-    /// Default: false
-    pub expand_description: Option<bool>,
-    /// Whether newly opened commit views expand every changed file.
-    ///
-    /// Default: true
-    pub expand_files: Option<bool>,
-}
-
-#[with_fallible_options]
-#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize, JsonSchema, MergeFrom)]
-#[serde(rename_all = "snake_case")]
-pub struct FileDiffSettingsContent {
-    /// Whether newly opened file diffs show the full file instead of changes only.
-    ///
-    /// Default: true
-    pub show_full_file: Option<bool>,
-}
-
-#[derive(
-    Clone,
-    Copy,
     PartialEq,
     Debug,
     Default,
@@ -906,55 +717,6 @@ pub enum GitHunkStyleSetting {
     StagedHollow,
     /// Show unstaged hunks hollow and staged hunks with a filled background.
     UnstagedHollow,
-}
-
-#[derive(
-    Clone,
-    Copy,
-    PartialEq,
-    Debug,
-    Default,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-    MergeFrom,
-    strum::VariantArray,
-    strum::VariantNames,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum GitDiffBaseSetting {
-    /// Diff against HEAD: show working (uncommitted) changes.
-    #[default]
-    Head,
-    /// Diff against the merge base between HEAD and the repository's
-    /// default branch: show all changes on the branch.
-    ///
-    /// Repositories where no default branch can be resolved fall back
-    /// to `head` behavior.
-    DefaultBranch,
-}
-
-#[with_fallible_options]
-#[derive(
-    Copy,
-    Clone,
-    Debug,
-    PartialEq,
-    Default,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-    MergeFrom,
-    strum::VariantArray,
-    strum::VariantNames,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum GitPathStyle {
-    /// Show file name first, then path
-    #[default]
-    FileNameFirst,
-    /// Show full path first
-    FilePathFirst,
 }
 
 #[with_fallible_options]

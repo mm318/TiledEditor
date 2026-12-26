@@ -11,9 +11,9 @@ use crate::{
     ConflictsOurs, ConflictsOursMarker, ConflictsOuter, ConflictsTheirs, ConflictsTheirsMarker,
     CursorShape, CustomBlockId, DisplayDiffHunk, DisplayPoint, DisplayRow, Editor, EditorMode,
     EditorSettings, EditorSnapshot, EditorStyle, FILE_HEADER_HEIGHT, FocusedBlock,
-    GutterDimensions, HalfPageDown, HalfPageUp, HandleInput, HoveredCursor, InlayHintRefreshReason,
-    LineDown, LineHighlight, LineUp, MAX_LINE_LEN, MINIMAP_FONT_SIZE, PageDown, PageUp, Point,
-    RowExt, RowRangeExt, Selection, SelectionDragState, SizingBehavior, SoftWrap, ToPoint,
+    GutterDimensions, HalfPageDown, HalfPageUp, HandleInput, InlayHintRefreshReason, LineDown,
+    LineHighlight, LineUp, MAX_LINE_LEN, MINIMAP_FONT_SIZE, PageDown, PageUp, Point, RowExt,
+    RowRangeExt, Selection, SelectionDragState, SizingBehavior, SoftWrap, ToPoint,
     code_context_menus::{CodeActionsMenu, MENU_ASIDE_MAX_WIDTH, MENU_ASIDE_MIN_WIDTH, MENU_GAP},
     column_pixels,
     cursor_animation::{CursorViewport, LogicalCursorPosition, animated_corners_overlap_target},
@@ -25,7 +25,6 @@ use crate::{
         CurrentLineHighlight, DocumentColorsRenderMode, GitGutterWidth, Minimap, MinimapThumb,
         MinimapThumbBorder, ScrollBeyondLastLine, ScrollbarAxes, ScrollbarDiagnostics, ShowMinimap,
     },
-    git::blame::{BlameRenderer, GitBlame, GlobalBlameRenderer},
     hover_popover::{
         self, HOVER_POPOVER_GAP, MIN_POPOVER_CHARACTER_WIDTH, MIN_POPOVER_LINE_HEIGHT,
         POPOVER_RIGHT_OFFSET,
@@ -38,18 +37,16 @@ use crate::{
 };
 use buffer_diff::{DiffHunkStatus, DiffHunkStatusKind};
 use collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use feature_flags::{DiffReviewFeatureFlag, FeatureFlagAppExt as _};
-use git::{Oid, blame::BlameEntry, commit::ParsedCommitMessage};
 use gpui::{
     Action, Along, AnyElement, App, AppContext, AvailableSpace, Axis as ScrollbarAxis, BorderStyle,
     Bounds, ClipboardItem, ContentMask, Context, Corners, CursorStyle, DispatchPhase, Edges,
     Element, ElementInputHandler, Entity, EntityId, Focusable as _, Font, FontId, FontWeight,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InteractiveElement, IntoElement, IsZero,
     ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad,
-    ParentElement, Pixels, ScaledPixels, ScrollHandle, ShapedLine, SharedString, Size,
+    ParentElement, Pixels, ScaledPixels, ShapedLine, SharedString, Size,
     StatefulInteractiveElement, Style, Styled, StyledText, TaskExt, TextAlign, TextRun,
-    TextStyleRefinement, UnderlineStyle, WeakEntity, Window, WindowBackgroundAppearance, div, fill,
-    outline, pattern_slash, point, px, quad, relative, size, solid_background, transparent_black,
+    TextStyleRefinement, UnderlineStyle, Window, WindowBackgroundAppearance, div, fill, outline,
+    pattern_slash, point, px, quad, relative, size, solid_background, transparent_black,
     underline_y_offset,
 };
 use itertools::Itertools;
@@ -57,13 +54,12 @@ use language::{
     Diagnostic, HighlightedText, IndentGuideSettings, LanguageAwareStyling,
     language_settings::ShowWhitespaceSetting,
 };
-use markdown::Markdown;
 use multi_buffer::{
     Anchor, ExcerptRange, ExpandExcerptDirection, ExpandInfo, MultiBufferOffset, MultiBufferPoint,
     MultiBufferRow, MultiBufferSnapshot, RowInfo, ToOffset,
 };
 
-use project::project_settings::{InlineBlameLocation, ProjectSettings};
+use project::project_settings::ProjectSettings;
 use settings::{
     GitGutterSetting, GitHunkStyleSetting, IndentGuideBackgroundColoring, IndentGuideColoring,
     Settings,
@@ -76,7 +72,7 @@ use std::{
     cmp::{self, Ordering},
     fmt::{self, Write},
     iter, mem,
-    ops::{Deref, Range},
+    ops::Range,
     rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
@@ -90,7 +86,7 @@ use ui::{ButtonLike, POPOVER_Y_PADDING, Tooltip, prelude::*, scrollbars::ShowScr
 use unicode_segmentation::UnicodeSegmentation;
 use util::{ResultExt, debug_panic};
 use workspace::{
-    CollaboratorId, ItemHandle, Workspace,
+    ItemHandle,
     item::{Item, ItemBufferKind},
 };
 
@@ -137,13 +133,6 @@ struct SelectionLayout {
     range: Range<DisplayPoint>,
     active_rows: Range<DisplayRow>,
     user_name: Option<SharedString>,
-}
-
-struct InlineBlameLayout {
-    element: AnyElement,
-    bounds: Bounds<Pixels>,
-    buffer_id: BufferId,
-    entry: BlameEntry,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -396,7 +385,6 @@ impl EditorElement {
         register_action(editor, window, Editor::select_page_down);
         register_action(editor, window, Editor::select_page_up);
         register_action(editor, window, Editor::cancel);
-        register_action(editor, window, Editor::blame_hover);
         register_action(editor, window, Editor::next_snippet_tabstop);
         register_action(editor, window, Editor::previous_snippet_tabstop);
         register_action(editor, window, Editor::copy);
@@ -617,21 +605,6 @@ impl EditorElement {
         register_action(editor, window, Editor::copy_permalink_to_line);
         register_action(editor, window, Editor::open_permalink_to_line);
         register_action(editor, window, Editor::copy_file_location);
-        register_action(editor, window, Editor::toggle_git_blame);
-        register_action(editor, window, Editor::toggle_git_blame_inline);
-        if editor.read(cx).blame().is_some() {
-            register_action(editor, window, Editor::open_git_blame_commit);
-            if editor.update(cx, |editor, cx| {
-                editor.blame_revision_target(window, cx).is_some()
-            }) {
-                register_action(editor, window, Editor::blame_revision);
-            }
-            if editor.update(cx, |editor, cx| {
-                editor.blame_previous_revision_target(window, cx).is_some()
-            }) {
-                register_action(editor, window, Editor::blame_previous_revision);
-            }
-        }
         register_action(editor, window, Editor::toggle_selected_diff_hunks);
         register_action(editor, window, Editor::toggle_staged_selected_diff_hunks);
         register_action(editor, window, Editor::stage_and_next);
@@ -639,12 +612,6 @@ impl EditorElement {
         register_action(editor, window, Editor::expand_all_diff_hunks);
         register_action(editor, window, Editor::collapse_all_diff_hunks);
         register_action(editor, window, Editor::toggle_all_diff_hunks);
-        register_action(editor, window, Editor::toggle_review_comments_expanded);
-        register_action(editor, window, Editor::submit_diff_review_comment_action);
-        register_action(editor, window, Editor::edit_review_comment);
-        register_action(editor, window, Editor::delete_review_comment);
-        register_action(editor, window, Editor::confirm_edit_review_comment_action);
-        register_action(editor, window, Editor::cancel_edit_review_comment_action);
         register_action(editor, window, Editor::go_to_previous_change);
         register_action(editor, window, Editor::go_to_next_change);
         register_action(editor, window, Editor::go_to_prev_reference);
@@ -675,7 +642,6 @@ impl EditorElement {
         register_action(editor, window, Editor::context_menu_prev);
         register_action(editor, window, Editor::context_menu_next);
         register_action(editor, window, Editor::context_menu_last);
-        register_action(editor, window, Editor::display_cursor_names);
         register_action(editor, window, Editor::open_active_item_in_terminal);
         register_action(editor, window, Editor::open_selections_in_multibuffer);
         register_action(editor, window, Editor::toggle_bookmark);
@@ -915,7 +881,7 @@ impl EditorElement {
                         editor.cursor_shape,
                         &snapshot.display_snapshot,
                         is_newest,
-                        editor.leader_id.is_none(),
+                        !editor.follows_agent,
                         None,
                     );
                     if is_newest {
@@ -970,89 +936,35 @@ impl EditorElement {
                 }
             }
 
-            if let Some(collaboration_hub) = &editor.collaboration_hub {
-                // When following someone, render the local selections in their color.
-                if let Some(leader_id) = editor.leader_id {
-                    match leader_id {
-                        CollaboratorId::PeerId(peer_id) => {
-                            if let Some(collaborator) =
-                                collaboration_hub.collaborators(cx).get(&peer_id)
-                                && let Some(participant_index) = collaboration_hub
-                                    .user_participant_indices(cx)
-                                    .get(&collaborator.user_id)
-                                && let Some((local_selection_style, _)) = selections.first_mut()
-                            {
-                                *local_selection_style = cx
-                                    .theme()
-                                    .players()
-                                    .color_for_participant(participant_index.0);
-                            }
-                        }
-                        CollaboratorId::Agent => {
-                            if let Some((local_selection_style, _)) = selections.first_mut() {
-                                *local_selection_style = cx.theme().players().agent();
-                            }
-                        }
-                    }
+            let agent_color = cx.theme().players().agent();
+            if editor.follows_agent {
+                // The local selections mirror the agent's, so they take its color
+                // instead of being drawn a second time.
+                if let Some((local_selection_style, _)) = selections.first_mut() {
+                    *local_selection_style = agent_color;
                 }
-
-                let mut remote_selections = HashMap::default();
-                for selection in snapshot.remote_selections_in_range(
-                    &(start_anchor..end_anchor),
-                    collaboration_hub.as_ref(),
-                    cx,
-                ) {
-                    // Don't re-render the leader's selections, since the local selections
-                    // match theirs.
-                    if Some(selection.collaborator_id) == editor.leader_id {
-                        continue;
-                    }
-                    let key = HoveredCursor {
-                        replica_id: selection.replica_id,
-                        selection_id: selection.selection.id,
-                    };
-
-                    let is_shown =
-                        editor.show_cursor_names || editor.hovered_cursors.contains_key(&key);
-
-                    remote_selections
-                        .entry(selection.replica_id)
-                        .or_insert((selection.color, Vec::new()))
-                        .1
-                        .push(SelectionLayout::new(
-                            selection.selection,
-                            selection.line_mode,
-                            editor.cursor_offset_on_selection,
-                            selection.cursor_shape,
-                            &snapshot.display_snapshot,
-                            false,
-                            false,
-                            if is_shown { selection.user_name } else { None },
-                        ));
-                }
-
-                selections.extend(remote_selections.into_values());
-            } else if !editor.is_focused(window) && editor.show_cursor_when_unfocused {
-                let cursor_offset_on_selection = editor.cursor_offset_on_selection;
-
-                let layouts = snapshot
-                    .buffer_snapshot()
-                    .selections_in_range(&(start_anchor..end_anchor), true)
-                    .map(move |(_, line_mode, cursor_shape, selection)| {
+            } else {
+                let user_name = editor
+                    .show_agent_cursor_name
+                    .then(|| SharedString::from("Agent"));
+                let agent_selections = snapshot
+                    .agent_selections_in_range(&(start_anchor..end_anchor))
+                    .map(|(line_mode, cursor_shape, selection)| {
                         SelectionLayout::new(
                             selection,
                             line_mode,
-                            cursor_offset_on_selection,
+                            editor.cursor_offset_on_selection,
                             cursor_shape,
                             &snapshot.display_snapshot,
                             false,
                             false,
-                            None,
+                            user_name.clone(),
                         )
                     })
                     .collect::<Vec<_>>();
-                let player = editor.current_user_player_color(cx);
-                selections.push((player, layouts));
+                if !agent_selections.is_empty() {
+                    selections.push((agent_color, agent_selections));
+                }
             }
         });
 
@@ -1076,23 +988,12 @@ impl EditorElement {
         const MARKER_LIMIT: usize = 100;
 
         let editor = self.editor.read(cx);
-        let mut remote_heads = Vec::new();
-        let mut skip_local = false;
-        if let Some(collaboration_hub) = &editor.collaboration_hub {
-            for remote_selection in snapshot.remote_selections_in_range(
-                &(Anchor::Min..Anchor::Max),
-                collaboration_hub.deref(),
-                cx,
-            ) {
-                remote_heads.push((
-                    remote_selection.selection.head(),
-                    remote_selection.color.cursor,
-                ));
-                if Some(remote_selection.collaborator_id) == editor.leader_id {
-                    skip_local = true;
-                }
-            }
-        }
+        let agent_color = cx.theme().players().agent().cursor;
+        let remote_heads = snapshot
+            .agent_selections_in_range(&(Anchor::Min..Anchor::Max))
+            .map(|(_, _, selection)| (selection.head(), agent_color))
+            .collect::<Vec<_>>();
+        let skip_local = editor.follows_agent && !remote_heads.is_empty();
 
         let local_color = cx.theme().players().local().cursor;
         let (local_selections, pending_selection) = if skip_local {
@@ -1179,7 +1080,7 @@ impl EditorElement {
             });
 
             if animation_enabled {
-                let newest_animation_selection_id = if editor.leader_id.is_none()
+                let newest_animation_selection_id = if !editor.follows_agent
                     && cursor_shape_supports_cursor_animation(editor.cursor_shape)
                 {
                     Some(editor.selections.newest_anchor().id)
@@ -1299,7 +1200,7 @@ impl EditorElement {
                         cursor_name: None,
                         animated_corners: None,
                     };
-                    // While following, the editor's newest cursor mirrors the leader's and
+                    // While following, the editor's newest cursor mirrors the agent's and
                     // isn't local. Cursors are recorded even while blinked off, so that
                     // what avoids them doesn't flicker with the blink.
                     if selection.is_local || selection.is_newest {
@@ -2133,252 +2034,6 @@ impl EditorElement {
         Some(button)
     }
 
-    fn layout_inline_blame(
-        &self,
-        display_row: DisplayRow,
-        row_info: &RowInfo,
-        line_layout: &LineWithInvisibles,
-        crease_trailer: Option<&CreaseTrailerLayout>,
-        em_width: Pixels,
-        content_origin: gpui::Point<Pixels>,
-        scroll_position: gpui::Point<ScrollOffset>,
-        scroll_pixel_position: gpui::Point<ScrollPixelOffset>,
-        line_height: Pixels,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<InlineBlameLayout> {
-        if !self
-            .editor
-            .update(cx, |editor, cx| editor.render_git_blame_inline(window, cx))
-        {
-            return None;
-        }
-
-        let editor = self.editor.read(cx);
-        let blame = editor.blame.clone()?;
-        let padding = ProjectSettings::get_global(cx).git.inline_blame.padding as f32 * em_width;
-
-        let (buffer_id, entry) = blame
-            .update(cx, |blame, cx| {
-                blame.blame_for_rows(&[*row_info], cx).next()
-            })
-            .flatten()?;
-
-        let mut element = render_inline_blame_entry(entry.clone(), &self.style, cx)?;
-
-        let start_y =
-            content_origin.y + line_height * ((display_row.as_f64() - scroll_position.y) as f32);
-
-        let start_x = {
-            let line_end = if let Some(crease_trailer) = crease_trailer {
-                crease_trailer.bounds.right()
-            } else {
-                Pixels::from(
-                    ScrollPixelOffset::from(content_origin.x + line_layout.width)
-                        - scroll_pixel_position.x,
-                )
-            };
-
-            let padded_line_end = line_end + padding;
-
-            let min_column_in_pixels = column_pixels(
-                &self.style,
-                ProjectSettings::get_global(cx).git.inline_blame.min_column as usize,
-                window,
-            );
-            let min_start = Pixels::from(
-                ScrollPixelOffset::from(content_origin.x + min_column_in_pixels)
-                    - scroll_pixel_position.x,
-            );
-
-            cmp::max(padded_line_end, min_start)
-        };
-
-        let absolute_offset = point(start_x, start_y);
-        let size = element.layout_as_root(AvailableSpace::min_size(), window, cx);
-        let bounds = Bounds::new(absolute_offset, size);
-
-        element.prepaint_as_root(absolute_offset, AvailableSpace::min_size(), window, cx);
-
-        Some(InlineBlameLayout {
-            element,
-            bounds,
-            buffer_id,
-            entry,
-        })
-    }
-
-    fn layout_blame_popover(
-        &self,
-        editor_snapshot: &EditorSnapshot,
-        text_hitbox: &Hitbox,
-        line_height: Pixels,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        if !self.editor.read(cx).inline_blame_popover.is_some() {
-            return;
-        }
-
-        let Some(blame) = self.editor.read(cx).blame.clone() else {
-            return;
-        };
-        let cursor_point = self
-            .editor
-            .read(cx)
-            .selections
-            .newest::<language::Point>(&editor_snapshot.display_snapshot)
-            .head();
-
-        let Some((buffer, buffer_point)) = editor_snapshot
-            .buffer_snapshot()
-            .point_to_buffer_point(cursor_point)
-        else {
-            return;
-        };
-
-        let row_info = RowInfo {
-            buffer_id: Some(buffer.remote_id()),
-            buffer_row: Some(buffer_point.row),
-            ..Default::default()
-        };
-
-        let Some((buffer_id, blame_entry)) = blame
-            .update(cx, |blame, cx| blame.blame_for_rows(&[row_info], cx).next())
-            .flatten()
-        else {
-            return;
-        };
-
-        let Some((popover_state, target_point)) = self.editor.read_with(cx, |editor, _| {
-            editor
-                .inline_blame_popover
-                .as_ref()
-                .map(|state| (state.popover_state.clone(), state.position))
-        }) else {
-            return;
-        };
-
-        let workspace = self
-            .editor
-            .read_with(cx, |editor, _| editor.workspace().map(|w| w.downgrade()));
-
-        let maybe_element = workspace.and_then(|workspace| {
-            render_blame_entry_popover(
-                blame_entry,
-                popover_state.scroll_handle,
-                popover_state.commit_message,
-                popover_state.markdown,
-                workspace,
-                &blame,
-                buffer_id,
-                window,
-                cx,
-            )
-        });
-
-        if let Some(mut element) = maybe_element {
-            let size = element.layout_as_root(AvailableSpace::min_size(), window, cx);
-            let overall_height = size.height + HOVER_POPOVER_GAP;
-            let popover_origin = if target_point.y > overall_height {
-                point(target_point.x, target_point.y - size.height)
-            } else {
-                point(
-                    target_point.x,
-                    target_point.y + line_height + HOVER_POPOVER_GAP,
-                )
-            };
-
-            let horizontal_offset = (text_hitbox.top_right().x
-                - POPOVER_RIGHT_OFFSET
-                - (popover_origin.x + size.width))
-                .min(Pixels::ZERO);
-
-            let origin = point(popover_origin.x + horizontal_offset, popover_origin.y);
-            let popover_bounds = Bounds::new(origin, size);
-
-            self.editor.update(cx, |editor, _| {
-                if let Some(state) = &mut editor.inline_blame_popover {
-                    state.popover_bounds = Some(popover_bounds);
-                }
-            });
-
-            window.defer_draw(element, origin, 2, None);
-        }
-    }
-
-    fn layout_blame_entries(
-        &self,
-        buffer_rows: &[RowInfo],
-        em_width: Pixels,
-        scroll_position: gpui::Point<ScrollOffset>,
-        start_row: DisplayRow,
-        line_height: Pixels,
-        gutter_hitbox: &Hitbox,
-        max_width: Option<Pixels>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<Vec<AnyElement>> {
-        if !self
-            .editor
-            .update(cx, |editor, cx| editor.render_git_blame_gutter(cx))
-        {
-            return None;
-        }
-
-        let blame = self.editor.read(cx).blame.clone()?;
-        let workspace = self.editor.read(cx).workspace()?;
-        let blamed_rows: Vec<_> = blame.update(cx, |blame, cx| {
-            blame.blame_for_rows(buffer_rows, cx).collect()
-        });
-
-        let width = if let Some(max_width) = max_width {
-            AvailableSpace::Definite(max_width)
-        } else {
-            AvailableSpace::MaxContent
-        };
-        let start_x = em_width;
-
-        let mut last_used_color: Option<(Hsla, Oid)> = None;
-        let blame_renderer = cx.global::<GlobalBlameRenderer>().0.clone();
-
-        let shaped_lines = blamed_rows
-            .into_iter()
-            .enumerate()
-            .flat_map(|(ix, blame_entry)| {
-                let (buffer_id, blame_entry) = blame_entry?;
-                let mut element = render_blame_entry(
-                    ix,
-                    &blame,
-                    blame_entry,
-                    &self.style,
-                    &mut last_used_color,
-                    self.editor.clone(),
-                    workspace.clone(),
-                    buffer_id,
-                    &*blame_renderer,
-                    window,
-                    cx,
-                )?;
-
-                let start_y = line_height
-                    * (DisplayRow(start_row.0 + ix as u32).as_f64() - scroll_position.y) as f32;
-                let absolute_offset = gutter_hitbox.origin + point(start_x, start_y);
-
-                element.prepaint_as_root(
-                    absolute_offset,
-                    size(width, AvailableSpace::MinContent),
-                    window,
-                    cx,
-                );
-
-                Some(element)
-            })
-            .collect();
-
-        Some(shaped_lines)
-    }
-
     fn layout_indent_guides(
         &self,
         content_origin: gpui::Point<Pixels>,
@@ -2614,49 +2269,6 @@ impl EditorElement {
         })
     }
 
-    fn should_render_diff_review_button(
-        &self,
-        range: Range<DisplayRow>,
-        row_infos: &[RowInfo],
-        snapshot: &EditorSnapshot,
-        cx: &App,
-    ) -> Option<(DisplayRow, Option<u32>)> {
-        if !cx.has_flag::<DiffReviewFeatureFlag>() {
-            return None;
-        }
-
-        let show_diff_review_button = self.editor.read(cx).show_diff_review_button();
-        if !show_diff_review_button {
-            return None;
-        }
-
-        let indicator = self.editor.read(cx).gutter_diff_review_indicator.0?;
-        if !indicator.is_active {
-            return None;
-        }
-
-        let display_row = indicator
-            .start
-            .to_display_point(&snapshot.display_snapshot)
-            .row();
-        let row_index = (display_row.0.saturating_sub(range.start.0)) as usize;
-
-        let row_info = row_infos.get(row_index);
-        if row_info.is_some_and(|row_info| row_info.expand_info.is_some()) {
-            return None;
-        }
-
-        let buffer_id = row_info.and_then(|info| info.buffer_id)?;
-
-        let editor = self.editor.read(cx);
-        if editor.is_buffer_folded(buffer_id, cx) {
-            return None;
-        }
-
-        let buffer_row = row_info.and_then(|info| info.buffer_row);
-        Some((display_row, buffer_row))
-    }
-
     fn layout_expand_toggles(
         &self,
         gutter_hitbox: &Hitbox,
@@ -2685,10 +2297,7 @@ impl EditorElement {
             .ilog10()
             + 1;
 
-        let git_gutter_width = Self::gutter_strip_width(line_height, cx)
-            + gutter_dimensions
-                .git_blame_entries_width
-                .unwrap_or_default();
+        let git_gutter_width = Self::gutter_strip_width(line_height, cx);
         let available_width = gutter_dimensions.left_padding - git_gutter_width;
 
         buffer_rows
@@ -5379,10 +4988,6 @@ impl EditorElement {
         if let Some(gutter_hover_button) = layout.gutter_hover_button.as_mut() {
             gutter_hover_button.paint(window, cx);
         }
-
-        if let Some(diff_review_button) = layout.diff_review_button.as_mut() {
-            diff_review_button.paint(window, cx);
-        }
     }
 
     fn paint_gutter_highlights(
@@ -5452,21 +5057,6 @@ impl EditorElement {
                 window.paint_quad(fill(bounds, *color).corner_radii(highlight_corner_radii));
             }
         });
-    }
-
-    fn paint_blamed_display_rows(
-        &self,
-        layout: &mut EditorLayout,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let Some(blamed_display_rows) = layout.blamed_display_rows.take() else {
-            return;
-        };
-
-        for mut blame_element in blamed_display_rows.into_iter() {
-            blame_element.paint(window, cx);
-        }
     }
 
     fn populate_point_diagnostics(
@@ -5690,7 +5280,6 @@ impl EditorElement {
                 self.paint_navigation_overlays(layout, window, cx);
                 self.paint_cursors(layout, window, cx);
                 self.paint_inline_diagnostics(layout, window, cx);
-                self.paint_inline_blame(layout, window, cx);
                 self.paint_inline_code_actions(layout, window, cx);
                 self.paint_diff_hunk_controls(layout, window, cx);
                 window.with_element_namespace("crease_trailers", |window| {
@@ -6403,12 +5992,6 @@ impl EditorElement {
         }
     }
 
-    fn paint_inline_blame(&mut self, layout: &mut EditorLayout, window: &mut Window, cx: &mut App) {
-        if let Some(mut blame_layout) = layout.inline_blame_layout.take() {
-            blame_layout.element.paint(window, cx);
-        }
-    }
-
     fn paint_inline_code_actions(
         &mut self,
         layout: &mut EditorLayout,
@@ -6816,8 +6399,7 @@ impl Gutter<'_> {
             AvailableSpace::Definite(self.line_height),
         );
         let indicator_size = button.layout_as_root(available_space, window, cx);
-        let git_gutter_width = EditorElement::gutter_strip_width(self.line_height, cx)
-            + self.dimensions.git_blame_entries_width.unwrap_or_default();
+        let git_gutter_width = EditorElement::gutter_strip_width(self.line_height, cx);
 
         let x = git_gutter_width + px(2.);
 
@@ -7033,92 +6615,6 @@ fn apply_dirty_filename_style(
         StyledText::new(text)
             .with_default_highlights(text_style, highlight)
             .into_any(),
-    )
-}
-
-fn render_inline_blame_entry(
-    blame_entry: BlameEntry,
-    style: &EditorStyle,
-    cx: &mut App,
-) -> Option<AnyElement> {
-    let renderer = cx.global::<GlobalBlameRenderer>().0.clone();
-    renderer.render_inline_blame_entry(&style.text, blame_entry, cx)
-}
-
-fn render_blame_entry_popover(
-    blame_entry: BlameEntry,
-    scroll_handle: ScrollHandle,
-    commit_message: Option<ParsedCommitMessage>,
-    markdown: Entity<Markdown>,
-    workspace: WeakEntity<Workspace>,
-    blame: &Entity<GitBlame>,
-    buffer: BufferId,
-    window: &mut Window,
-    cx: &mut App,
-) -> Option<AnyElement> {
-    if markdown.read(cx).is_parsing() {
-        return None;
-    }
-
-    let renderer = cx.global::<GlobalBlameRenderer>().0.clone();
-    let blame = blame.read(cx);
-    let repository = blame.repository(cx, buffer)?;
-    let tag_names = blame.tag_names_for_entry(buffer, &blame_entry);
-    renderer.render_blame_entry_popover(
-        blame_entry,
-        scroll_handle,
-        commit_message,
-        tag_names,
-        markdown,
-        repository,
-        workspace,
-        window,
-        cx,
-    )
-}
-
-fn render_blame_entry(
-    ix: usize,
-    blame: &Entity<GitBlame>,
-    blame_entry: BlameEntry,
-    style: &EditorStyle,
-    last_used_color: &mut Option<(Hsla, Oid)>,
-    editor: Entity<Editor>,
-    workspace: Entity<Workspace>,
-    buffer: BufferId,
-    renderer: &dyn BlameRenderer,
-    window: &mut Window,
-    cx: &mut App,
-) -> Option<AnyElement> {
-    let index: u32 = blame_entry.sha.into();
-    let mut sha_color = cx.theme().players().color_for_participant(index).cursor;
-
-    // If the last color we used is the same as the one we get for this line, but
-    // the commit SHAs are different, then we try again to get a different color.
-    if let Some((color, sha)) = *last_used_color
-        && sha != blame_entry.sha
-        && color == sha_color
-    {
-        sha_color = cx.theme().players().color_for_participant(index + 1).cursor;
-    }
-    last_used_color.replace((sha_color, blame_entry.sha));
-
-    let blame = blame.read(cx);
-    let details = blame.details_for_entry(buffer, &blame_entry);
-    let tag_names = blame.tag_names_for_entry(buffer, &blame_entry);
-    let repository = blame.repository(cx, buffer)?;
-    renderer.render_blame_entry(
-        &style.text,
-        blame_entry,
-        details,
-        tag_names,
-        repository,
-        workspace.downgrade(),
-        editor,
-        ix,
-        sha_color,
-        window,
-        cx,
     )
 }
 
@@ -8686,8 +8182,6 @@ impl Element for EditorElement {
                         hollow_background: colors.editor_diff_hunk_deleted_hollow_background,
                         hollow_border: colors.editor_diff_hunk_deleted_hollow_border,
                     };
-                    let drag_highlight_color = colors.editor_active_line_background;
-                    let drag_border_color = colors.border_focused;
 
                     for (ix, row_info) in row_infos.iter().enumerate() {
                         let Some(diff_status) = row_info.diff_status else {
@@ -8729,24 +8223,6 @@ impl Element for EditorElement {
                         highlighted_rows
                             .entry(base_display_point.row())
                             .or_insert(background);
-                    }
-
-                    // Add diff review drag selection highlight to text area
-                    if let Some(drag_state) = &self.editor.read(cx).diff_review_drag_state {
-                        let range = drag_state.row_range(&snapshot.display_snapshot);
-                        let start_row = range.start().0;
-                        let end_row = range.end().0;
-                        let drag_highlight = LineHighlight {
-                            background: solid_background(drag_highlight_color),
-                            border: Some(drag_border_color),
-                            include_gutter: true,
-                            type_id: None,
-                        };
-                        for row_num in start_row..=end_row {
-                            highlighted_rows
-                                .entry(DisplayRow(row_num))
-                                .or_insert(drag_highlight);
-                        }
                     }
 
                     let highlighted_gutter_ranges =
@@ -9009,41 +8485,6 @@ impl Element for EditorElement {
                         );
                     }
 
-                    let longest_line_blame_width = self
-                        .editor
-                        .update(cx, |editor, cx| {
-                            if !editor.show_git_blame_inline {
-                                return None;
-                            }
-                            // Blame is only painted inline for the Inline location, so
-                            // reserving scroll room for it in other locations would let
-                            // the editor scroll into blank space.
-                            if ProjectSettings::get_global(cx).git.inline_blame.location
-                                != InlineBlameLocation::Inline
-                            {
-                                return None;
-                            }
-                            let blame = editor.blame.as_ref()?;
-                            let (_, blame_entry) = blame
-                                .update(cx, |blame, cx| {
-                                    let row_infos =
-                                        snapshot.row_infos(snapshot.longest_row()).next()?;
-                                    blame.blame_for_rows(&[row_infos], cx).next()
-                                })
-                                .flatten()?;
-                            let mut element = render_inline_blame_entry(blame_entry, style, cx)?;
-                            let inline_blame_padding =
-                                ProjectSettings::get_global(cx).git.inline_blame.padding as f32
-                                    * em_advance;
-                            Some(
-                                element
-                                    .layout_as_root(AvailableSpace::min_size(), window, cx)
-                                    .width
-                                    + inline_blame_padding,
-                            )
-                        })
-                        .unwrap_or(Pixels::ZERO);
-
                     let longest_line_width = layout_line(
                         snapshot.longest_row(),
                         &snapshot,
@@ -9062,7 +8503,6 @@ impl Element for EditorElement {
                             longest_line_width,
                             Pixels::from(max_row.as_f64() * f64::from(line_height)),
                         ),
-                        longest_line_blame_width,
                         EditorSettings::get_global(cx),
                         scroll_beyond_last_line,
                     );
@@ -9270,7 +8710,7 @@ impl Element for EditorElement {
                             )
                         });
 
-                    let mut inline_diagnostics = self.layout_inline_diagnostics(
+                    let inline_diagnostics = self.layout_inline_diagnostics(
                         &line_layouts,
                         &crease_trailers,
                         &row_block_types,
@@ -9286,7 +8726,6 @@ impl Element for EditorElement {
                         cx,
                     );
 
-                    let mut inline_blame_layout = None;
                     let mut inline_code_actions = None;
                     if let Some(newest_selection_head) = newest_selection_head {
                         let display_row = newest_selection_head.row();
@@ -9303,56 +8742,8 @@ impl Element for EditorElement {
                                 window,
                                 cx,
                             );
-
-                            let line_ix = display_row.minus(start_row) as usize;
-                            if let (Some(row_info), Some(line_layout), Some(crease_trailer)) = (
-                                row_infos.get(line_ix),
-                                line_layouts.get(line_ix),
-                                crease_trailers.get(line_ix),
-                            ) {
-                                let crease_trailer_layout = crease_trailer.as_ref();
-                                if let Some(layout) = self.layout_inline_blame(
-                                    display_row,
-                                    row_info,
-                                    line_layout,
-                                    crease_trailer_layout,
-                                    em_width,
-                                    content_origin,
-                                    scroll_position,
-                                    scroll_pixel_position,
-                                    line_height,
-                                    window,
-                                    cx,
-                                ) {
-                                    inline_blame_layout = Some(layout);
-                                    // Blame overrides inline diagnostics
-                                    inline_diagnostics.remove(&display_row);
-                                }
-                            } else {
-                                log::error!(
-                                    "bug: line_ix {} is out of bounds - row_infos.len(): {}, \
-                                    line_layouts.len(): {}, \
-                                    crease_trailers.len(): {}",
-                                    line_ix,
-                                    row_infos.len(),
-                                    line_layouts.len(),
-                                    crease_trailers.len(),
-                                );
-                            }
                         }
                     }
-
-                    let blamed_display_rows = self.layout_blame_entries(
-                        &row_infos,
-                        em_width,
-                        scroll_position,
-                        start_row,
-                        line_height,
-                        &gutter_hitbox,
-                        gutter_dimensions.git_blame_entries_width,
-                        window,
-                        cx,
-                    );
 
                     let line_elements = self.prepaint_lines(
                         start_row,
@@ -9522,52 +8913,6 @@ impl Element for EditorElement {
                             self.layout_gutter_hover_button(&gutter, position, row, window, cx)
                         });
 
-                    let git_gutter_width = Self::gutter_strip_width(line_height, cx)
-                        + gutter_dimensions
-                            .git_blame_entries_width
-                            .unwrap_or_default();
-                    let available_width = gutter_dimensions.left_padding - git_gutter_width;
-
-                    let max_line_number_length = self
-                        .editor
-                        .read(cx)
-                        .buffer()
-                        .read(cx)
-                        .snapshot(cx)
-                        .widest_line_number()
-                        .ilog10()
-                        + 1;
-
-                    let diff_review_button = self
-                        .should_render_diff_review_button(
-                            start_row..end_row,
-                            &row_infos,
-                            &snapshot,
-                            cx,
-                        )
-                        .map(|(display_row, buffer_row)| {
-                            let is_wide = max_line_number_length
-                                >= EditorSettings::get_global(cx).gutter.min_line_number_digits
-                                    as u32
-                                && buffer_row.is_some_and(|row| {
-                                    (row + 1).ilog10() + 1 == max_line_number_length
-                                })
-                                || gutter_dimensions.right_padding == px(0.);
-
-                            let button_width = if is_wide {
-                                available_width - px(6.)
-                            } else {
-                                available_width + em_width - px(6.)
-                            };
-
-                            let button = self.editor.update(cx, |editor, cx| {
-                                editor
-                                    .render_diff_review_button(display_row, button_width, cx)
-                                    .into_any_element()
-                            });
-                            gutter.prepaint_button(button, display_row, window, cx)
-                        });
-
                     self.layout_signature_help(
                         &hitbox,
                         content_origin,
@@ -9596,8 +8941,6 @@ impl Element for EditorElement {
                             window,
                             cx,
                         );
-
-                        self.layout_blame_popover(&snapshot, &hitbox, line_height, window, cx);
                     }
 
                     let mouse_context_menu = self.layout_mouse_context_menu(
@@ -9773,9 +9116,6 @@ impl Element for EditorElement {
                         content_origin,
                         gutter_hitbox: gutter_hitbox.clone(),
                         text_hitbox: text_hitbox.clone(),
-                        inline_blame_bounds: inline_blame_layout
-                            .as_ref()
-                            .map(|layout| (layout.bounds, layout.buffer_id, layout.entry.clone())),
                         display_hunks: display_hunks.clone(),
                         diff_hunk_control_bounds,
                     });
@@ -9807,10 +9147,8 @@ impl Element for EditorElement {
                         document_colors,
                         line_elements,
                         line_numbers,
-                        blamed_display_rows,
                         inline_diagnostics,
                         point_diagnostic_underline_offset,
-                        inline_blame_layout,
                         inline_code_actions,
                         blocks,
                         spacer_blocks,
@@ -9821,7 +9159,6 @@ impl Element for EditorElement {
                         mouse_context_menu,
                         bookmarks,
                         gutter_hover_button,
-                        diff_review_button,
                         crease_toggles,
                         crease_trailers,
                         tab_invisible,
@@ -9902,7 +9239,6 @@ impl Element for EditorElement {
                         self.paint_indent_guides(layout, window, cx);
 
                         if layout.gutter_hitbox.size.width > Pixels::ZERO {
-                            self.paint_blamed_display_rows(layout, window, cx);
                             self.paint_line_numbers(layout, window, cx);
                         }
 
@@ -9974,7 +9310,6 @@ impl ScrollbarLayoutInformation {
         editor_bounds: Bounds<Pixels>,
         glyph_grid_cell: Size<Pixels>,
         document_size: Size<Pixels>,
-        longest_line_blame_width: Pixels,
         settings: &EditorSettings,
         scroll_beyond_last_line: ScrollBeyondLastLine,
     ) -> Self {
@@ -9986,7 +9321,7 @@ impl ScrollbarLayoutInformation {
             }
         };
 
-        let overscroll = size(longest_line_blame_width, vertical_overscroll);
+        let overscroll = size(Pixels::ZERO, vertical_overscroll);
 
         ScrollbarLayoutInformation {
             editor_bounds,
@@ -10012,10 +9347,8 @@ pub struct EditorLayout {
     line_elements: SmallVec<[AnyElement; 1]>,
     line_numbers: Arc<HashMap<MultiBufferRow, LineNumberLayout>>,
     display_hunks: Vec<(DisplayDiffHunk, Option<Hitbox>)>,
-    blamed_display_rows: Option<Vec<AnyElement>>,
     inline_diagnostics: HashMap<DisplayRow, AnyElement>,
     point_diagnostic_underline_offset: Pixels,
-    inline_blame_layout: Option<InlineBlameLayout>,
     inline_code_actions: Option<AnyElement>,
     blocks: Vec<BlockLayout>,
     spacer_blocks: Vec<BlockLayout>,
@@ -10027,7 +9360,6 @@ pub struct EditorLayout {
     selections: Vec<(PlayerColor, Vec<SelectionLayout>)>,
     bookmarks: Vec<AnyElement>,
     gutter_hover_button: Option<AnyElement>,
-    diff_review_button: Option<AnyElement>,
     crease_toggles: Vec<Option<AnyElement>>,
     expand_toggles: Vec<Option<(AnyElement, gpui::Point<Pixels>)>>,
     diff_hunk_controls: Vec<AnyElement>,
@@ -10524,7 +9856,6 @@ pub(crate) struct PositionMap {
     pub content_origin: gpui::Point<Pixels>,
     pub text_hitbox: Hitbox,
     pub gutter_hitbox: Hitbox,
-    pub inline_blame_bounds: Option<(Bounds<Pixels>, BufferId, BlameEntry)>,
     pub display_hunks: Vec<(DisplayDiffHunk, Option<Hitbox>)>,
     pub diff_hunk_control_bounds: Vec<(DisplayRow, Bounds<Pixels>)>,
 }
@@ -11598,7 +10929,6 @@ mod tests {
             right_padding: Pixels::ZERO,
             width: px(30.0),
             margin: Pixels::ZERO,
-            git_blame_entries_width: None,
         };
         const EMPTY_ROW_INFO: RowInfo = RowInfo {
             buffer_id: None,
@@ -12426,196 +11756,6 @@ mod tests {
                 "Soft wrapped editor should have no horizontal scrolling!"
             );
         }
-    }
-
-    #[gpui::test]
-    async fn test_status_bar_blame_location_reserves_no_scroll_width(cx: &mut TestAppContext) {
-        struct FixedWidthBlameRenderer;
-
-        impl BlameRenderer for FixedWidthBlameRenderer {
-            fn max_author_length(&self) -> usize {
-                20
-            }
-
-            fn render_blame_entry(
-                &self,
-                _: &gpui::TextStyle,
-                _: BlameEntry,
-                _: Option<ParsedCommitMessage>,
-                _: Vec<SharedString>,
-                _: Entity<project::git_store::Repository>,
-                _: WeakEntity<Workspace>,
-                _: Entity<Editor>,
-                _: usize,
-                _: Hsla,
-                _: &mut Window,
-                _: &mut App,
-            ) -> Option<AnyElement> {
-                None
-            }
-
-            fn render_inline_blame_entry(
-                &self,
-                _: &gpui::TextStyle,
-                _: BlameEntry,
-                _: &mut App,
-            ) -> Option<AnyElement> {
-                Some(div().w(px(160.)).into_any_element())
-            }
-
-            fn render_blame_entry_popover(
-                &self,
-                _: BlameEntry,
-                _: ScrollHandle,
-                _: Option<ParsedCommitMessage>,
-                _: Vec<SharedString>,
-                _: Entity<Markdown>,
-                _: Entity<project::git_store::Repository>,
-                _: WeakEntity<Workspace>,
-                _: &mut Window,
-                _: &mut App,
-            ) -> Option<AnyElement> {
-                None
-            }
-
-            fn open_blame_commit(
-                &self,
-                _: BlameEntry,
-                _: Entity<project::git_store::Repository>,
-                _: WeakEntity<Workspace>,
-                _: &mut Window,
-                _: &mut App,
-            ) {
-            }
-        }
-
-        init_test(cx, |_| {});
-        cx.update(|cx| crate::git::set_blame_renderer(FixedWidthBlameRenderer, cx));
-
-        let fs = project::FakeFs::new(cx.executor());
-        fs.insert_tree(
-            util::path!("/my-repo"),
-            serde_json::json!({
-                ".git": {},
-                "file.txt": "a ".repeat(100),
-            }),
-        )
-        .await;
-        fs.set_blame_for_repo(
-            std::path::Path::new(util::path!("/my-repo/.git")),
-            vec![(
-                git::repository::repo_path("file.txt"),
-                git::blame::Blame {
-                    entries: vec![BlameEntry {
-                        sha: "1b1b1b".parse().unwrap(),
-                        range: 0..1,
-                        original_line_number: 0,
-                        author: None,
-                        author_mail: None,
-                        author_time: None,
-                        author_tz: None,
-                        committer_name: None,
-                        committer_email: None,
-                        committer_time: None,
-                        committer_tz: None,
-                        summary: None,
-                        previous: None,
-                        filename: String::new(),
-                        boundary: false,
-                    }],
-                    ..Default::default()
-                },
-            )],
-        );
-
-        let project = project::Project::test(fs, [util::path!("/my-repo").as_ref()], cx).await;
-        let buffer = project
-            .update(cx, |project, cx| {
-                project.open_local_buffer(util::path!("/my-repo/file.txt"), cx)
-            })
-            .await
-            .unwrap();
-        let buffer_id = buffer.read_with(cx, |buffer, _| buffer.remote_id());
-        let buffer = cx.new(|cx| MultiBuffer::singleton(buffer, cx));
-
-        let window = cx.add_window(|window, cx| {
-            // No soft wrap: a long line legitimately scrolls horizontally, so the
-            // inline blame width reservation is meaningful and observable here.
-            let mut editor = Editor::new(EditorMode::full(), buffer, Some(project), window, cx);
-            editor.set_soft_wrap_mode(language_settings::SoftWrap::None, cx);
-            editor
-        });
-        let cx = &mut VisualTestContext::from_window(*window, cx);
-        let editor = window.root(cx).unwrap();
-        cx.update(|window, cx| window.focus(&editor.read(cx).focus_handle(cx), cx));
-        editor.update(cx, |editor, cx| {
-            editor
-                .blame()
-                .expect("inline blame should be running")
-                .clone()
-                .update(cx, |blame, cx| blame.focus(cx))
-        });
-        cx.executor().run_until_parked();
-
-        // Ensure the blame entry actually loaded, so a broken setup can't let this
-        // test pass vacuously with a zero-width blame reservation on both draws.
-        editor.update(cx, |editor, cx| {
-            assert!(editor.show_git_blame_inline);
-            let blame = editor
-                .blame()
-                .expect("inline blame should be running")
-                .clone();
-            let entry = blame.update(cx, |blame, cx| {
-                blame
-                    .blame_for_rows(
-                        &[RowInfo {
-                            buffer_row: Some(0),
-                            buffer_id: Some(buffer_id),
-                            ..Default::default()
-                        }],
-                        cx,
-                    )
-                    .next()
-                    .flatten()
-            });
-            assert!(entry.is_some(), "blame entry should be available");
-        });
-
-        let style = cx.update(|_, cx| editor.update(cx, |editor, cx| editor.style(cx).clone()));
-
-        // Default `Inline` location: the long line plus the reserved inline blame
-        // width push the horizontal scroll range past the viewport.
-        let (_, state) = cx.draw(Default::default(), size(px(226.), px(500.)), |_, _| {
-            EditorElement::new(&editor, style.clone())
-        });
-        let scroll_max_with_inline_blame = state.position_map.scroll_max.x;
-        assert!(
-            scroll_max_with_inline_blame > 0.,
-            "inline blame on a long line should reserve horizontal scroll room"
-        );
-
-        // Moving blame to the status bar paints nothing inline, so the reservation
-        // must be dropped and the scroll range shrink accordingly.
-        cx.update(|_, cx| {
-            cx.update_global::<settings::SettingsStore, _>(|store, cx| {
-                store.update_user_settings(cx, |settings| {
-                    settings
-                        .git
-                        .get_or_insert_default()
-                        .inline_blame
-                        .get_or_insert_default()
-                        .location = Some(settings::InlineBlameLocation::StatusBar);
-                });
-            });
-        });
-
-        let (_, state) = cx.draw(Default::default(), size(px(226.), px(500.)), |_, _| {
-            EditorElement::new(&editor, style.clone())
-        });
-        assert!(
-            state.position_map.scroll_max.x < scroll_max_with_inline_blame,
-            "Blame in the status bar should not reserve horizontal scroll room"
-        );
     }
 
     #[gpui::test]

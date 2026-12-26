@@ -16,8 +16,6 @@ use clap::{CommandFactory, Parser};
 use cli::{CliRequest, CliResponse, IpcHandshake, ipc::IpcOneShotServer};
 use parking_lot::Mutex;
 use std::{
-    collections::{BTreeMap, BTreeSet},
-    env,
     ffi::OsStr,
     fs, io,
     path::{Path, PathBuf},
@@ -25,9 +23,8 @@ use std::{
     sync::Arc,
     thread::{self, JoinHandle},
 };
-use tempfile::{NamedTempFile, TempDir};
+use tempfile::NamedTempFile;
 use util::paths::{PathWithPosition, parse_path_with_position};
-use walkdir::WalkDir;
 
 use std::io::IsTerminal;
 
@@ -141,10 +138,6 @@ struct Args {
     /// configuration is found in the project directory.
     #[arg(long)]
     dev_container: bool,
-    /// Pairs of file paths to diff. Can be specified multiple times.
-    /// When directories are provided, recurses into them and shows all changed files in a single multi-diff view.
-    #[arg(long, action = clap::ArgAction::Append, num_args = 2, value_names = ["OLD_PATH", "NEW_PATH"], value_hint = clap::ValueHint::AnyPath)]
-    diff: Vec<String>,
     /// Generate shell completions for CodeCraft
     #[arg(long, value_names = ["SHELL"])]
     completions: Option<Shell>,
@@ -162,115 +155,11 @@ struct Args {
     askpass: Option<String>,
 }
 
-/// Returns whether a `--diff` argument refers to an existing path, allowing a
-/// trailing `:line:column` suffix (parsed later by the CodeCraft side, matching how
-/// regular `codecraft path:line:column` arguments are handled).
-fn diff_path_exists(diff_path: &str) -> bool {
-    Path::new(diff_path).exists() || PathWithPosition::parse_str(diff_path).path.exists()
-}
-
-fn expand_directory_diff_pairs(
-    diff_pairs: Vec<[String; 2]>,
-) -> anyhow::Result<(Vec<[String; 2]>, Vec<TempDir>)> {
-    let mut expanded = Vec::new();
-    let mut temp_dirs = Vec::new();
-
-    for pair in diff_pairs {
-        let left = PathBuf::from(&pair[0]);
-        let right = PathBuf::from(&pair[1]);
-
-        if left.is_dir() && right.is_dir() {
-            let (mut pairs, temp_dir) = expand_directory_pair(&left, &right)?;
-            expanded.append(&mut pairs);
-            if let Some(temp_dir) = temp_dir {
-                temp_dirs.push(temp_dir);
-            }
-        } else {
-            expanded.push(pair);
-        }
-    }
-
-    Ok((expanded, temp_dirs))
-}
-
-fn expand_directory_pair(
-    left: &Path,
-    right: &Path,
-) -> anyhow::Result<(Vec<[String; 2]>, Option<TempDir>)> {
-    let left_files = collect_files(left)?;
-    let right_files = collect_files(right)?;
-
-    let mut rel_paths = BTreeSet::new();
-    rel_paths.extend(left_files.keys().cloned());
-    rel_paths.extend(right_files.keys().cloned());
-
-    let mut temp_dir = TempDir::new()?;
-    let mut temp_dir_used = false;
-    let mut pairs = Vec::new();
-
-    for rel in rel_paths {
-        match (left_files.get(&rel), right_files.get(&rel)) {
-            (Some(left_path), Some(right_path)) => {
-                pairs.push([
-                    left_path.to_string_lossy().into_owned(),
-                    right_path.to_string_lossy().into_owned(),
-                ]);
-            }
-            (Some(left_path), None) => {
-                let stub = create_empty_stub(&mut temp_dir, &rel)?;
-                temp_dir_used = true;
-                pairs.push([
-                    left_path.to_string_lossy().into_owned(),
-                    stub.to_string_lossy().into_owned(),
-                ]);
-            }
-            (None, Some(right_path)) => {
-                let stub = create_empty_stub(&mut temp_dir, &rel)?;
-                temp_dir_used = true;
-                pairs.push([
-                    stub.to_string_lossy().into_owned(),
-                    right_path.to_string_lossy().into_owned(),
-                ]);
-            }
-            (None, None) => {}
-        }
-    }
-
-    let temp_dir = if temp_dir_used { Some(temp_dir) } else { None };
-    Ok((pairs, temp_dir))
-}
-
-fn collect_files(root: &Path) -> anyhow::Result<BTreeMap<PathBuf, PathBuf>> {
-    let mut files = BTreeMap::new();
-
-    for entry in WalkDir::new(root) {
-        let entry = entry?;
-        if entry.file_type().is_file() {
-            let rel = entry
-                .path()
-                .strip_prefix(root)
-                .context("stripping directory prefix")?
-                .to_path_buf();
-            files.insert(rel, entry.into_path());
-        }
-    }
-
-    Ok(files)
-}
-
-fn create_empty_stub(temp_dir: &mut TempDir, rel: &Path) -> anyhow::Result<PathBuf> {
-    let stub_path = temp_dir.path().join(rel);
-    if let Some(parent) = stub_path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::File::create(&stub_path)?;
-    Ok(stub_path)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::env;
     use util::path;
     use util::paths::SanitizedPath;
     use util::test::TempTree;
@@ -597,37 +486,8 @@ fn run() -> Result<()> {
     let exit_status = Arc::new(Mutex::new(None));
     let mut paths = vec![];
     let mut urls = vec![];
-    let mut diff_paths = vec![];
     let mut stdin_tmp_file: Option<fs::File> = None;
     let mut anonymous_fd_tmp_files = vec![];
-
-    // Check if any diff paths are directories to determine diff_all mode
-    let diff_all_mode = args
-        .diff
-        .chunks(2)
-        .any(|pair| Path::new(&pair[0]).is_dir() || Path::new(&pair[1]).is_dir());
-
-    for path in args.diff.chunks(2) {
-        let left = parse_path_with_position(&path[0])?;
-        let right = parse_path_with_position(&path[1])?;
-        for diff_path in [&left, &right] {
-            anyhow::ensure!(
-                diff_path_exists(diff_path),
-                "--diff path does not exist: {diff_path}"
-            );
-        }
-        diff_paths.push([left, right]);
-    }
-
-    let (expanded_diff_paths, temp_dirs) = expand_directory_diff_pairs(diff_paths)?;
-    diff_paths = expanded_diff_paths;
-    // Prevent automatic cleanup of temp directories containing empty stub files
-    // for directory diffs. The CLI process may exit before CodeCraft has read these
-    // files (e.g., when RPC-ing into an already-running instance). The files
-    // live in the OS temp directory and will be cleaned up on reboot.
-    for temp_dir in temp_dirs {
-        let _ = temp_dir.keep();
-    }
 
     #[cfg(target_os = "windows")]
     let wsl = args.wsl.as_ref();
@@ -683,15 +543,12 @@ fn run() -> Result<()> {
                 let open_request = CliRequest::Open {
                     paths,
                     urls,
-                    diff_paths,
-                    diff_all: diff_all_mode,
                     wsl,
                     wait: args.wait,
                     open_behavior,
                     env,
                     user_data_dir: user_data_dir_for_thread,
                     dev_container: args.dev_container,
-                    cwd: env::current_dir().ok(),
                 };
 
                 tx.send(if args.debug_state {

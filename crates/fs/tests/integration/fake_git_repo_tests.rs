@@ -63,36 +63,8 @@ async fn test_fake_worktree_lifecycle(cx: &mut TestAppContext) {
     assert_eq!(worktrees.len(), 3);
     assert!(fs.is_dir(&worktree_2_dir).await);
 
-    // Rename the first worktree
-    repo.rename_worktree(worktree_1_dir, worktrees_dir.join("renamed-branch"))
-        .await
-        .unwrap();
-
-    let worktrees = repo.worktrees().await.unwrap();
-    assert_eq!(worktrees.len(), 3);
-    assert!(
-        worktrees
-            .iter()
-            .any(|w| w.path == worktrees_dir.join("renamed-branch")),
-    );
-    assert!(
-        worktrees
-            .iter()
-            .all(|w| w.path != worktrees_dir.join("feature-branch")),
-    );
-
-    // Directory should be moved in FakeFs after rename
-    assert!(!fs.is_dir(&worktrees_dir.join("feature-branch")).await);
-    assert!(fs.is_dir(&worktrees_dir.join("renamed-branch")).await);
-
-    // Rename a nonexistent worktree should fail
-    let result = repo
-        .rename_worktree(PathBuf::from("/nonexistent"), PathBuf::from("/somewhere"))
-        .await;
-    assert!(result.is_err());
-
     // Remove a worktree
-    repo.remove_worktree(worktrees_dir.join("renamed-branch"), false)
+    repo.remove_worktree(worktree_1_dir.clone(), false)
         .await
         .unwrap();
 
@@ -102,7 +74,7 @@ async fn test_fake_worktree_lifecycle(cx: &mut TestAppContext) {
     assert_eq!(worktrees[1].path, worktree_2_dir);
 
     // Directory should be removed from FakeFs after remove
-    assert!(!fs.is_dir(&worktrees_dir.join("renamed-branch")).await);
+    assert!(!fs.is_dir(&worktree_1_dir).await);
 
     // Remove a nonexistent worktree should fail
     let result = repo

@@ -1851,58 +1851,6 @@ impl MultiBuffer {
         }
     }
 
-    pub fn set_active_selections(
-        &self,
-        selections: &[Selection<Anchor>],
-        line_mode: bool,
-        cursor_shape: CursorShape,
-        cx: &mut Context<Self>,
-    ) {
-        let snapshot = self.snapshot(cx);
-        let mut selections_by_buffer: HashMap<BufferId, Vec<Selection<text::Anchor>>> =
-            Default::default();
-
-        for selection in selections {
-            for (buffer_snapshot, buffer_range, _) in
-                snapshot.range_to_buffer_ranges(selection.start..selection.end)
-            {
-                selections_by_buffer
-                    .entry(buffer_snapshot.remote_id())
-                    .or_default()
-                    .push(Selection {
-                        id: selection.id,
-                        start: buffer_snapshot
-                            .anchor_at(buffer_range.start, selection.start.bias()),
-                        end: buffer_snapshot.anchor_at(buffer_range.end, selection.end.bias()),
-                        reversed: selection.reversed,
-                        goal: selection.goal,
-                    });
-            }
-        }
-
-        for (buffer_id, buffer_state) in self.buffers.iter() {
-            if !selections_by_buffer.contains_key(buffer_id) {
-                buffer_state
-                    .buffer
-                    .update(cx, |buffer, cx| buffer.remove_active_selections(cx));
-            }
-        }
-
-        for (buffer_id, selections) in selections_by_buffer {
-            self.buffers[&buffer_id].buffer.update(cx, |buffer, cx| {
-                buffer.set_active_selections(selections.into(), line_mode, cursor_shape, cx);
-            });
-        }
-    }
-
-    pub fn remove_active_selections(&self, cx: &mut Context<Self>) {
-        for buffer in self.buffers.values() {
-            buffer
-                .buffer
-                .update(cx, |buffer, cx| buffer.remove_active_selections(cx));
-        }
-    }
-
     #[instrument(skip_all)]
     fn merge_excerpt_ranges<'a>(
         expanded_ranges: impl IntoIterator<Item = &'a ExcerptRange<Point>> + 'a,

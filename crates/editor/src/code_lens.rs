@@ -1779,7 +1779,7 @@ mod tests {
                 .read(cx)
                 .snapshot(cx)
                 .anchor_before(Point::new(50, 0));
-            editor.set_scroll_anchor_remote(
+            editor.set_scroll_anchor(
                 ScrollAnchor {
                     offset: gpui::Point::default(),
                     anchor,
@@ -1791,12 +1791,15 @@ mod tests {
         cx.executor().advance_clock(Duration::from_millis(500));
         cx.run_until_parked();
 
-        let after_remote_scroll_resolved = resolved_lines
+        let after_scroll_to_anchor_resolved = resolved_lines
             .lock()
             .unwrap()
             .drain(..)
             .collect::<HashSet<_>>();
-        assert_eq!(after_remote_scroll_resolved, HashSet::from_iter([50, 60]));
+        assert_eq!(
+            after_scroll_to_anchor_resolved,
+            HashSet::from_iter([50, 60])
+        );
     }
 
     #[gpui::test]

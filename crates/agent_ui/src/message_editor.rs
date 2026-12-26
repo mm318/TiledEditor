@@ -44,7 +44,7 @@ use theme_settings::ThemeSettings;
 use ui::{ContextMenu, prelude::*};
 use util::paths::PathStyle;
 use util::{ResultExt, debug_panic};
-use workspace::{CollaboratorId, Workspace};
+use workspace::Workspace;
 
 #[derive(Default)]
 pub struct SessionCapabilities {
@@ -1135,9 +1135,7 @@ impl MessageEditor {
         cx: &mut Context<Self>,
     ) {
         self.workspace
-            .update(cx, |this, cx| {
-                this.follow(CollaboratorId::Agent, window, cx)
-            })
+            .update(cx, |this, cx| this.follow_agent(window, cx))
             .log_err();
 
         self.send(cx);

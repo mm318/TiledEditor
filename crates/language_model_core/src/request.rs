@@ -525,7 +525,6 @@ pub enum CompletionIntent {
     // Older serialized requests can still contain the two inline assistant intents.
     InlineAssist,
     TerminalInlineAssist,
-    GenerateGitCommitMessage,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]

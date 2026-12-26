@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use anyhow::Result;
 use collections::HashMap;
 pub use ipc_channel::ipc;
@@ -57,8 +55,6 @@ pub enum CliRequest {
     Open {
         paths: Vec<String>,
         urls: Vec<String>,
-        diff_paths: Vec<[String; 2]>,
-        diff_all: bool,
         wsl: Option<String>,
         wait: bool,
         #[serde(default)]
@@ -66,8 +62,6 @@ pub enum CliRequest {
         env: Option<HashMap<String, String>>,
         user_data_dir: Option<String>,
         dev_container: bool,
-        #[serde(default)]
-        cwd: Option<PathBuf>,
     },
     SetOpenBehavior {
         behavior: CliBehaviorSetting,

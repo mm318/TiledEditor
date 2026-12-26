@@ -73,9 +73,7 @@ use util::{
     size::format_file_size,
     time::duration_alt_display,
 };
-use workspace::{
-    CollaboratorId, MultiWorkspace, NewTerminal, PathList, Workspace, path_link::sanitize_path_text,
-};
+use workspace::{MultiWorkspace, NewTerminal, PathList, Workspace, path_link::sanitize_path_text};
 
 use super::config_options::ConfigOptionsView;
 use super::entry_view_state::EntryViewState;
@@ -5419,14 +5417,14 @@ pub(crate) mod tests {
         thread_view.read_with(cx, |view, cx| {
             assert!(view.external_source_prompt_needs_review);
             assert!(view.thread.read(cx).entries().is_empty());
-            assert!(!workspace.read(cx).is_being_followed(CollaboratorId::Agent));
+            assert!(!workspace.read(cx).is_following_agent());
         });
 
         cx.dispatch_action(editor::actions::MoveToEnd);
         cx.dispatch_action(crate::ChatWithFollow);
         thread_view.read_with(cx, |view, cx| {
             assert!(!view.thread.read(cx).entries().is_empty());
-            assert!(workspace.read(cx).is_being_followed(CollaboratorId::Agent));
+            assert!(workspace.read(cx).is_following_agent());
         });
     }
 

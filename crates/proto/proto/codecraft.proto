@@ -31,23 +31,6 @@ message Envelope {
     Test test = 8;
     EndStream end_stream = 165;
 
-    CreateRoom create_room = 9;
-    CreateRoomResponse create_room_response = 10;
-    JoinRoom join_room = 11;
-    JoinRoomResponse join_room_response = 12;
-    RejoinRoom rejoin_room = 13;
-    RejoinRoomResponse rejoin_room_response = 14;
-    LeaveRoom leave_room = 15;
-    Call call = 16;
-    IncomingCall incoming_call = 17;
-    CallCanceled call_canceled = 18;
-    CancelCall cancel_call = 19;
-    DeclineCall decline_call = 20;
-    UpdateParticipantLocation update_participant_location = 21;
-    RoomUpdated room_updated = 22;
-
-    ShareProject share_project = 23;
-    ShareProjectResponse share_project_response = 24;
     UnshareProject unshare_project = 25;
     JoinProject join_project = 26;
     JoinProjectResponse join_project_response = 27;
@@ -130,10 +113,6 @@ message Envelope {
     RespondToContactRequest respond_to_contact_request = 96;
     RemoveContact remove_contact = 97;
 
-    Follow follow = 98;
-    FollowResponse follow_response = 99;
-    UpdateFollowers update_followers = 100;
-    Unfollow unfollow = 101;
     UpdateDiffBases update_diff_bases = 104;
 
     OnTypeFormatting on_type_formatting = 105;
@@ -147,72 +126,16 @@ message Envelope {
     ResolveInlayHintResponse resolve_inlay_hint_response = 111;
     RefreshInlayHints refresh_inlay_hints = 112;
 
-    CreateChannel create_channel = 113;
-    CreateChannelResponse create_channel_response = 114;
-    InviteChannelMember invite_channel_member = 115;
-    RemoveChannelMember remove_channel_member = 116;
-    RespondToChannelInvite respond_to_channel_invite = 117;
-    UpdateChannels update_channels = 118;
-    JoinChannel join_channel = 119;
-    DeleteChannel delete_channel = 120;
-    GetChannelMembers get_channel_members = 121;
-    GetChannelMembersResponse get_channel_members_response = 122;
-    SetChannelMemberRole set_channel_member_role = 123;
-    RenameChannel rename_channel = 124;
-    RenameChannelResponse rename_channel_response = 125;
-    SubscribeToChannels subscribe_to_channels = 207;
-
-    JoinChannelBuffer join_channel_buffer = 126;
-    JoinChannelBufferResponse join_channel_buffer_response = 127;
-    UpdateChannelBuffer update_channel_buffer = 128;
-    LeaveChannelBuffer leave_channel_buffer = 129;
-    UpdateChannelBufferCollaborators update_channel_buffer_collaborators = 130;
-    RejoinChannelBuffers rejoin_channel_buffers = 131;
-    RejoinChannelBuffersResponse rejoin_channel_buffers_response = 132;
-    AckBufferOperation ack_buffer_operation = 133;
-
-    JoinChannelChat join_channel_chat = 134;
-    JoinChannelChatResponse join_channel_chat_response = 135;
-    LeaveChannelChat leave_channel_chat = 136;
-    SendChannelMessage send_channel_message = 137;
-    SendChannelMessageResponse send_channel_message_response = 138;
-    ChannelMessageSent channel_message_sent = 139;
-    GetChannelMessages get_channel_messages = 140;
-    GetChannelMessagesResponse get_channel_messages_response = 141;
-    RemoveChannelMessage remove_channel_message = 142;
-    AckChannelMessage ack_channel_message = 143;
-    GetChannelMessagesById get_channel_messages_by_id = 144;
-
-    MoveChannel move_channel = 147;
-    ReorderChannel reorder_channel = 349;
-    SetChannelVisibility set_channel_visibility = 148;
-
     AddNotification add_notification = 149;
     GetNotifications get_notifications = 150;
-    GetNotificationsResponse get_notifications_response = 151;
     DeleteNotification delete_notification = 152;
-    MarkNotificationRead mark_notification_read = 153;
     LspExtExpandMacro lsp_ext_expand_macro = 154;
     LspExtExpandMacroResponse lsp_ext_expand_macro_response = 155;
-    SetRoomParticipantRole set_room_participant_role = 156;
-
-    UpdateUserChannels update_user_channels = 157;
 
     GetImplementation get_implementation = 162;
     GetImplementationResponse get_implementation_response = 163;
 
-    UpdateChannelMessage update_channel_message = 170;
-    ChannelMessageUpdate channel_message_update = 171;
-
-    BlameBuffer blame_buffer = 172;
-    BlameBufferResponse blame_buffer_response = 173;
-
-    UpdateNotification update_notification = 174;
-
     RestartLanguageServers restart_language_servers = 208;
-
-    RejoinRemoteProjects rejoin_remote_projects = 186;
-    RejoinRemoteProjectsResponse rejoin_remote_projects_response = 187;
 
     OpenNewBuffer open_new_buffer = 196;
 
@@ -253,10 +176,6 @@ message Envelope {
     LanguageServerPromptRequest language_server_prompt_request = 268;
     LanguageServerPromptResponse language_server_prompt_response = 269;
 
-    GitBranchesResponse git_branches_response = 271;
-
-    UpdateGitBranch update_git_branch = 272;
-
     ListToolchains list_toolchains = 273;
     ListToolchainsResponse list_toolchains_response = 274;
     ActivateToolchain activate_toolchain = 275;
@@ -280,45 +199,29 @@ message Envelope {
 
     RegisterBufferWithLanguageServers register_buffer_with_language_servers = 290;
 
-    Stage stage = 293;
-    Unstage unstage = 294;
-    Commit commit = 295;
-    OpenCommitMessageBuffer open_commit_message_buffer = 296;
-
     OpenUncommittedDiff open_uncommitted_diff = 297;
     OpenUncommittedDiffResponse open_uncommitted_diff_response = 298;
 
     SetIndexText set_index_text = 299;
 
-    GitShow git_show = 300;
-    GitReset git_reset = 301;
     GitCommitDetails git_commit_details = 302;
     GitCheckoutFiles git_checkout_files = 303;
 
-    Push push = 304;
     Fetch fetch = 305;
-    GetRemotes get_remotes = 306;
-    GetRemotesResponse get_remotes_response = 307;
-    Pull pull = 308;
 
     ApplyCodeActionKind apply_code_action_kind = 309;
     ApplyCodeActionKindResponse apply_code_action_kind_response = 310;
 
     RemoteMessageResponse remote_message_response = 311;
 
-    GitGetBranches git_get_branches = 312;
     GitCreateBranch git_create_branch = 313;
     GitChangeBranch git_change_branch = 314;
-
-    CheckForPushedCommits check_for_pushed_commits = 315;
-    CheckForPushedCommitsResponse check_for_pushed_commits_response = 316;
 
     AskPassRequest ask_pass_request = 317;
     AskPassResponse ask_pass_response = 318;
 
     GitDiff git_diff = 319;
     GitDiffResponse git_diff_response = 320;
-    GitInit git_init = 321;
 
     CodeLens code_lens = 322;
     GetCodeLens get_code_lens = 323;
@@ -330,9 +233,6 @@ message Envelope {
 
     GetDocumentSymbols get_document_symbols = 330;
     GetDocumentSymbolsResponse get_document_symbols_response = 331;
-
-    LoadCommitDiff load_commit_diff = 334;
-    LoadCommitDiffResponse load_commit_diff_response = 335;
 
     StopLanguageServers stop_language_servers = 336;
 
@@ -351,17 +251,11 @@ message Envelope {
     GetColorPresentation get_color_presentation = 355;
     GetColorPresentationResponse get_color_presentation_response = 356;
 
-    Stash stash = 357;
-    StashPop stash_pop = 358;
-
     GetDefaultBranch get_default_branch = 359;
     GetDefaultBranchResponse get_default_branch_response = 360;
 
     GetCrashFiles get_crash_files = 361;
     GetCrashFilesResponse get_crash_files_response = 362;
-
-    GitClone git_clone = 363;
-    GitCloneResponse git_clone_response = 364;
 
     LspQuery lsp_query = 365;
     LspQueryResponse lsp_query_response = 366;
@@ -379,21 +273,10 @@ message Envelope {
     ExternalAgentLoadingStatusUpdated external_agent_loading_status_updated = 376;
     NewExternalAgentVersionAvailable new_external_agent_version_available = 377;
 
-    StashDrop stash_drop = 378;
-    StashApply stash_apply = 379;
-
-    GitRenameBranch git_rename_branch = 380;
-
     RemoteStarted remote_started = 381;
 
     GetDirectoryEnvironment get_directory_environment = 382;
     DirectoryEnvironment directory_environment = 383;
-
-    GetTreeDiff get_tree_diff = 384;
-    GetTreeDiffResponse get_tree_diff_response = 385;
-
-    GetBlobContent get_blob_content = 386;
-    GetBlobContentResponse get_blob_content_response = 387;
 
     GitWorktreesResponse git_worktrees_response = 388;
     GitGetWorktrees git_get_worktrees = 389;
@@ -402,15 +285,6 @@ message Envelope {
     OpenImageByPath open_image_by_path = 391;
     OpenImageResponse open_image_response = 392;
     CreateImageForPeer create_image_for_peer = 393;
-
-    RunGitHook run_git_hook = 399;
-
-    GitDeleteBranch git_delete_branch = 400;
-
-    ExternalExtensionAgentsUpdated external_extension_agents_updated = 401;
-
-    GitCreateRemote git_create_remote = 402;
-    GitRemoveRemote git_remove_remote = 403;
 
     TrustWorktrees trust_worktrees = 404;
     RestrictWorktrees restrict_worktrees = 405;
@@ -440,7 +314,6 @@ message Envelope {
     SpawnKernelResponse spawn_kernel_response = 427;
     KillKernel kill_kernel = 428;
     GitRemoveWorktree git_remove_worktree = 431;
-    GitRenameWorktree git_rename_worktree = 432;
     GitGetHeadSha git_get_head_sha = 440;
     GitGetHeadShaResponse git_get_head_sha_response = 441;
     GitRepairWorktrees git_repair_worktrees = 442;
@@ -448,12 +321,6 @@ message Envelope {
     GitCreateArchiveCheckpoint git_create_archive_checkpoint = 444;
     GitCreateArchiveCheckpointResponse git_create_archive_checkpoint_response = 445;
     GitRestoreArchiveCheckpoint git_restore_archive_checkpoint = 446;
-    GetCommitData get_commit_data = 447;
-    GetCommitDataResponse get_commit_data_response = 448;
-    SearchCommits search_commits = 449;
-    SearchCommitsResponse search_commits_response = 450;
-    GetInitialGraphData get_initial_graph_data = 451;
-    GetInitialGraphDataResponse get_initial_graph_data_response = 452;
     GetDocumentLinks get_document_links = 453;
     GetDocumentLinksResponse get_document_links_response = 454;
     ResolveDocumentLink resolve_document_link = 455;
@@ -469,14 +336,10 @@ message Envelope {
     RestoreProjectEntryResponse restore_project_entry_response = 469;
     GitAddPathToGitignore git_add_path_to_gitignore = 470;
     GitAddPathToGitInfoExclude git_add_path_to_git_info_exclude = 471;
-    LoadCommitTemplate load_commit_template = 472;
-    LoadCommitTemplateResponse load_commit_template_response = 473;
     RefreshDocumentColors refresh_document_colors = 474;
     RefreshDocumentLinks refresh_document_links = 475;
     RefreshFoldingRanges refresh_folding_ranges = 476;
     RefreshDocumentSymbols refresh_document_symbols = 477;
-    BlameBufferAtRevision blame_buffer_at_revision = 478;
-    BlameBufferAtRevisionResponse blame_buffer_at_revision_response = 479;
     GetFilePermalink get_file_permalink = 480;
     GetFilePermalinkResponse get_file_permalink_response = 481;
 
@@ -538,6 +401,7 @@ message Envelope {
   reserved 406 to 408;
   reserved 433 to 439;
   reserved 203 to 204, 326 to 327, 337 to 342, 348, 369 to 370;
+  reserved 9 to 24, 98 to 101, 113 to 144, 147 to 148, 151, 153, 156 to 157, 170 to 174, 186 to 187, 207, 271 to 272, 293 to 296, 300 to 301, 304, 306 to 308, 312, 315 to 316, 321, 334 to 335, 349, 357 to 358, 363 to 364, 378 to 380, 384 to 387, 399 to 403, 432, 447 to 452, 472 to 473, 478 to 479;
 }
 
 message Hello {

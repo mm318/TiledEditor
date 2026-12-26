@@ -23,8 +23,6 @@ use workspace::{
     MultiWorkspace, OpenMode, PreviousWorkspaceState, ToastView, Workspace, dock::DockPosition,
 };
 
-use git::repository::{FetchOptions, Remote};
-
 use util::ResultExt as _;
 
 use crate::askpass_modal::AskPassModal;
@@ -428,15 +426,7 @@ async fn fetch_remote_for_worktree_base(
             .cloned()
             .zip(askpass_delegates)
             .map(|(repo, askpass)| {
-                repo.update(cx, |repo, cx| {
-                    repo.fetch(
-                        FetchOptions::Remote(Remote {
-                            name: remote_name.clone().into(),
-                        }),
-                        Some(askpass),
-                        cx,
-                    )
-                })
+                repo.update(cx, |repo, cx| repo.fetch(remote_name.clone(), askpass, cx))
             })
             .collect::<Vec<_>>()
     })?;

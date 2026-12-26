@@ -362,7 +362,6 @@ impl UserMessage {
             "<rules>\nThe user has specified the following rules that should be applied:\n";
         const OPEN_DIAGNOSTICS_TAG: &str = "<diagnostics>";
         const OPEN_DIFFS_TAG: &str = "<diffs>";
-        const MERGE_CONFLICT_TAG: &str = "<merge_conflicts>";
         const OPEN_SKILLS_TAG: &str =
             "<skills>\nThe user has attached the following agent skills:\n";
 
@@ -375,7 +374,6 @@ impl UserMessage {
         let mut rules_context = OPEN_RULES_TAG.to_string();
         let mut diagnostics_context = OPEN_DIAGNOSTICS_TAG.to_string();
         let mut diffs_context = OPEN_DIFFS_TAG.to_string();
-        let mut merge_conflict_context = MERGE_CONFLICT_TAG.to_string();
         let mut skills_context = OPEN_SKILLS_TAG.to_string();
 
         for chunk in &*self.content {
@@ -482,18 +480,6 @@ impl UserMessage {
                             )
                             .ok();
                         }
-                        MentionUri::MergeConflict { file_path } => {
-                            write!(
-                                &mut merge_conflict_context,
-                                "\nMerge conflict in {}:\n{}",
-                                file_path,
-                                MarkdownCodeBlock {
-                                    tag: "diff",
-                                    text: content
-                                }
-                            )
-                            .ok();
-                        }
                         MentionUri::Skill { name, source, .. } => {
                             let label = format!("{} ({})", name, source);
                             write!(&mut skills_context, "\nSkill: {}\n{}\n", label, content).ok();
@@ -577,13 +563,6 @@ impl UserMessage {
             message
                 .content
                 .push(language_model::MessageContent::Text(skills_context));
-        }
-
-        if merge_conflict_context.len() > MERGE_CONFLICT_TAG.len() {
-            merge_conflict_context.push_str("</merge_conflicts>\n");
-            message
-                .content
-                .push(language_model::MessageContent::Text(merge_conflict_context));
         }
 
         if message.content.len() > len_before_context {

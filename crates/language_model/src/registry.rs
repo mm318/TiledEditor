@@ -47,7 +47,6 @@ pub struct LanguageModelRegistry {
     /// This model is automatically configured by a user's environment after
     /// authenticating all providers. It's only used when `default_model` is not set.
     available_fallback_model: Option<LanguageModel>,
-    commit_message_model: Option<LanguageModel>,
     thread_summary_model: Option<LanguageModel>,
     compaction_model: Option<LanguageModel>,
     providers: BTreeMap<LanguageModelProviderId, Arc<dyn LanguageModelProvider>>,
@@ -97,7 +96,6 @@ impl LanguageModel {
 
 pub enum Event {
     DefaultModelChanged,
-    CommitMessageModelChanged,
     CompactionModelChanged,
     ThreadSummaryModelChanged,
     ProviderStateChanged(LanguageModelProviderId),
@@ -252,15 +250,6 @@ impl LanguageModelRegistry {
         self.set_default_model(configured_model, cx);
     }
 
-    pub fn select_commit_message_model(
-        &mut self,
-        model: Option<&SelectedModel>,
-        cx: &mut Context<Self>,
-    ) {
-        let configured_model = model.and_then(|model| self.select_model(model, cx));
-        self.set_commit_message_model(configured_model, cx);
-    }
-
     pub fn select_thread_summary_model(
         &mut self,
         model: Option<&SelectedModel>,
@@ -329,19 +318,6 @@ impl LanguageModelRegistry {
         self.available_fallback_model = model;
     }
 
-    pub fn set_commit_message_model(
-        &mut self,
-        model: Option<LanguageModel>,
-        cx: &mut Context<Self>,
-    ) {
-        match (self.commit_message_model.as_ref(), model.as_ref()) {
-            (Some(old), Some(new)) if old.is_same_as(new) => {}
-            (None, None) => {}
-            _ => cx.emit(Event::CommitMessageModelChanged),
-        }
-        self.commit_message_model = model;
-    }
-
     pub fn set_thread_summary_model(
         &mut self,
         model: Option<LanguageModel>,
@@ -390,18 +366,6 @@ impl LanguageModelRegistry {
         let default_model = self.default_model()?;
         self.provider(&default_model.provider_id)?
             .default_fast_model(cx)
-    }
-
-    pub fn commit_message_model(&self, cx: &App) -> Option<LanguageModel> {
-        #[cfg(debug_assertions)]
-        if std::env::var("CODECRAFT_SIMULATE_NO_LLM_PROVIDER").is_ok() {
-            return None;
-        }
-
-        self.commit_message_model
-            .clone()
-            .or_else(|| self.default_fast_model(cx))
-            .or_else(|| self.default_model())
     }
 
     pub fn thread_summary_model(&self, cx: &App) -> Option<LanguageModel> {

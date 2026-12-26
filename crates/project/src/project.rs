@@ -46,7 +46,7 @@ use crate::{
 pub use agent_registry_store::{AgentRegistryStore, RegistryAgent};
 pub use agent_server_store::{AgentId, AgentServerStore, AgentServersUpdated, ExternalAgentSource};
 pub use git_store::{
-    ConflictRegion, ConflictSet, ConflictSetSnapshot, ConflictSetUpdate, delta_checkout_short_name,
+    delta_checkout_short_name,
     git_traversal::{ChildEntriesGitIter, GitEntry, GitEntryRef, GitTraversal},
     is_submodule_git_dir, linked_worktree_short_name, repo_identity_path,
     worktrees_directory_for_repo,
@@ -75,7 +75,7 @@ use futures::{
 pub use image_store::{ImageItem, ImageStore};
 use image_store::{ImageItemEvent, ImageStoreEvent};
 
-use ::git::{blame::Blame, status::FileStatus};
+use ::git::status::FileStatus;
 use gpui::{
     App, AppContext, AsyncApp, BorrowAppContext, Context, Entity, EventEmitter, Hsla, SharedString,
     Task, TaskExt, WeakEntity, Window,
@@ -1505,7 +1505,6 @@ impl Project {
                     &worktree_store,
                     buffer_store.clone(),
                     remote_proto.clone(),
-                    REMOTE_SERVER_PROJECT_ID,
                     cx,
                 )
             });
@@ -1740,7 +1739,6 @@ impl Project {
                 &worktree_store,
                 buffer_store.clone(),
                 client.clone().into(),
-                remote_id,
                 cx,
             )
         });
@@ -3188,21 +3186,6 @@ impl Project {
             .update(cx, |git_store, cx| git_store.open_unstaged_diff(buffer, cx))
     }
 
-    /// Opens the staged (HEAD-vs-index) diff for the given buffer, along with
-    /// the index text buffer that is the diff's main buffer.
-    #[ztracing::instrument(skip_all)]
-    pub fn open_staged_diff(
-        &mut self,
-        buffer: Entity<Buffer>,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<(Entity<BufferDiff>, Entity<Buffer>)>> {
-        if self.is_disconnected(cx) {
-            return Task::ready(Err(anyhow!(ErrorCode::Disconnected)));
-        }
-        self.git_store
-            .update(cx, |git_store, cx| git_store.open_staged_diff(buffer, cx))
-    }
-
     #[ztracing::instrument(skip_all)]
     pub fn open_uncommitted_diff(
         &mut self,
@@ -3250,23 +3233,6 @@ impl Project {
         }
         self.git_store.update(cx, |git_store, cx| {
             git_store.unstage_uncommitted_hunks(buffer, uncommitted_diff, worktree_ranges, cx)
-        })
-    }
-
-    /// Unstages the staged changes covered by `index_ranges` (in the index
-    /// buffer's coordinates), acting on the given staged diff. Used by the
-    /// staged-changes view.
-    pub fn unstage_staged_hunks(
-        &mut self,
-        staged_diff: Entity<BufferDiff>,
-        index_ranges: Vec<Range<Anchor>>,
-        cx: &mut Context<Self>,
-    ) -> Result<()> {
-        if self.is_disconnected(cx) {
-            return Err(anyhow!(ErrorCode::Disconnected));
-        }
-        self.git_store.update(cx, |git_store, cx| {
-            git_store.unstage_staged_hunks(staged_diff, index_ranges, cx)
         })
     }
 
@@ -5288,17 +5254,6 @@ impl Project {
             .project_path_for_absolute_path(abs_path, cx)
     }
 
-    pub fn blame_buffer(
-        &self,
-        buffer: &Entity<Buffer>,
-        version: Option<clock::Global>,
-        cx: &mut App,
-    ) -> Task<Result<Option<Blame>>> {
-        self.git_store.update(cx, |git_store, cx| {
-            git_store.blame_buffer(buffer, version, cx)
-        })
-    }
-
     pub fn get_permalink_to_line(
         &self,
         buffer: &Entity<Buffer>,
@@ -6396,21 +6351,6 @@ impl Project {
                 .next()
                 .is_some()
         })
-    }
-
-    pub fn git_init(
-        &self,
-        path: Arc<Path>,
-        fallback_branch_name: String,
-        cx: &App,
-    ) -> Task<Result<()>> {
-        self.git_store
-            .read(cx)
-            .git_init(path, fallback_branch_name, cx)
-    }
-
-    pub fn git_config(&self, path: Arc<Path>, args: Vec<String>, cx: &App) -> Task<Result<String>> {
-        self.git_store.read(cx).git_config(path, args, cx)
     }
 
     pub fn buffer_store(&self) -> &Entity<BufferStore> {

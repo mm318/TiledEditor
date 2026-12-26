@@ -15,20 +15,12 @@ doctest = false
 [features]
 test-support = [
     "gpui/test-support",
-    "rpc/test-support",
 ]
 
 [dependencies]
-anyhow.workspace = true
-client.workspace = true
-futures-lite.workspace = true
 component.workspace = true
 gpui.workspace = true
-rpc.workspace = true
-sum_tree.workspace = true
-time.workspace = true
 ui.workspace = true
-util.workspace = true
 workspace.workspace = true
 codecraft_actions.workspace = true
 

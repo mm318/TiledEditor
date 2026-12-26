@@ -101,7 +101,7 @@ pub fn init(cx: &mut App) -> Arc<AgentCliAppState> {
     // its terminal commands without a PTY (and non-interactively) instead.
     cx.set_global(acp_thread::HeadlessTerminal(true));
 
-    agent_ui::init(fs.clone(), languages.clone(), true, true, cx);
+    agent_ui::init(fs.clone(), languages.clone(), true, cx);
 
     Arc::new(AgentCliAppState {
         languages,

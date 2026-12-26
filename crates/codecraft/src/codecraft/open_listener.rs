@@ -4,7 +4,6 @@ use agent_ui::ExternalSourcePrompt;
 use anyhow::{Context as _, Result, anyhow};
 use cli::{CliRequest, CliResponse, CliResponseSink};
 use cli::{IpcHandshake, ipc};
-use client::{CodecraftLink, parse_codecraft_link};
 use db::kvp::KeyValueStore;
 use editor::Editor;
 use fs::Fs;
@@ -13,8 +12,6 @@ use futures::channel::{mpsc, oneshot};
 use futures::future;
 
 use futures::{FutureExt, StreamExt};
-use git_ui::multi_diff_view::MultiDiffView;
-use git_ui_core::file_diff_view::FileDiffView;
 use gpui::{App, AsyncApp, Global, TaskExt, WindowHandle};
 use onboarding::FIRST_OPEN;
 use onboarding::show_onboarding_view;
@@ -25,7 +22,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
-use ui::SharedString;
 use util::ResultExt;
 use util::debug_panic;
 use util::paths::{PathStyle, PathWithPosition, url_path_to_path};
@@ -37,11 +33,7 @@ use workspace::{AppState, MultiWorkspace, OpenOptions, OpenResult, SerializedWor
 pub struct OpenRequest {
     pub kind: Option<OpenRequestKind>,
     pub open_paths: Vec<String>,
-    pub diff_paths: Vec<[String; 2]>,
-    pub diff_all: bool,
     pub dev_container: bool,
-    pub open_channel_notes: Vec<(u64, Option<String>)>,
-    pub join_channel: Option<u64>,
     pub remote_connection: Option<RemoteConnectionOptions>,
     pub open_behavior: Option<cli::OpenBehavior>,
 }
@@ -73,12 +65,6 @@ pub enum OpenRequestKind {
     Setting {
         /// `None` opens settings without navigating to a specific path.
         setting_path: Option<String>,
-    },
-    GitClone {
-        repo_url: SharedString,
-    },
-    GitCommit {
-        sha: String,
     },
 }
 
@@ -113,11 +99,6 @@ impl std::fmt::Debug for OpenRequestKind {
                 .debug_struct("Setting")
                 .field("setting_path", setting_path)
                 .finish(),
-            Self::GitClone { repo_url } => f
-                .debug_struct("GitClone")
-                .field("repo_url", repo_url)
-                .finish(),
-            Self::GitCommit { sha } => f.debug_struct("GitCommit").field("sha", sha).finish(),
         }
     }
 }
@@ -126,17 +107,12 @@ impl OpenRequest {
     pub fn is_focus_app_only(&self) -> bool {
         matches!(self.kind, Some(OpenRequestKind::FocusApp))
             && self.open_paths.is_empty()
-            && self.diff_paths.is_empty()
             && self.remote_connection.is_none()
-            && self.join_channel.is_none()
-            && self.open_channel_notes.is_empty()
     }
 
     pub fn parse(request: RawOpenRequest, cx: &App) -> Result<Self> {
         let mut this = Self::default();
 
-        this.diff_paths = request.diff_paths;
-        this.diff_all = request.diff_all;
         this.dev_container = request.dev_container;
         this.open_behavior = request.open_behavior;
         if let Some(wsl) = request.wsl {
@@ -191,24 +167,8 @@ impl OpenRequest {
                 this.kind = Some(OpenRequestKind::Setting {
                     setting_path: Some(setting_path.to_string()),
                 });
-            } else if let Some(clone_path) = url.strip_prefix("codecraft://git/clone") {
-                this.parse_git_clone_url(clone_path)?
-            } else if let Some(commit_path) = url.strip_prefix("codecraft://git/commit/") {
-                this.parse_git_commit_url(commit_path)?
             } else if url.starts_with("ssh://") {
                 this.parse_ssh_file_path(&url, cx)?
-            } else if let Some(codecraft_link) = parse_codecraft_link(&url, cx) {
-                match codecraft_link {
-                    CodecraftLink::Channel { channel_id } => {
-                        this.join_channel = Some(channel_id);
-                    }
-                    CodecraftLink::ChannelNotes {
-                        channel_id,
-                        heading,
-                    } => {
-                        this.open_channel_notes.push((channel_id, heading));
-                    }
-                }
             } else {
                 log::error!("unhandled url: {}", url);
             }
@@ -247,54 +207,6 @@ impl OpenRequest {
         // Format: codecraft://skill?data=<base64url of SKILL.md contents>
         let content = agent_skills::decode_skill_share_link(url)?;
         self.kind = Some(OpenRequestKind::InstallSkill { content });
-        Ok(())
-    }
-
-    fn parse_git_clone_url(&mut self, clone_path: &str) -> Result<()> {
-        // Format: /?repo=<url> or ?repo=<url>
-        let clone_path = clone_path.trim_prefix('/');
-
-        let query = clone_path
-            .strip_prefix('?')
-            .context("invalid git clone url: missing query string")?;
-
-        let repo_url = url::form_urlencoded::parse(query.as_bytes())
-            .find_map(|(key, value)| (key == "repo").then_some(value))
-            .filter(|s| !s.is_empty())
-            .context("invalid git clone url: missing repo query parameter")?
-            .to_string()
-            .into();
-
-        self.kind = Some(OpenRequestKind::GitClone { repo_url });
-
-        Ok(())
-    }
-
-    fn parse_git_commit_url(&mut self, commit_path: &str) -> Result<()> {
-        // Format: <revision>?repo=<path>
-        let (sha, query) = commit_path
-            .split_once('?')
-            .context("invalid git commit url: missing query string")?;
-        let sha = urlencoding::decode(sha)
-            .context("invalid git commit url: revision is not valid UTF-8")?;
-        anyhow::ensure!(!sha.is_empty(), "invalid git commit url: missing sha");
-        anyhow::ensure!(
-            !sha.starts_with('-'),
-            "invalid git commit url: revision cannot start with '-'"
-        );
-
-        let repo = url::form_urlencoded::parse(query.as_bytes())
-            .find_map(|(key, value)| (key == "repo").then_some(value))
-            .filter(|s| !s.is_empty())
-            .context("invalid git commit url: missing repo query parameter")?
-            .to_string();
-
-        self.open_paths.push(repo);
-
-        self.kind = Some(OpenRequestKind::GitCommit {
-            sha: sha.into_owned(),
-        });
-
         Ok(())
     }
 
@@ -399,8 +311,6 @@ pub struct OpenListener(UnboundedSender<RawOpenRequest>);
 #[derive(Default)]
 pub struct RawOpenRequest {
     pub urls: Vec<String>,
-    pub diff_paths: Vec<[String; 2]>,
-    pub diff_all: bool,
     pub dev_container: bool,
     pub wsl: Option<String>,
     pub open_behavior: Option<cli::OpenBehavior>,
@@ -480,8 +390,6 @@ fn connect_to_cli(
 
 pub async fn open_paths_with_positions(
     path_positions: &[PathWithPosition],
-    diff_paths: &[[String; 2]],
-    diff_all: bool,
     app_state: Arc<AppState>,
     open_options: workspace::OpenOptions,
     cx: &mut AsyncApp,
@@ -501,78 +409,6 @@ pub async fn open_paths_with_positions(
     } = cx
         .update(|cx| workspace::open_paths(&paths, app_state.clone(), open_options, cx))
         .await?;
-
-    if diff_all && !diff_paths.is_empty() {
-        let mut diff_pairs = Vec::with_capacity(diff_paths.len());
-        for diff_pair in diff_paths {
-            let parsed = derive_paths_with_position(app_state.fs.as_ref(), diff_pair).await;
-            let (Some(old_parsed), Some(new_parsed)) = (parsed.first(), parsed.get(1)) else {
-                continue;
-            };
-            diff_pairs.push([
-                old_parsed.path.to_string_lossy().into_owned(),
-                new_parsed.path.to_string_lossy().into_owned(),
-            ]);
-        }
-        if let Ok(diff_view) = multi_workspace.update(cx, |multi_workspace, window, cx| {
-            multi_workspace.workspace().update(cx, |workspace, cx| {
-                MultiDiffView::open(diff_pairs, workspace, window, cx)
-            })
-        }) {
-            if let Some(diff_view) = diff_view.await.log_err() {
-                items.push(Some(Ok(Box::new(diff_view))));
-            }
-        }
-    } else {
-        let workspace_weak = multi_workspace.read_with(cx, |multi_workspace, _cx| {
-            multi_workspace.workspace().downgrade()
-        })?;
-        let canonicalize = async |parsed: &PathWithPosition| {
-            app_state
-                .fs
-                .canonicalize(&parsed.path)
-                .await
-                .with_context(|| format!("opening --diff path {:?}", parsed.path))
-        };
-        for diff_pair in diff_paths {
-            let parsed = derive_paths_with_position(app_state.fs.as_ref(), diff_pair).await;
-            let (Some(old_parsed), Some(new_parsed)) = (parsed.first(), parsed.get(1)) else {
-                continue;
-            };
-            let (old_path, new_path) =
-                match futures::join!(canonicalize(old_parsed), canonicalize(new_parsed)) {
-                    (Ok(old), Ok(new)) => (old, new),
-                    (old, new) => {
-                        for result in [old, new] {
-                            if let Err(err) = result {
-                                items.push(Some(Err(err)));
-                            }
-                        }
-                        continue;
-                    }
-                };
-            let target_position = new_parsed.row.map(|row| {
-                language::Point::new(
-                    row.saturating_sub(1),
-                    new_parsed.column.unwrap_or(0).saturating_sub(1),
-                )
-            });
-            if let Ok(diff_view) = multi_workspace.update(cx, |_multi_workspace, window, cx| {
-                FileDiffView::open(
-                    old_path,
-                    new_path,
-                    target_position,
-                    workspace_weak.clone(),
-                    window,
-                    cx,
-                )
-            }) {
-                if let Some(diff_view) = diff_view.await.log_err() {
-                    items.push(Some(Ok(Box::new(diff_view))))
-                }
-            }
-        }
-    }
 
     for (item, path) in items.iter_mut().zip(&paths) {
         if let Some(Err(error)) = item {
@@ -613,23 +449,18 @@ pub async fn handle_cli_request(
         CliRequest::Open {
             urls,
             paths,
-            diff_paths,
-            diff_all,
             wait,
             wsl,
             mut open_behavior,
             env,
             user_data_dir: _,
             dev_container,
-            cwd,
         } => {
             if !urls.is_empty() {
                 cx.update(|cx| {
                     match OpenRequest::parse(
                         RawOpenRequest {
                             urls,
-                            diff_paths,
-                            diff_all,
                             dev_container,
                             wsl,
                             open_behavior: Some(open_behavior),
@@ -682,15 +513,12 @@ pub async fn handle_cli_request(
 
             let open_workspace_result = open_workspaces(
                 paths,
-                diff_paths,
-                diff_all,
                 open_behavior,
                 responses.as_ref(),
                 wait,
                 dev_container,
                 app_state.clone(),
                 env,
-                cwd,
                 cx,
             )
             .await;
@@ -870,33 +698,26 @@ fn open_behavior_for_default_setting(cx: &App) -> cli::OpenBehavior {
 
 async fn open_workspaces(
     paths: Vec<String>,
-    diff_paths: Vec<[String; 2]>,
-    diff_all: bool,
     open_behavior: cli::OpenBehavior,
     responses: &dyn CliResponseSink,
     wait: bool,
     dev_container: bool,
     app_state: Arc<AppState>,
     env: Option<collections::HashMap<String, String>>,
-    cwd: Option<PathBuf>,
     cx: &mut AsyncApp,
 ) -> Result<()> {
-    if paths.is_empty()
-        && diff_paths.is_empty()
-        && !matches!(open_behavior, cli::OpenBehavior::AlwaysNew)
-    {
+    if paths.is_empty() && !matches!(open_behavior, cli::OpenBehavior::AlwaysNew) {
         return restore_or_create_workspace(app_state, cx).await;
     }
 
-    let grouped_locations: Vec<(SerializedWorkspaceLocation, PathList)> =
-        if paths.is_empty() && diff_paths.is_empty() {
-            Vec::new()
-        } else {
-            vec![(
-                SerializedWorkspaceLocation::Local,
-                PathList::new(&paths.into_iter().map(PathBuf::from).collect::<Vec<_>>()),
-            )]
-        };
+    let grouped_locations: Vec<(SerializedWorkspaceLocation, PathList)> = if paths.is_empty() {
+        Vec::new()
+    } else {
+        vec![(
+            SerializedWorkspaceLocation::Local,
+            PathList::new(&paths.into_iter().map(PathBuf::from).collect::<Vec<_>>()),
+        )]
+    };
 
     if grouped_locations.is_empty() {
         // If we have no paths to open, show the welcome screen if this is the first launch
@@ -940,17 +761,9 @@ async fn open_workspaces(
                     .map(|path| path.to_string_lossy().into_owned())
                     .collect();
 
-                let workspace_failed_to_open = open_local_workspace(
-                    workspace_paths,
-                    diff_paths.clone(),
-                    diff_all,
-                    open_options,
-                    cwd.clone(),
-                    responses,
-                    &app_state,
-                    cx,
-                )
-                .await;
+                let workspace_failed_to_open =
+                    open_local_workspace(workspace_paths, open_options, responses, &app_state, cx)
+                        .await;
 
                 if workspace_failed_to_open {
                     errored = true
@@ -986,47 +799,19 @@ async fn open_workspaces(
 }
 
 async fn open_local_workspace(
-    mut workspace_paths: Vec<String>,
-    diff_paths: Vec<[String; 2]>,
-    diff_all: bool,
+    workspace_paths: Vec<String>,
     open_options: workspace::OpenOptions,
-    cwd: Option<PathBuf>,
     responses: &dyn CliResponseSink,
     app_state: &Arc<AppState>,
     cx: &mut AsyncApp,
 ) -> bool {
     let user_provided_paths = !workspace_paths.is_empty();
 
-    // When only diff paths are provided (no regular paths), add the CLI's
-    // working directory so the workspace opens with the right context.
-    // Note: must use the CLI process's cwd (forwarded via `cli_cwd`), not
-    // `std::env::current_dir()`, since the CodeCraft app process's cwd is typically
-    // `/` on macOS bundles or the launch dir of an already-running instance.
-    if !user_provided_paths
-        && !diff_paths.is_empty()
-        && let Some(cwd) = cwd
-    {
-        // Avoid adding cwd as a root to the focused window with `--add`.
-        // Without a focused local window, retain cwd for workspace matching.
-        let add_to_active_window = open_options.workspace_matching
-            == workspace::WorkspaceMatching::MatchSubdirectory
-            && cx.update(|cx| {
-                let active_window = cx.active_window();
-                workspace::workspace_windows_for_location(&SerializedWorkspaceLocation::Local, cx)
-                    .any(|window| Some(window.into()) == active_window)
-            });
-        if !add_to_active_window {
-            workspace_paths.push(cwd.to_string_lossy().to_string());
-        }
-    }
-
     let paths_with_position =
         derive_paths_with_position(app_state.fs.as_ref(), workspace_paths).await;
 
     let (workspace, items) = match open_paths_with_positions(
         &paths_with_position,
-        &diff_paths,
-        diff_all,
         app_state.clone(),
         open_options.clone(),
         cx,
@@ -1056,7 +841,7 @@ async fn open_local_workspace(
     // If --wait flag is used with no paths, or a directory, then wait until
     // the entire workspace is closed.
     if open_options.wait {
-        let mut wait_for_window_close = paths_with_position.is_empty() && diff_paths.is_empty();
+        let mut wait_for_window_close = paths_with_position.is_empty();
         if user_provided_paths {
             for path_with_position in &paths_with_position {
                 if app_state.fs.is_dir(&path_with_position.path).await {
@@ -1808,158 +1593,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn test_parse_git_commit_url(cx: &mut TestAppContext) {
-        let _app_state = init_test(cx);
-
-        // Test basic git commit URL
-        let request = cx.update(|cx| {
-            OpenRequest::parse(
-                RawOpenRequest {
-                    urls: vec!["codecraft://git/commit/abc123?repo=path/to/repo".into()],
-                    ..Default::default()
-                },
-                cx,
-            )
-            .unwrap()
-        });
-
-        match request.kind.unwrap() {
-            OpenRequestKind::GitCommit { sha } => {
-                assert_eq!(sha, "abc123");
-            }
-            _ => panic!("expected GitCommit variant"),
-        }
-        // Verify path was added to open_paths for workspace routing
-        assert_eq!(request.open_paths, vec!["path/to/repo"]);
-
-        // Test with URL encoded path
-        let request = cx.update(|cx| {
-            OpenRequest::parse(
-                RawOpenRequest {
-                    urls: vec!["codecraft://git/commit/def456?repo=path%20with%20spaces".into()],
-                    ..Default::default()
-                },
-                cx,
-            )
-            .unwrap()
-        });
-
-        match request.kind.unwrap() {
-            OpenRequestKind::GitCommit { sha } => {
-                assert_eq!(sha, "def456");
-            }
-            _ => panic!("expected GitCommit variant"),
-        }
-        assert_eq!(request.open_paths, vec!["path with spaces"]);
-
-        let request = cx.update(|cx| {
-            OpenRequest::parse(
-                RawOpenRequest {
-                    urls: vec!["codecraft://git/commit/HEAD~1?repo=path/to/repo".into()],
-                    ..Default::default()
-                },
-                cx,
-            )
-            .unwrap()
-        });
-
-        match request.kind.unwrap() {
-            OpenRequestKind::GitCommit { sha } => {
-                assert_eq!(sha, "HEAD~1");
-            }
-            _ => panic!("expected GitCommit variant"),
-        }
-
-        let request = cx.update(|cx| {
-            OpenRequest::parse(
-                RawOpenRequest {
-                    urls: vec!["codecraft://git/commit/topic%231?repo=path/to/repo".into()],
-                    ..Default::default()
-                },
-                cx,
-            )
-            .unwrap()
-        });
-
-        match request.kind.unwrap() {
-            OpenRequestKind::GitCommit { sha } => {
-                assert_eq!(sha, "topic#1");
-            }
-            _ => panic!("expected GitCommit variant"),
-        }
-
-        // Test with empty path
-        cx.update(|cx| {
-            assert!(
-                OpenRequest::parse(
-                    RawOpenRequest {
-                        urls: vec!["codecraft://git/commit/abc123?repo=".into()],
-                        ..Default::default()
-                    },
-                    cx,
-                )
-                .unwrap_err()
-                .to_string()
-                .contains("missing repo")
-            );
-        });
-
-        cx.update(|cx| {
-            assert!(
-                OpenRequest::parse(
-                    RawOpenRequest {
-                        urls: vec![
-                            "codecraft://git/commit/--output=/tmp/victim.txt?repo=path/to/repo"
-                                .into()
-                        ],
-                        ..Default::default()
-                    },
-                    cx,
-                )
-                .unwrap_err()
-                .to_string()
-                .contains("revision cannot start with '-'")
-            );
-        });
-
-        cx.update(|cx| {
-            assert!(
-                OpenRequest::parse(
-                    RawOpenRequest {
-                        urls: vec![
-                            "codecraft://git/commit/%2D-output=/tmp/victim.txt?repo=path/to/repo"
-                                .into()
-                        ],
-                        ..Default::default()
-                    },
-                    cx,
-                )
-                .unwrap_err()
-                .to_string()
-                .contains("revision cannot start with '-'")
-            );
-        });
-
-        // Test error case: missing SHA
-        let result = cx.update(|cx| {
-            OpenRequest::parse(
-                RawOpenRequest {
-                    urls: vec!["codecraft://git/commit/abc123?foo=bar".into()],
-                    ..Default::default()
-                },
-                cx,
-            )
-        });
-        assert!(result.is_err());
-        assert!(
-            result
-                .unwrap_err()
-                .to_string()
-                .contains("missing repo query parameter")
-        );
-    }
-
-    #[gpui::test]
     async fn test_open_workspace_with_directory(cx: &mut TestAppContext) {
         let app_state = init_test(cx);
 
@@ -2051,13 +1684,10 @@ mod tests {
             move |mut cx| async move {
                 let errored = open_local_workspace(
                     workspace_paths,
-                    vec![],
-                    false,
                     workspace::OpenOptions {
                         wait: true,
                         ..Default::default()
                     },
-                    None,
                     &response_sink,
                     &app_state,
                     &mut cx,
@@ -2230,68 +1860,6 @@ mod tests {
         }
     }
 
-    #[gpui::test]
-    async fn test_add_diff_does_not_add_cwd_to_focused_workspace(cx: &mut TestAppContext) {
-        let app_state = init_test(cx);
-        app_state
-            .fs
-            .as_fake()
-            .insert_tree(
-                path!("/root"),
-                json!({ "project": {}, "cwd": { "before": "old", "after": "new" } }),
-            )
-            .await;
-        open_workspace_file(
-            path!("/root/project"),
-            Default::default(),
-            app_state.clone(),
-            cx,
-        )
-        .await;
-        let window = cx
-            .windows()
-            .pop()
-            .and_then(|window| window.downcast::<MultiWorkspace>())
-            .expect("workspace window");
-        window
-            .update(cx, |_, window, _| window.activate_window())
-            .expect("window exists");
-
-        let errored = open_local_workspace(
-            vec![],
-            vec![[
-                path!("/root/cwd/before").into(),
-                path!("/root/cwd/after").into(),
-            ]],
-            false,
-            workspace::OpenOptions {
-                workspace_matching: workspace::WorkspaceMatching::MatchSubdirectory,
-                ..Default::default()
-            },
-            Some(PathBuf::from(path!("/root/cwd"))),
-            &DiscardResponseSink,
-            &app_state,
-            &mut cx.to_async(),
-        )
-        .await;
-
-        assert!(!errored);
-        assert_eq!(cx.windows().len(), 1);
-        window
-            .update(cx, |multi_workspace, _, cx| {
-                let workspace = multi_workspace.workspace().read(cx);
-                assert_eq!(workspace.items(cx).count(), 1);
-                let roots = workspace
-                    .project()
-                    .read(cx)
-                    .visible_worktrees(cx)
-                    .map(|worktree| worktree.read(cx).abs_path().to_path_buf())
-                    .collect::<Vec<_>>();
-                assert_eq!(roots, vec![PathBuf::from(path!("/root/project"))]);
-            })
-            .expect("window exists");
-    }
-
     async fn open_workspace_file(
         path: &str,
         open_options: workspace::OpenOptions,
@@ -2306,10 +1874,7 @@ mod tests {
             .spawn(|mut cx| async move {
                 open_local_workspace(
                     workspace_paths,
-                    vec![],
-                    false,
                     open_options,
-                    None,
                     &response_sink,
                     &app_state,
                     &mut cx,
@@ -2377,10 +1942,7 @@ mod tests {
                 |mut cx| async move {
                     open_local_workspace(
                         workspace_paths,
-                        vec![],
-                        false,
                         workspace::OpenOptions::default(),
-                        None,
                         &response_sink,
                         &app_state,
                         &mut cx,
@@ -2409,13 +1971,10 @@ mod tests {
                     let response_sink = DiscardResponseSink;
                     open_local_workspace(
                         workspace_paths_reuse,
-                        vec![],
-                        false,
                         workspace::OpenOptions {
                             requesting_window: Some(window_to_replace),
                             ..Default::default()
                         },
-                        None,
                         &response_sink,
                         &app_state,
                         &mut cx,
@@ -2426,84 +1985,6 @@ mod tests {
             .await;
 
         assert!(!errored_reuse);
-    }
-
-    #[gpui::test]
-    fn test_parse_git_clone_url(cx: &mut TestAppContext) {
-        let _app_state = init_test(cx);
-
-        let request = cx.update(|cx| {
-            OpenRequest::parse(
-                RawOpenRequest {
-                    urls: vec![
-                        "codecraft://git/clone/?repo=https://github.com/zed-industries/zed.git"
-                            .into(),
-                    ],
-                    ..Default::default()
-                },
-                cx,
-            )
-            .unwrap()
-        });
-
-        match request.kind {
-            Some(OpenRequestKind::GitClone { repo_url }) => {
-                assert_eq!(repo_url, "https://github.com/zed-industries/zed.git");
-            }
-            _ => panic!("Expected GitClone kind"),
-        }
-    }
-
-    #[gpui::test]
-    fn test_parse_git_clone_url_without_slash(cx: &mut TestAppContext) {
-        let _app_state = init_test(cx);
-
-        let request = cx.update(|cx| {
-            OpenRequest::parse(
-                RawOpenRequest {
-                    urls: vec![
-                        "codecraft://git/clone?repo=https://github.com/zed-industries/zed.git"
-                            .into(),
-                    ],
-                    ..Default::default()
-                },
-                cx,
-            )
-            .unwrap()
-        });
-
-        match request.kind {
-            Some(OpenRequestKind::GitClone { repo_url }) => {
-                assert_eq!(repo_url, "https://github.com/zed-industries/zed.git");
-            }
-            _ => panic!("Expected GitClone kind"),
-        }
-    }
-
-    #[gpui::test]
-    fn test_parse_git_clone_url_with_encoding(cx: &mut TestAppContext) {
-        let _app_state = init_test(cx);
-
-        let request = cx.update(|cx| {
-            OpenRequest::parse(
-                RawOpenRequest {
-                    urls: vec![
-                        "codecraft://git/clone/?repo=https%3A%2F%2Fgithub.com%2Fzed-industries%2Fzed.git"
-                            .into(),
-                    ],
-                    ..Default::default()
-                },
-                cx,
-            )
-            .unwrap()
-        });
-
-        match request.kind {
-            Some(OpenRequestKind::GitClone { repo_url }) => {
-                assert_eq!(repo_url, "https://github.com/zed-industries/zed.git");
-            }
-            _ => panic!("Expected GitClone kind"),
-        }
     }
 
     #[gpui::test]
@@ -2561,10 +2042,7 @@ mod tests {
                     let response_sink = DiscardResponseSink;
                     open_local_workspace(
                         workspace_paths_1,
-                        Vec::new(),
-                        false,
                         workspace::OpenOptions::default(),
-                        None,
                         &response_sink,
                         &app_state,
                         &mut cx,
@@ -2586,13 +2064,10 @@ mod tests {
                     let response_sink = DiscardResponseSink;
                     open_local_workspace(
                         workspace_paths_2,
-                        Vec::new(),
-                        false,
                         workspace::OpenOptions {
                             workspace_matching: workspace::WorkspaceMatching::None, // Force new window
                             ..Default::default()
                         },
-                        None,
                         &response_sink,
                         &app_state,
                         &mut cx,
@@ -2633,13 +2108,10 @@ mod tests {
                     let response_sink = DiscardResponseSink;
                     open_local_workspace(
                         workspace_paths_add,
-                        Vec::new(),
-                        false,
                         workspace::OpenOptions {
                             workspace_matching: workspace::WorkspaceMatching::MatchSubdirectory, // --add flag
                             ..Default::default()
                         },
-                        None,
                         &response_sink,
                         &app_state,
                         &mut cx,
@@ -2698,13 +2170,10 @@ mod tests {
                     let response_sink = DiscardResponseSink;
                     open_local_workspace(
                         vec![path!("/project").to_owned()],
-                        vec![],
-                        false,
                         workspace::OpenOptions {
                             open_in_dev_container: true,
                             ..Default::default()
                         },
-                        None,
                         &response_sink,
                         &app_state,
                         &mut cx,
@@ -2754,13 +2223,10 @@ mod tests {
                     let response_sink = DiscardResponseSink;
                     open_local_workspace(
                         vec![path!("/project").to_owned()],
-                        vec![],
-                        false,
                         workspace::OpenOptions {
                             open_in_dev_container: true,
                             ..Default::default()
                         },
-                        None,
                         &response_sink,
                         &app_state,
                         &mut cx,
@@ -2796,15 +2262,12 @@ mod tests {
         CliRequest::Open {
             paths,
             urls: vec![],
-            diff_paths: vec![],
-            diff_all: false,
             wsl: None,
             wait: false,
             open_behavior,
             env: None,
             user_data_dir: None,
             dev_container: false,
-            cwd: None,
         }
     }
 
@@ -2815,15 +2278,12 @@ mod tests {
         CliRequest::Open {
             paths: vec![],
             urls,
-            diff_paths: vec![],
-            diff_all: false,
             wsl: None,
             wait: false,
             open_behavior,
             env: None,
             user_data_dir: None,
             dev_container: false,
-            cwd: None,
         }
     }
 
