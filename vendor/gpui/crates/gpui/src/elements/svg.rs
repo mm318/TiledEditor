@@ -153,7 +153,7 @@ impl Element for Svg {
             cx,
             |style, window, cx| {
                 let center = bounds.center();
-                let scale_factor = window.scale_factor();
+                let scale_factor = window.paint_scale_factor();
                 let animation = self
                     .transformation
                     .filter(|timed| timed.is_animated() && !cx.reduce_motion())

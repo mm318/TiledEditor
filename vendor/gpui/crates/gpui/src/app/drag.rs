@@ -106,7 +106,7 @@ impl App {
     pub(crate) fn prepaint_drag_preview(&mut self, window: &mut Window) -> Option<AnyElement> {
         self.with_active_drag_hidden(|drag, cx| {
             let mut element = drag.view.clone().into_any_element();
-            let offset = window.mouse_position() - drag.cursor_offset;
+            let offset = window.window_mouse_position() - drag.cursor_offset;
             element.prepaint_as_root(offset, AvailableSpace::min_size(), window, cx);
             element
         })

@@ -210,8 +210,8 @@ pub use interactive::{
     KeyboardButton, KeyboardClickEvent, LongPressEvent, ModifiersChangedEvent, MouseButton,
     MouseClickEvent, MouseDownEvent, MouseEvent, MouseExitEvent, MouseMoveEvent,
     MousePressureEvent, MouseUpEvent, NavigationDirection, PinchEvent, PlatformInput,
-    PressureStage, ScrollDelta, ScrollEvent, ScrollSource, TouchClickEvent, TouchDragEvent,
-    TouchEvent, TouchId, TouchPhase,
+    PressureStage, ScrollDelta, ScrollEvent, ScrollSource, SwipeEvent, TouchClickEvent,
+    TouchDragEvent, TouchEvent, TouchId, TouchPhase,
 };
 pub use keymap::{
     BindingIndex, ContextEntry, KeyBinding, KeyBindingContextPredicate, KeyBindingMetaIndex,
@@ -330,10 +330,10 @@ pub use window::DebugBelow;
 pub use window::{
     A11ySubtreeBuilder, AnyWindowHandle, ArenaClearNeeded, DEFAULT_ADDITIONAL_WINDOW_SIZE,
     DEFAULT_WINDOW_SIZE, DismissEvent, DispatchEventResult, DispatchPhase, ElementId,
-    FallbackPromptRenderer, FocusOutEvent, Focusable, Hitbox, HitboxBehavior, ManagedView,
-    NativeView, PaintQuad, PendingInputStatus, PendingInputTimeoutStatus, Prompt, PromptHandle,
-    PromptResponse, RenderablePromptHandle, TooltipId, Window, WindowControlArea, WindowHandle,
-    WindowId, fallback_prompt_renderer, fill, outline, quad,
+    ElementTransform, FallbackPromptRenderer, FocusOutEvent, Focusable, Hitbox, HitboxBehavior,
+    ManagedView, NativeView, PaintQuad, PendingInputStatus, PendingInputTimeoutStatus, Prompt,
+    PromptHandle, PromptResponse, RenderablePromptHandle, TooltipId, TransformId, Window,
+    WindowControlArea, WindowHandle, WindowId, fallback_prompt_renderer, fill, outline, quad,
 };
 
 #[cfg(not(target_family = "wasm"))]

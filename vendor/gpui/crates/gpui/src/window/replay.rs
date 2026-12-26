@@ -1,7 +1,7 @@
 use crate::window::{PaintIndex, PrepaintStateIndex};
 use crate::{
     AnyElement, App, AvailableSpace, Bounds, ContentMask, EntityId, GlobalElementId, Pixels, Size,
-    TextStyle, Window,
+    TextStyle, TransformId, Window,
 };
 use gpui_util::collections::FxHashSet;
 use std::{mem, ops::Range};
@@ -31,23 +31,29 @@ struct ViewCacheKey {
     text_style: TextStyle,
     rem_size: Pixels,
     opacity: f32,
+    transform: Option<TransformId>,
+    transform_scale: f32,
 }
 
 impl ViewCacheKey {
     /// Compare opacity by bits so that a NaN opacity still matches itself.
-    fn matches(&self, other: &Self) -> bool {
+    fn matches(&self, other: &Self, is_transform_settled: bool) -> bool {
         let Self {
             bounds,
             content_mask,
             text_style,
             rem_size,
             opacity,
+            transform,
+            transform_scale,
         } = self;
         *bounds == other.bounds
             && *content_mask == other.content_mask
             && *text_style == other.text_style
             && *rem_size == other.rem_size
             && opacity.to_bits() == other.opacity.to_bits()
+            && *transform == other.transform
+            && (!is_transform_settled || *transform_scale == other.transform_scale)
     }
 }
 
@@ -82,12 +88,19 @@ impl Window {
                         text_style: window.text_style(),
                         rem_size: window.rem_size(),
                         opacity: window.element_opacity(),
+                        transform: window.active_transform_id(),
+                        transform_scale: window.transform_scale(),
                     };
+                    let is_transform_settled = window
+                        .active_transform
+                        .is_none_or(|active| active.transform.settled);
 
                     if let Some(mut recording) = recording
                         && let ViewPaint::Recorded { frame, range } = recording.paint
                         && frame == window.rendered_frame.generation
-                        && recording.cache_key.matches(&cache_key)
+                        && recording
+                            .cache_key
+                            .matches(&cache_key, is_transform_settled)
                         && !window.dirty_views.contains(&entity_id)
                         && !window.refreshing
                     {

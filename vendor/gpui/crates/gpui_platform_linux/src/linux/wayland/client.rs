@@ -46,7 +46,7 @@ use wayland_protocols::ext::background_effect::v1::client::{
     ext_background_effect_manager_v1, ext_background_effect_surface_v1,
 };
 use wayland_protocols::wp::pointer_gestures::zv1::client::{
-    zwp_pointer_gesture_pinch_v1, zwp_pointer_gestures_v1,
+    zwp_pointer_gesture_pinch_v1, zwp_pointer_gesture_swipe_v1, zwp_pointer_gestures_v1,
 };
 use wayland_protocols::wp::primary_selection::zv1::client::zwp_primary_selection_offer_v1::{
     self, ZwpPrimarySelectionOfferV1,
@@ -367,6 +367,7 @@ pub(crate) struct WaylandClientState {
     wl_pointer: Option<wl_pointer::WlPointer>,
     pinch_gesture: Option<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1>,
     pinch_scale: f32,
+    swipe_gesture: Option<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1>,
     wl_keyboard: Option<wl_keyboard::WlKeyboard>,
     cursor_shape_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
     data_device: Option<wl_data_device::WlDataDevice>,
@@ -1074,6 +1075,7 @@ impl WaylandConnection {
             wl_keyboard: None,
             pinch_gesture: None,
             pinch_scale: 1.0,
+            swipe_gesture: None,
             cursor_shape_device: None,
             data_device,
             primary_selection,
@@ -2036,6 +2038,11 @@ impl Dispatch<wl_seat::WlSeat, ()> for WaylandClientStatePtr {
                         gesture_manager.get_pinch_gesture(&pointer, qh, ())
                     },
                 );
+                state.swipe_gesture = state
+                    .globals
+                    .gesture_manager
+                    .as_ref()
+                    .map(|gesture_manager| gesture_manager.get_swipe_gesture(&pointer, qh, ()));
 
                 if let Some(wl_pointer) = &state.wl_pointer {
                     wl_pointer.release();
@@ -2876,6 +2883,46 @@ impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()>
             }
             _ => {}
         }
+    }
+}
+
+impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()>
+    for WaylandClientStatePtr
+{
+    fn event(
+        this: &mut Self,
+        _: &zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1,
+        event: <zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1 as Proxy>::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let (phase, delta) = match event {
+            zwp_pointer_gesture_swipe_v1::Event::Begin { .. } => {
+                (TouchPhase::Started, Point::default())
+            }
+            zwp_pointer_gesture_swipe_v1::Event::Update { dx, dy, .. } => {
+                (TouchPhase::Moved, point(px(dx as f32), px(dy as f32)))
+            }
+            zwp_pointer_gesture_swipe_v1::Event::End { .. } => {
+                (TouchPhase::Ended, Point::default())
+            }
+            _ => return,
+        };
+
+        let client = this.get_client();
+        let state = client.borrow();
+        let Some(window) = state.mouse_focused_window.clone() else {
+            return;
+        };
+        let input = PlatformInput::Swipe(gpui::SwipeEvent {
+            position: state.mouse_location.unwrap_or_default(),
+            delta,
+            modifiers: state.modifiers,
+            phase,
+        });
+        drop(state);
+        window.handle_input(input);
     }
 }
 

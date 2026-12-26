@@ -3267,6 +3267,7 @@ extern "C" fn handle_view_event(this: &AnyObject, _: Sel, native_event: *mut Any
                 | PlatformInput::MouseExited(_)
                 | PlatformInput::Scroll(_)
                 | PlatformInput::Pinch(_)
+                | PlatformInput::Swipe(_)
         ) {
             lock.cursor_visible.store(true, Ordering::Relaxed);
         }

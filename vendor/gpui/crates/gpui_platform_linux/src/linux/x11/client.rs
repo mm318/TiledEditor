@@ -1488,6 +1488,15 @@ impl X11Client {
                     reset_pointer_device_scroll_positions(pointer);
                 }
             }
+            Event::XinputGestureSwipeBegin(event) => {
+                self.handle_swipe(event, gpui::TouchPhase::Started)?;
+            }
+            Event::XinputGestureSwipeUpdate(event) => {
+                self.handle_swipe(event, gpui::TouchPhase::Moved)?;
+            }
+            Event::XinputGestureSwipeEnd(event) => {
+                self.handle_swipe(event, gpui::TouchPhase::Ended)?;
+            }
             Event::XinputGesturePinchBegin(event) => {
                 let window = self.get_window(event.event)?;
                 let mut state = self.0.borrow_mut();
@@ -1549,6 +1558,29 @@ impl X11Client {
             _ => {}
         };
 
+        Some(())
+    }
+
+    /// The begin and end events of a swipe have the same type as its updates.
+    fn handle_swipe(
+        &self,
+        event: xinput::GestureSwipeUpdateEvent,
+        phase: gpui::TouchPhase,
+    ) -> Option<()> {
+        let window = self.get_window(event.event)?;
+        let mut state = self.0.borrow_mut();
+        let modifiers = modifiers_from_xinput_info(event.mods);
+        state.modifiers = modifiers;
+        let scale_factor = state.scale_factor;
+        drop(state);
+        // These are FP16.16 values in device pixels.
+        let to_pixels = |value: i32| px(value as f32 / 65536.0 / scale_factor);
+        window.handle_input(PlatformInput::Swipe(gpui::SwipeEvent {
+            position: point(to_pixels(event.event_x), to_pixels(event.event_y)),
+            delta: point(to_pixels(event.delta_x), to_pixels(event.delta_y)),
+            modifiers,
+            phase,
+        }));
         Some(())
     }
 

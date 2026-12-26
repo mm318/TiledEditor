@@ -2262,6 +2262,7 @@ pub struct PlatformInputHandler {
     cx: AsyncWindowContext,
     handler: Box<dyn InputHandler>,
     focus_id: Option<crate::FocusId>,
+    transform: Option<crate::TransformId>,
 }
 
 #[expect(missing_docs)]
@@ -2278,7 +2279,26 @@ impl PlatformInputHandler {
             cx,
             handler,
             focus_id: None,
+            transform: None,
         }
+    }
+
+    /// Sets the transformed subtree the handler is in. The platform uses window coordinates.
+    pub(crate) fn with_transform(mut self, transform: Option<crate::TransformId>) -> Self {
+        self.transform = transform;
+        self
+    }
+
+    fn handler_bounds_for_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Bounds<Pixels>> {
+        window.with_rendered_transform(self.transform, |window, _| {
+            let bounds = self.handler.bounds_for_range(range_utf16, window, cx)?;
+            Some(window.bounds_to_window(bounds))
+        })
     }
 
     pub(crate) fn with_focus(mut self, focus_id: crate::FocusId) -> Self {
@@ -2372,8 +2392,8 @@ impl PlatformInputHandler {
     }
 
     pub fn bounds_for_range(&mut self, range_utf16: Range<usize>) -> Option<Bounds<Pixels>> {
-        self.cx
-            .update(|window, cx| self.handler.bounds_for_range(range_utf16, window, cx))
+        let mut cx = self.cx.clone();
+        cx.update(|window, cx| self.handler_bounds_for_range(range_utf16, window, cx))
             .ok()
             .flatten()
     }
@@ -2381,8 +2401,13 @@ impl PlatformInputHandler {
     pub fn selection_bounds_for_range(&mut self, range_utf16: Range<usize>) -> Vec<Bounds<Pixels>> {
         self.cx
             .update(|window, cx| {
-                self.handler
-                    .selection_bounds_for_range(range_utf16, window, cx)
+                window.with_rendered_transform(self.transform, |window, _| {
+                    self.handler
+                        .selection_bounds_for_range(range_utf16, window, cx)
+                        .into_iter()
+                        .map(|bounds| window.bounds_to_window(bounds))
+                        .collect()
+                })
             })
             .unwrap_or_default()
     }
@@ -2441,7 +2466,7 @@ impl PlatformInputHandler {
         let marked_range = self.handler.marked_text_range(window, cx);
         let selection = self.handler.selected_text_range(true, window, cx)?;
         Self::compute_ime_candidate_bounds(marked_range, &selection, |range| {
-            self.handler.bounds_for_range(range, window, cx)
+            self.handler_bounds_for_range(range, window, cx)
         })
     }
 
@@ -2456,7 +2481,13 @@ impl PlatformInputHandler {
     #[allow(unused)]
     pub fn character_index_for_point(&mut self, point: Point<Pixels>) -> Option<usize> {
         self.cx
-            .update(|window, cx| self.handler.character_index_for_point(point, window, cx))
+            .update(|window, cx| {
+                window.with_rendered_transform(self.transform, |window, transform| {
+                    let point =
+                        transform.map_or(point, |transform| transform.point_to_local(point));
+                    self.handler.character_index_for_point(point, window, cx)
+                })
+            })
             .ok()
             .flatten()
     }
@@ -2474,7 +2505,12 @@ impl PlatformInputHandler {
     /// See [`InputHandler::element_bounds`].
     pub fn element_bounds(&mut self) -> Option<Bounds<Pixels>> {
         self.cx
-            .update(|window, cx| self.handler.element_bounds(window, cx))
+            .update(|window, cx| {
+                window.with_rendered_transform(self.transform, |window, _| {
+                    let bounds = self.handler.element_bounds(window, cx)?;
+                    Some(window.bounds_to_window(bounds))
+                })
+            })
             .ok()
             .flatten()
     }

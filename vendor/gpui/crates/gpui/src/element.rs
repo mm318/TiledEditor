@@ -451,6 +451,7 @@ impl<E: Element> Drawable<E> {
                             let node_id = global_id.accesskit_node_id();
                             let mut node = accesskit::Node::new(role);
                             let scale = window.scale_factor();
+                            let bounds = window.bounds_to_window(bounds);
                             node.set_bounds(accesskit::Rect {
                                 x0: (bounds.origin.x.0 * scale) as f64,
                                 y0: (bounds.origin.y.0 * scale) as f64,

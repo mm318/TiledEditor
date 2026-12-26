@@ -84,6 +84,7 @@ mod prompts;
 mod replay;
 mod style;
 mod tab_stop;
+mod transform;
 
 pub use a11y::A11ySubtreeBuilder;
 use focus::AnyWindowFocusListener;
@@ -94,6 +95,9 @@ use native_view::NativeViewState;
 #[cfg(debug_assertions)]
 pub use style::DebugBelow;
 use tab_stop::TabStopMap;
+use transform::ActiveTransform;
+pub use transform::{ElementTransform, TransformId};
+pub(crate) use transform::{ReplayTransform, SceneTransform};
 
 use self::a11y::A11y;
 #[cfg(not(target_family = "wasm"))]
@@ -601,6 +605,8 @@ pub struct Hitbox {
     pub content_mask: ContentMask<Pixels>,
     /// Flags that specify hitbox behavior.
     pub behavior: HitboxBehavior,
+    /// The transformed subtree the hitbox is in, whose coordinates its bounds are in.
+    pub transform: Option<TransformId>,
 }
 
 impl Hitbox {
@@ -627,7 +633,9 @@ impl Hitbox {
     /// Checks whether this hitbox would be hovered at `position`, regardless of the current input
     /// modality or mouse position.
     pub fn is_hovered_at(&self, position: Point<Pixels>, window: &Window) -> bool {
-        let hit_test = window.rendered_frame.hit_test(position);
+        let hit_test = window
+            .rendered_frame
+            .hit_test(window.point_to_window(position));
         hit_test
             .ids
             .iter()
@@ -717,7 +725,9 @@ impl TooltipId {
             .as_ref()
             .is_some_and(|tooltip_bounds| {
                 tooltip_bounds.id == *self
-                    && tooltip_bounds.bounds.contains(&window.mouse_position())
+                    && tooltip_bounds
+                        .bounds
+                        .contains(&window.window_mouse_position())
             })
     }
 }
@@ -731,6 +741,7 @@ pub(crate) struct TooltipBounds {
 pub(crate) struct TooltipRequest {
     id: TooltipId,
     tooltip: AnyTooltip,
+    transform: Option<TransformId>,
 }
 
 /// The ids of the elements being drawn, root first, with the hash of every
@@ -786,6 +797,7 @@ pub(crate) struct DeferredDraw {
     text_style_stack: Vec<TextStyleRefinement>,
     content_mask: Option<ContentMask<Pixels>>,
     rem_size: Pixels,
+    transform: Option<TransformId>,
     element: Option<AnyElement>,
     absolute_offset: Point<Pixels>,
     prepaint_range: Range<PrepaintStateIndex>,
@@ -805,6 +817,9 @@ pub(crate) struct Frame {
     dispatch_tree: DispatchTree,
     pub(crate) scene: Scene,
     pub(crate) hitboxes: Vec<Hitbox>,
+    transforms: FxHashMap<TransformId, ElementTransform>,
+    /// The keys of `transforms` in the order they were added, for replaying a range of them.
+    transform_ids: Vec<TransformId>,
     deferred_hitbox_range: Range<usize>,
     deferred_hitbox_order: Vec<Range<usize>>,
     native_view_hitboxes: Vec<(NativeViewId, usize)>,
@@ -828,6 +843,7 @@ pub(crate) struct Frame {
 #[derive(Clone, Default)]
 struct PrepaintStateIndex {
     hitboxes_index: usize,
+    transforms_index: usize,
     native_view_hitboxes_index: usize,
     tooltips_index: usize,
     deferred_draws_index: usize,
@@ -867,6 +883,7 @@ impl PrepaintCheckpoint {
 
         let PrepaintStateIndex {
             hitboxes_index,
+            transforms_index,
             native_view_hitboxes_index,
             tooltips_index,
             deferred_draws_index,
@@ -876,6 +893,7 @@ impl PrepaintCheckpoint {
         } = index;
         let frame = &mut window.next_frame;
         frame.hitboxes.truncate(hitboxes_index);
+        frame.truncate_transforms(transforms_index);
         frame
             .native_view_hitboxes
             .truncate(native_view_hitboxes_index);
@@ -922,6 +940,8 @@ impl Frame {
             dispatch_tree,
             scene: Scene::default(),
             hitboxes: Vec::new(),
+            transforms: FxHashMap::default(),
+            transform_ids: Vec::new(),
             deferred_hitbox_range: 0..0,
             deferred_hitbox_order: Vec::new(),
             native_view_hitboxes: Vec::new(),
@@ -957,6 +977,8 @@ impl Frame {
         self.cursor_styles.clear();
         self.painted_images.clear();
         self.hitboxes.clear();
+        self.transforms.clear();
+        self.transform_ids.clear();
         self.deferred_hitbox_range = 0..0;
         self.deferred_hitbox_order.clear();
         self.native_view_hitboxes.clear();
@@ -995,7 +1017,7 @@ impl Frame {
 
     pub(crate) fn hit_test(&self, position: Point<Pixels>) -> HitTest {
         if self.deferred_hitbox_order.is_empty() {
-            return Self::hit_test_in_order(position, self.hitboxes.iter().rev());
+            return self.hit_test_in_order(position, self.hitboxes.iter().rev());
         }
 
         let range = &self.deferred_hitbox_range;
@@ -1009,16 +1031,34 @@ impl Frame {
             .rev()
             .chain(deferred)
             .chain(self.hitboxes[..range.start].iter().rev());
-        Self::hit_test_in_order(position, hitboxes)
+        self.hit_test_in_order(position, hitboxes)
     }
 
     fn hit_test_in_order<'a>(
+        &self,
         position: Point<Pixels>,
         hitboxes: impl Iterator<Item = &'a Hitbox>,
     ) -> HitTest {
         let mut set_hover_hitbox_count = false;
         let mut hit_test = HitTest::default();
+        let window_position = position;
+        let mut position = Some(window_position);
+        let mut transform = None;
         for hitbox in hitboxes {
+            if hitbox.transform != transform {
+                transform = hitbox.transform;
+                position = match transform {
+                    None => Some(window_position),
+                    Some(id) => self
+                        .transforms
+                        .get(&id)
+                        .filter(|transform| transform.clip.contains(&window_position))
+                        .map(|transform| transform.point_to_local(window_position)),
+                };
+            }
+            let Some(position) = position else {
+                continue;
+            };
             let bounds = hitbox.bounds.intersect(&hitbox.content_mask.bounds);
             if bounds.contains(&position) {
                 hit_test.ids.push(hitbox.id);
@@ -1438,6 +1478,8 @@ pub struct Window {
     sprite_atlas: Arc<dyn PlatformAtlas>,
     image_atlas_cache: WindowImageAtlasCache,
     last_atlas_scale_factor: f32,
+    /// The scales of transformed text that the atlas is known to be limited to.
+    settled_glyph_scales: Option<Vec<f32>>,
     text_system: Rc<WindowTextSystem>,
     glyph_cache: WindowGlyphCache,
     text_rendering_mode: Rc<Cell<TextRenderingMode>>,
@@ -1459,6 +1501,7 @@ pub struct Window {
     element_offset_stack: Vec<Point<Pixels>>,
     element_opacity: f32,
     content_mask_stack: Vec<ContentMask<Pixels>>,
+    active_transform: Option<ActiveTransform>,
     requested_autoscroll: Option<Bounds<Pixels>>,
     /// The [`TextInputConfiguration`] most recently forwarded to the platform
     /// window, so that only actual changes are forwarded (reconfiguring a live
@@ -1508,6 +1551,8 @@ pub struct Window {
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
     refreshing: bool,
+    /// Whether the whole window is being redrawn, and not only views in one that is redrawn.
+    refreshing_window: bool,
     pub(crate) activation_observers: SingleSubscriberSet<AnyObserver>,
     focus: Option<FocusId>,
     focus_enabled: bool,
@@ -2663,6 +2708,7 @@ impl Window {
             sprite_atlas,
             image_atlas_cache: WindowImageAtlasCache::new(MAX_INACTIVE_IMAGE_ATLAS_BYTES),
             last_atlas_scale_factor: scale_factor,
+            settled_glyph_scales: Some(Vec::new()),
             text_system,
             glyph_cache: WindowGlyphCache::new(),
             text_rendering_mode: cx.text_rendering_mode.clone(),
@@ -2677,6 +2723,7 @@ impl Window {
             rendered_entity_stack: Vec::new(),
             element_offset_stack: Vec::new(),
             content_mask_stack: Vec::new(),
+            active_transform: None,
             element_opacity: 1.0,
             requested_autoscroll: None,
             last_text_input_configuration: None,
@@ -2722,6 +2769,7 @@ impl Window {
             long_press_timer: None,
             long_press_capture: None,
             refreshing: false,
+            refreshing_window: false,
             activation_observers: SingleSubscriberSet::new(),
             focus: None,
             focus_enabled: true,
@@ -3462,8 +3510,11 @@ impl Window {
     }
 
     /// Returns the size of the drawable area within the window.
+    ///
+    /// Within [`Self::with_transform`], this is in local coordinates. Use
+    /// [`Self::viewport_bounds`] to also find out where the window is in them.
     pub fn viewport_size(&self) -> Size<Pixels> {
-        self.viewport_size
+        self.viewport_bounds().size
     }
 
     /// Returns the platform's visible viewport in window-local logical pixels.
@@ -3787,7 +3838,7 @@ impl Window {
         width: Pixels,
         style: &UnderlineStyle,
     ) -> Bounds<ScaledPixels> {
-        let scale_factor = self.scale_factor();
+        let scale_factor = self.paint_scale_factor();
         let height = if style.wavy {
             self.wave_thickness(style.thickness) * 3.
         } else {
@@ -3873,7 +3924,7 @@ impl Window {
 
     #[inline]
     fn snap_bounds(&self, bounds: Bounds<Pixels>) -> Bounds<ScaledPixels> {
-        let scale_factor = self.scale_factor();
+        let scale_factor = self.paint_scale_factor();
         let left = round_to_device_pixel(bounds.left().0, scale_factor);
         let top = round_to_device_pixel(bounds.top().0, scale_factor);
         let right = round_to_device_pixel(bounds.right().0, scale_factor).max(left);
@@ -3887,13 +3938,16 @@ impl Window {
     /// Rounds half-to-zero but clamps any non-zero input up to 1 dp so thin strokes do not disappear.
     #[inline]
     fn snap_stroke(&self, value: Pixels) -> ScaledPixels {
-        ScaledPixels(round_stroke_to_device_pixel(value.0, self.scale_factor()))
+        ScaledPixels(round_stroke_to_device_pixel(
+            value.0,
+            self.paint_scale_factor(),
+        ))
     }
 
     /// Scales a stroke to device pixels without rounding, for the geometry of a wavy underline.
     #[inline]
     fn wave_thickness(&self, value: Pixels) -> ScaledPixels {
-        value.max(px(0.)).scale(self.scale_factor())
+        value.max(px(0.)).scale(self.paint_scale_factor())
     }
 
     /// Scales `corner_radii` to device pixels. Radii that fit within `size` are clamped to fit
@@ -3906,7 +3960,7 @@ impl Window {
         size: Size<Pixels>,
         snapped_size: Size<ScaledPixels>,
     ) -> Corners<ScaledPixels> {
-        let scale_factor = self.scale_factor();
+        let scale_factor = self.paint_scale_factor();
         let max = size.width.min(size.height) / 2.;
         let snapped_max = snapped_size.width.min(snapped_size.height) / 2.;
         corner_radii.map(|radius| {
@@ -3927,7 +3981,7 @@ impl Window {
     /// Floors the near edge and ceils the far edge, producing a strict superset of the raw region.
     #[inline]
     fn cover_bounds(&self, bounds: Bounds<Pixels>) -> Bounds<ScaledPixels> {
-        let scale_factor = self.scale_factor();
+        let scale_factor = self.paint_scale_factor();
         let left = floor_to_device_pixel(bounds.left().0, scale_factor);
         let top = floor_to_device_pixel(bounds.top().0, scale_factor);
         // Rounding outward would turn an empty region into a 1px strip at
@@ -4001,9 +4055,12 @@ impl Window {
             || cx.has_global_action_listener(action)
     }
 
-    /// The position of the mouse relative to the window.
+    /// The position of the mouse relative to the window, or to the subtree being drawn or
+    /// handling an event if it's within [`Self::with_transform`].
     pub fn mouse_position(&self) -> Point<Pixels> {
-        self.mouse_position
+        self.active_transform.map_or(self.mouse_position, |active| {
+            active.transform.point_to_local(self.mouse_position)
+        })
     }
 
     /// Captures the pointer for the given hitbox. While captured, all mouse move and mouse up
@@ -4089,6 +4146,7 @@ impl Window {
             || self.window_profiler.now(),
         );
         self.requested_autoscroll = None;
+        self.refreshing_window = self.refreshing;
         self.begin_replay_frame();
 
         // Restore the previously-used input handler.
@@ -4126,6 +4184,7 @@ impl Window {
             } else if self.sprite_atlas.take_glyphs_invalidated() {
                 self.glyph_cache.clear();
             }
+            self.evict_unused_glyph_scales();
             self.draw_roots(cx);
             #[cfg(feature = "profiler")]
             {
@@ -4500,8 +4559,10 @@ impl Window {
             // It's possible for an element to have an active tooltip while not being painted (e.g.
             // via the `visible_on_hover` method). Since mouse listeners are not active in this
             // case, instead update the tooltip's visibility here.
-            let is_visible =
-                (tooltip_request.tooltip.check_visible_and_update)(tooltip_bounds, self, cx);
+            let is_visible = self.with_active_transform(tooltip_request.transform, |window| {
+                let tooltip_bounds = window.bounds_to_local(tooltip_bounds);
+                (tooltip_request.tooltip.check_visible_and_update)(tooltip_bounds, window, cx)
+            });
             if !is_visible {
                 continue;
             }
@@ -4565,34 +4626,39 @@ impl Window {
                     )
                 };
                 self.next_frame.dispatch_tree.set_active_node(parent_node);
+                let transform = self.next_frame.deferred_draws[deferred_draw_ix].transform;
 
                 let ((), prepaint_range) = self.capture_prepaint(|window| {
-                    if let Some(mut element) = element {
-                        let content_mask =
-                            window.next_frame.deferred_draws[deferred_draw_ix].content_mask;
-                        let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
-                            window.with_rendered_view(current_view, |window| {
-                                window.with_rem_size(Some(rem_size), |window| {
-                                    window.with_absolute_element_offset(
-                                        absolute_offset,
-                                        |window| {
-                                            window.with_content_mask(content_mask, |window| {
-                                                element.prepaint(window, cx);
-                                            });
-                                        },
-                                    );
+                    window.with_active_transform(transform, |window| {
+                        if let Some(mut element) = element {
+                            let content_mask =
+                                window.next_frame.deferred_draws[deferred_draw_ix].content_mask;
+                            let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
+                                window.with_rendered_view(current_view, |window| {
+                                    window.with_rem_size(Some(rem_size), |window| {
+                                        window.with_absolute_element_offset(
+                                            absolute_offset,
+                                            |window| {
+                                                window.with_content_mask(content_mask, |window| {
+                                                    element.prepaint(window, cx);
+                                                });
+                                            },
+                                        );
+                                    });
                                 });
                             });
-                        });
-                        let deferred_draw = &mut window.next_frame.deferred_draws[deferred_draw_ix];
-                        deferred_draw.accessed_entities = accessed_entities;
-                        deferred_draw.element = Some(element);
-                    } else {
-                        cx.replay_accessed_entities(
-                            &window.next_frame.deferred_draws[deferred_draw_ix].accessed_entities,
-                        );
-                        window.reuse_prepaint(prepaint_range);
-                    }
+                            let deferred_draw =
+                                &mut window.next_frame.deferred_draws[deferred_draw_ix];
+                            deferred_draw.accessed_entities = accessed_entities;
+                            deferred_draw.element = Some(element);
+                        } else {
+                            cx.replay_accessed_entities(
+                                &window.next_frame.deferred_draws[deferred_draw_ix]
+                                    .accessed_entities,
+                            );
+                            window.reuse_prepaint(prepaint_range);
+                        }
+                    })
                 });
                 self.next_frame.deferred_draws[deferred_draw_ix].prepaint_range = prepaint_range;
             }
@@ -4629,21 +4695,23 @@ impl Window {
                 .set_active_node(deferred_draw.parent_node);
 
             let ((), paint_range) = self.capture_paint(|window| {
-                let content_mask = deferred_draw.content_mask;
-                if let Some(element) = deferred_draw.element.as_mut() {
-                    let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
-                        window.with_rendered_view(deferred_draw.current_view, |window| {
-                            window.with_content_mask(content_mask, |window| {
-                                window.with_rem_size(Some(deferred_draw.rem_size), |window| {
-                                    element.paint(window, cx);
-                                });
+                window.with_active_transform(deferred_draw.transform, |window| {
+                    let content_mask = deferred_draw.content_mask;
+                    if let Some(element) = deferred_draw.element.as_mut() {
+                        let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
+                            window.with_rendered_view(deferred_draw.current_view, |window| {
+                                window.with_content_mask(content_mask, |window| {
+                                    window.with_rem_size(Some(deferred_draw.rem_size), |window| {
+                                        element.paint(window, cx);
+                                    });
+                                })
                             })
-                        })
-                    });
-                    deferred_draw.accessed_entities.extend(accessed_entities);
-                } else {
-                    window.reuse_paint(deferred_draw.paint_range.clone());
-                }
+                        });
+                        deferred_draw.accessed_entities.extend(accessed_entities);
+                    } else {
+                        window.reuse_paint(deferred_draw.paint_range.clone());
+                    }
+                })
             });
             deferred_draw.paint_range = paint_range;
         }
@@ -4661,6 +4729,7 @@ impl Window {
     fn prepaint_index(&self) -> PrepaintStateIndex {
         PrepaintStateIndex {
             hitboxes_index: self.next_frame.hitboxes.len(),
+            transforms_index: self.next_frame.transform_ids.len(),
             native_view_hitboxes_index: self.next_frame.native_view_hitboxes.len(),
             tooltips_index: self.next_frame.tooltip_requests.len(),
             deferred_draws_index: self.next_frame.deferred_draws.len(),
@@ -4671,6 +4740,10 @@ impl Window {
     }
 
     fn reuse_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
+        self.next_frame.reuse_transforms(
+            &self.rendered_frame,
+            range.start.transforms_index..range.end.transforms_index,
+        );
         let hitboxes_start = self.next_frame.hitboxes.len();
         self.next_frame.hitboxes.extend(
             self.rendered_frame.hitboxes[range.start.hitboxes_index..range.end.hitboxes_index]
@@ -4719,6 +4792,7 @@ impl Window {
                     text_style_stack: deferred_draw.text_style_stack.clone(),
                     content_mask: deferred_draw.content_mask,
                     rem_size: deferred_draw.rem_size,
+                    transform: deferred_draw.transform,
                     priority: deferred_draw.priority,
                     element: None,
                     absolute_offset: deferred_draw.absolute_offset,
@@ -4789,9 +4863,11 @@ impl Window {
 
         self.text_system
             .reuse_layouts(range.start.line_layout_index..range.end.line_layout_index);
-        self.next_frame.scene.replay(
+        let replay_transform = self.replay_transform();
+        self.next_frame.scene.replay_transformed(
             range.start.scene_index..range.end.scene_index,
             &self.rendered_frame.scene,
+            replay_transform,
         );
         self.next_frame.painted_images.extend_from_slice(
             &self.rendered_frame.painted_images
@@ -4844,9 +4920,12 @@ impl Window {
     pub fn set_tooltip(&mut self, tooltip: AnyTooltip) -> TooltipId {
         self.invalidator.debug_assert_prepaint();
         let id = TooltipId(post_inc(&mut self.next_tooltip_id.0));
-        self.next_frame
-            .tooltip_requests
-            .push(Some(TooltipRequest { id, tooltip }));
+        let transform = self.active_transform_id();
+        self.next_frame.tooltip_requests.push(Some(TooltipRequest {
+            id,
+            tooltip,
+            transform,
+        }));
         id
     }
 
@@ -4994,10 +5073,7 @@ impl Window {
             .last()
             .cloned()
             .unwrap_or_else(|| ContentMask {
-                bounds: Bounds {
-                    origin: Point::default(),
-                    size: self.viewport_size,
-                },
+                bounds: self.viewport_bounds(),
             })
     }
 
@@ -5213,6 +5289,7 @@ impl Window {
             text_style_stack: self.text_style_stack.clone(),
             content_mask,
             rem_size: self.rem_size(),
+            transform: self.deferred_transform_id(),
             priority,
             element: Some(element),
             absolute_offset,
@@ -5252,7 +5329,7 @@ impl Window {
     ) {
         self.invalidator.debug_assert_paint();
 
-        let scale_factor = self.scale_factor();
+        let scale_factor = self.paint_scale_factor();
         let content_mask = self.snapped_content_mask();
         let opacity = self.element_opacity();
         for shadow in shadows {
@@ -5292,7 +5369,7 @@ impl Window {
     ) {
         self.invalidator.debug_assert_paint();
 
-        let scale_factor = self.scale_factor();
+        let scale_factor = self.paint_scale_factor();
         let content_mask = self.snapped_content_mask();
         let opacity = self.element_opacity();
         let element_bounds = self.cover_bounds(bounds);
@@ -5496,7 +5573,7 @@ impl Window {
     pub fn paint_path(&mut self, path: Path, color: impl Into<Background>) {
         self.invalidator.debug_assert_paint();
 
-        let scale_factor = self.scale_factor();
+        let scale_factor = self.paint_scale_factor();
         let content_mask = self.content_mask();
         let opacity = self.element_opacity();
         let color: Background = color.into();
@@ -5533,7 +5610,7 @@ impl Window {
     ) {
         self.invalidator.debug_assert_paint();
 
-        let scale_factor = self.scale_factor();
+        let scale_factor = self.paint_scale_factor();
         let height = style.thickness;
         let bounds = Bounds {
             origin: origin.map(|c| ScaledPixels(round_to_device_pixel(c.0, scale_factor))),
@@ -5626,7 +5703,7 @@ impl Window {
         origin: Point<Pixels>,
         glyph_id: GlyphId,
     ) -> Result<()> {
-        let scale_factor = self.scale_factor;
+        let scale_factor = self.paint_scale_factor();
         let glyph_origin = origin.scale(scale_factor);
 
         let quantized_origin = Point::new(
@@ -5714,7 +5791,7 @@ impl Window {
         glyph_id: GlyphId,
         font_size: Pixels,
     ) -> Result<()> {
-        let scale_factor = self.scale_factor;
+        let scale_factor = self.paint_scale_factor();
         let glyph_origin = origin.scale(scale_factor);
         let integer_origin = glyph_origin.map(|c| ScaledPixels(round_half_toward_zero(c.0)));
         let params = RenderGlyphParams {
@@ -5933,7 +6010,7 @@ impl Window {
 
         let content_mask = self.snapped_content_mask();
         let corner_radii = corner_radii
-            .scale(self.scale_factor())
+            .scale(self.paint_scale_factor())
             .clamp_radii_for_quad_size(visible_bounds_snapped.size);
         let opacity = self.element_opacity();
 
@@ -6217,6 +6294,7 @@ impl Window {
             bounds,
             content_mask,
             behavior,
+            transform: self.active_transform_id(),
         };
         self.next_frame.hitboxes.push(hitbox.clone());
         hitbox
@@ -6379,7 +6457,9 @@ impl Window {
         if focus_handle.is_focused(self) {
             let cx = self.to_async(cx);
             self.next_frame.input_handlers.push(Some(
-                PlatformInputHandler::new(cx, Box::new(input_handler)).with_focus(focus_handle.id),
+                PlatformInputHandler::new(cx, Box::new(input_handler))
+                    .with_focus(focus_handle.id)
+                    .with_transform(self.active_transform_id()),
             ));
         }
     }
@@ -6437,10 +6517,14 @@ impl Window {
     ) {
         self.invalidator.debug_assert_paint();
 
+        let transform = self.active_transform_id();
         self.next_frame.mouse_listeners.push(Some(Box::new(
             move |event: &dyn Any, phase: DispatchPhase, window: &mut Window, cx: &mut App| {
-                if let Some(event) = event.downcast_ref() {
-                    listener(event, phase, window, cx)
+                if let Some(event) = event.downcast_ref::<Event>() {
+                    window.with_rendered_transform(transform, |window, transform| match transform {
+                        Some(transform) => listener(&event.to_local(transform), phase, window, cx),
+                        None => listener(event, phase, window, cx),
+                    })
                 }
             },
         )));
@@ -6574,6 +6658,7 @@ impl Window {
             | PlatformInput::MouseExited(_)
             | PlatformInput::Scroll(_)
             | PlatformInput::Pinch(_)
+            | PlatformInput::Swipe(_)
             | PlatformInput::LongPress(_)
             | PlatformInput::TouchDrag(_)
             | PlatformInput::BackGesture(_)
@@ -6628,6 +6713,11 @@ impl Window {
                 self.mouse_position = pinch.position;
                 self.modifiers = pinch.modifiers;
                 PlatformInput::Pinch(pinch)
+            }
+            PlatformInput::Swipe(swipe) => {
+                self.mouse_position = swipe.position;
+                self.modifiers = swipe.modifiers;
+                PlatformInput::Swipe(swipe)
             }
             // Translate dragging and dropping of external files from the operating system
             // to internal drag and drop events.
@@ -6702,6 +6792,7 @@ impl Window {
             | PlatformInput::MousePressure(_)
             | PlatformInput::Scroll(_)
             | PlatformInput::Pinch(_)
+            | PlatformInput::Swipe(_)
             | PlatformInput::Touch(_)
             | PlatformInput::LongPress(_)
             | PlatformInput::TouchDrag(_)
@@ -8071,7 +8162,13 @@ impl Window {
                     .iter()
                     .find(|hitbox| hitbox.id == hitbox_id)
             {
-                self.paint_quad(crate::fill(hitbox.bounds, crate::rgba(0x61afef4d)));
+                let bounds = hitbox
+                    .transform
+                    .and_then(|id| self.next_frame.transforms.get(&id))
+                    .map_or(hitbox.bounds, |transform| {
+                        transform.bounds_to_window(hitbox.bounds)
+                    });
+                self.paint_quad(crate::fill(bounds, crate::rgba(0x61afef4d)));
             }
         }
     }

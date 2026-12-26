@@ -212,7 +212,7 @@ impl DiagnosticUnderline {
             return;
         }
         let mask = window.content_mask().bounds;
-        let scale = window.scale_factor();
+        let scale = window.paint_scale_factor();
         let left = ScaledPixels((f32::from(mask.left()) * scale).floor());
         let top = ScaledPixels((f32::from(mask.top()) * scale).floor());
         let right = ScaledPixels((f32::from(mask.right()) * scale).ceil()).max(left);
@@ -3634,7 +3634,7 @@ impl EditorElement {
         cx: &App,
     ) -> AnyElement {
         let target_size = 16.0;
-        let scale = window.scale_factor();
+        let scale = window.paint_scale_factor();
         let pattern_size =
             Self::spacer_pattern_period(f32::from(line_height) * scale, target_size * scale);
         let color = cx.theme().colors().panel_background;
@@ -4019,11 +4019,10 @@ impl EditorElement {
                 ),
             };
 
-        let viewport_bounds =
-            Bounds::new(Default::default(), window.viewport_size()).extend(Edges {
-                right: -right_margin - MENU_GAP,
-                ..Default::default()
-            });
+        let viewport_bounds = window.viewport_bounds().extend(Edges {
+            right: -right_margin - MENU_GAP,
+            ..Default::default()
+        });
 
         let min_height = height_above_menu + min_menu_height;
         let max_height = height_above_menu + max_menu_height;
@@ -4193,11 +4192,10 @@ impl EditorElement {
             line_height * *editor.context_menu_entry_range.start() as f32 + POPOVER_Y_PADDING;
         let max_height =
             line_height * *editor.context_menu_entry_range.end() as f32 + POPOVER_Y_PADDING;
-        let viewport_bounds =
-            Bounds::new(Default::default(), window.viewport_size()).extend(Edges {
-                right: -right_margin - MENU_GAP,
-                ..Default::default()
-            });
+        let viewport_bounds = window.viewport_bounds().extend(Edges {
+            right: -right_margin - MENU_GAP,
+            ..Default::default()
+        });
         self.layout_popovers_above_or_below_line(
             target_position,
             line_height,
@@ -11838,6 +11836,7 @@ mod tests {
                 bounds,
                 content_mask: gpui::ContentMask { bounds },
                 behavior: HitboxBehavior::Normal,
+                transform: None,
             };
             let minimap_scroll_top = MinimapLayout::calculate_minimap_top_offset(
                 self.document_lines,
@@ -12014,6 +12013,7 @@ mod tests {
                 bounds: zero_bounds,
             },
             behavior: HitboxBehavior::Normal,
+            transform: None,
         }
     }
 

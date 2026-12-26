@@ -2070,11 +2070,10 @@ impl Editor {
             .width
         };
 
-        let viewport_bounds =
-            Bounds::new(Default::default(), window.viewport_size()).extend(Edges {
-                right: -right_margin,
-                ..Default::default()
-            });
+        let viewport_bounds = window.viewport_bounds().extend(Edges {
+            right: -right_margin,
+            ..Default::default()
+        });
         let popover_right_bound = cmp::min(text_bounds.right(), viewport_bounds.right());
 
         let x_after_longest = Pixels::from(

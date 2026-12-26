@@ -2308,6 +2308,7 @@ impl Interactivity {
 
                 #[cfg(any(test, all(debug_assertions, feature = "test-support")))]
                 if let Some(debug_selector) = &self.debug_selector {
+                    let bounds = window.bounds_to_window(bounds);
                     window
                         .next_frame
                         .record_debug_bounds(debug_selector.clone(), bounds);
@@ -2763,7 +2764,8 @@ impl Interactivity {
                             && mouse_down.button == MouseButton::Left
                         {
                             *clicked_state.borrow_mut() = ElementClickedState::default();
-                            let cursor_offset = event.position - hitbox.origin;
+                            let cursor_offset =
+                                (event.position - hitbox.origin) * window.transform_scale();
                             let drag = (listener.render)(
                                 listener.value.as_ref(),
                                 cursor_offset,
@@ -2988,11 +2990,14 @@ impl Interactivity {
                 let check_is_hovered_during_prepaint = Rc::new({
                     let pending_mouse_down = pending_mouse_down.clone();
                     let source_bounds = element_state.tooltip_source_bounds.clone();
+                    let transform = window.active_transform_id();
                     move |window: &Window| {
                         !window.last_input_was_keyboard()
                             && pending_mouse_down.borrow().is_none()
                             && source_bounds.as_ref().is_some_and(|bounds| {
-                                bounds.get().contains(&window.mouse_position())
+                                bounds
+                                    .get()
+                                    .contains(&window.mouse_position_within(transform))
                             })
                     }
                 });

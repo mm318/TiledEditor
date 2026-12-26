@@ -770,7 +770,16 @@ impl X11WindowState {
                 xi_event_mask |=
                     xinput::XIEventMask::from(1u32 << xinput::GESTURE_PINCH_BEGIN_EVENT)
                         | xinput::XIEventMask::from(1u32 << xinput::GESTURE_PINCH_UPDATE_EVENT)
-                        | xinput::XIEventMask::from(1u32 << xinput::GESTURE_PINCH_END_EVENT);
+                        | xinput::XIEventMask::from(1u32 << xinput::GESTURE_PINCH_END_EVENT)
+                        | xinput::XIEventMask::from(1u32 << xinput::GESTURE_SWIPE_BEGIN_EVENT)
+                        | xinput::XIEventMask::from(1u32 << xinput::GESTURE_SWIPE_UPDATE_EVENT);
+            }
+            let mut xi_event_masks = vec![xi_event_mask];
+            if supports_xinput_gestures {
+                // The end of a swipe is the first event in the mask's second word.
+                xi_event_masks.push(xinput::XIEventMask::from(
+                    1u32 << (xinput::GESTURE_SWIPE_END_EVENT - 32),
+                ));
             }
             check_reply(
                 || "X11 XiSelectEvents failed.",
@@ -778,7 +787,7 @@ impl X11WindowState {
                     x_window,
                     &[xinput::EventMask {
                         deviceid: XINPUT_ALL_DEVICE_GROUPS,
-                        mask: vec![xi_event_mask],
+                        mask: xi_event_masks,
                     }],
                 ),
             )?;
