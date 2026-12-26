@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+
+# Writes the Cargo.lock of a standalone workspace in this repository, such as
+# the web gallery or the website demo, from the root Cargo.lock.
+#
+# These workspaces depend on GPUI crates by path, so they share most of the
+# root workspace's dependency graph. Their lockfiles aren't committed: this
+# script copies the root lockfile in and lets Cargo drop the packages the
+# workspace doesn't use, so they build with the same versions as GPUI. It
+# fails if the workspace needs a package version the root lockfile doesn't
+# pin, because Cargo would then pick a version that no committed file records.
+#
+# Usage: script/sync-lockfile <workspace directory>
+
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+  echo "usage: $0 <workspace directory>" >&2
+  exit 2
+fi
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+workspace="$(cd "$1" && pwd -P)"
+
+cp "$root/Cargo.lock" "$workspace/Cargo.lock"
+# Run from the workspace so rustup picks its toolchain. Resolving rewrites the
+# lockfile without the packages the workspace doesn't use.
+(cd "$workspace" && cargo metadata --format-version 1 > /dev/null)
+
+packages() {
+  awk '
+    /^\[\[package\]\]/ { name = ""; source = "" }
+    /^name = / { name = $3 }
+    /^version = / { version = $3 }
+    /^source = / { source = $3 }
+    /^$/ && name != "" { print name, version, source; name = "" }
+    END { if (name != "") print name, version, source }
+  ' "$1" | sort -u
+}
+
+# Packages without a source are the workspace's own, so they can't be in the
+# root lockfile.
+unpinned="$(comm -13 <(packages "$root/Cargo.lock") <(packages "$workspace/Cargo.lock") |
+  awk 'NF > 2' || true)"
+if [[ -n "$unpinned" ]]; then
+  echo "$workspace needs packages that the root Cargo.lock doesn't pin:" >&2
+  echo "$unpinned" >&2
+  echo "Depend on them from a root workspace crate so the root Cargo.lock records their versions." >&2
+  exit 1
+fi

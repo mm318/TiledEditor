@@ -260,6 +260,7 @@ members = [
     "tooling/perf",
     "tooling/xtask",
 ]
+exclude = ["vendor/gpui"]
 default-members = ["crates/zed"]
 
 [workspace.package]
@@ -505,14 +506,14 @@ ztracing_macro = { path = "crates/ztracing_macro" }
 # GPUI crates
 #
 
-gpui = { git = "https://github.com/zed-industries/gpui", rev = "ae352876787d0f3ec39592b7ba8fc6186eb4700e", default-features = false, features = ["image"] }
-gpui_macros = { package = "gpui-macros", git = "https://github.com/zed-industries/gpui", rev = "ae352876787d0f3ec39592b7ba8fc6186eb4700e" }
-gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "ae352876787d0f3ec39592b7ba8fc6186eb4700e", default-features = false }
-gpui_shared_string = { git = "https://github.com/zed-industries/gpui", rev = "ae352876787d0f3ec39592b7ba8fc6186eb4700e" }
-gpui_util = { git = "https://github.com/zed-industries/gpui", rev = "ae352876787d0f3ec39592b7ba8fc6186eb4700e" }
-http_client = { package = "gpui_http_client", git = "https://github.com/zed-industries/gpui", rev = "ae352876787d0f3ec39592b7ba8fc6186eb4700e" }
-refineable = { package = "gpui_refineable", git = "https://github.com/zed-industries/gpui", rev = "ae352876787d0f3ec39592b7ba8fc6186eb4700e" }
-sum_tree = { package = "gpui_sum_tree", git = "https://github.com/zed-industries/gpui", rev = "ae352876787d0f3ec39592b7ba8fc6186eb4700e" }
+gpui = { path = "vendor/gpui/crates/gpui", default-features = false, features = ["image"] }
+gpui_macros = { package = "gpui-macros", path = "vendor/gpui/crates/gpui_macros" }
+gpui_platform = { path = "vendor/gpui/crates/gpui_platform", default-features = false }
+gpui_shared_string = { path = "vendor/gpui/crates/gpui_shared_string" }
+gpui_util = { path = "vendor/gpui/crates/gpui_util" }
+http_client = { package = "gpui_http_client", path = "vendor/gpui/crates/http_client" }
+refineable = { package = "gpui_refineable", path = "vendor/gpui/crates/refineable" }
+sum_tree = { package = "gpui_sum_tree", path = "vendor/gpui/crates/sum_tree" }
 
 #
 # External crates

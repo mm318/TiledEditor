@@ -1,0 +1,33 @@
+# Checked in CI with `cargo deny check licenses --config script/licenses/deny.toml`.
+
+[graph]
+all-features = true
+
+[licenses]
+# Dev-dependencies are left out of the license check unless this is set.
+include-dev = true
+private = { ignore = true }
+# This is a policy list, so it may name licenses no dependency uses right now.
+unused-allowed-license = "allow"
+# Licenses allowed in GPUI's dependencies. AGPL should not be added to this list.
+# When adding to this list, please check the following open source license policies:
+#
+# * https://opensource.google/documentation/reference/thirdparty/licenses
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "MIT-0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MPL-2.0",
+    "BSD-3-Clause",
+    "BSD-2-Clause",
+    "ISC",
+    "CC0-1.0",
+    "NCSA",
+    "Unicode-3.0",
+    "OpenSSL",
+    "Zlib",
+    "BSL-1.0",
+    "bzip2-1.0.6",
+    "CDLA-Permissive-2.0",
+]
