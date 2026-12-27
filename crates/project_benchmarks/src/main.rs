@@ -16,7 +16,6 @@ use project::{
 };
 use release_channel::ReleaseChannel;
 use remote::{ConnectionIdentifier, RemoteClientDelegate, SshConnectionOptions};
-use semver::Version;
 
 #[derive(Parser)]
 struct Args {

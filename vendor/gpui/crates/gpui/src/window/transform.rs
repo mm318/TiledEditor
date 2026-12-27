@@ -17,16 +17,43 @@ use std::ops::Range;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TransformId {
     owner: EntityId,
-    /// Whether this is for elements the subtree deferred, which may extend past its clip.
-    deferred: bool,
+    part: TransformPart,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum TransformPart {
+    /// The subtree itself.
+    Contents,
+    /// Elements that the subtree deferred, which may extend past its clip.
+    Deferred,
+    /// Deferred elements that keep their size when the subtree is scaled. This has the bits of the
+    /// local position that they stay attached to.
+    Unscaled { x: u32, y: u32 },
 }
 
 impl From<EntityId> for TransformId {
     fn from(owner: EntityId) -> Self {
         Self {
             owner,
-            deferred: false,
+            part: TransformPart::Contents,
         }
+    }
+}
+
+impl TransformId {
+    /// The transform for elements attached to a local position of a subtree, which is part of the
+    /// ID, given the transform of anything else that the subtree deferred.
+    fn unscaled(&self, deferred: &ElementTransform) -> Option<ElementTransform> {
+        let TransformPart::Unscaled { x, y } = self.part else {
+            return None;
+        };
+        let anchor = point(Pixels(f32::from_bits(x)), Pixels(f32::from_bits(y)));
+        Some(ElementTransform {
+            origin: deferred.point_to_window(anchor) - anchor,
+            scale: 1.,
+            settled: true,
+            ..*deferred
+        })
     }
 }
 
@@ -177,7 +204,7 @@ impl Window {
         self.next_frame.insert_transform(id, transform);
         self.next_frame.insert_transform(
             TransformId {
-                deferred: true,
+                part: TransformPart::Deferred,
                 ..id
             },
             ElementTransform {
@@ -256,10 +283,33 @@ impl Window {
 
     /// The transform for elements deferred now, which draw over the subtree they came from.
     pub(super) fn deferred_transform_id(&self) -> Option<TransformId> {
-        self.active_transform_id().map(|id| TransformId {
-            deferred: true,
-            ..id
+        self.active_transform_id().map(|id| match id.part {
+            TransformPart::Contents | TransformPart::Deferred => TransformId {
+                part: TransformPart::Deferred,
+                ..id
+            },
+            TransformPart::Unscaled { .. } => id,
         })
+    }
+
+    /// Like [`Self::deferred_transform_id`], but for elements that aren't scaled along with the
+    /// subtree. They stay in place relative to `anchor`, a local position.
+    pub(super) fn unscaled_transform_id(&mut self, anchor: Point<Pixels>) -> Option<TransformId> {
+        let deferred_id = self.deferred_transform_id()?;
+        if matches!(deferred_id.part, TransformPart::Unscaled { .. }) {
+            return Some(deferred_id);
+        }
+        let deferred = *self.next_frame.transforms.get(&deferred_id)?;
+        let id = TransformId {
+            part: TransformPart::Unscaled {
+                x: anchor.x.0.to_bits(),
+                y: anchor.y.0.to_bits(),
+            },
+            ..deferred_id
+        };
+        let transform = id.unscaled(&deferred)?;
+        self.next_frame.insert_transform(id, transform);
+        Some(id)
     }
 
     pub(super) fn replay_transform(&self) -> ReplayTransform {
@@ -383,8 +433,16 @@ impl Frame {
     /// Carries over the transforms within a replayed part of `previous`.
     pub(super) fn reuse_transforms(&mut self, previous: &Frame, range: Range<usize>) {
         for id in previous.transform_ids.get(range).unwrap_or_default() {
-            if let Some(transform) = previous.transforms.get(id) {
-                self.insert_transform(*id, *transform);
+            let deferred_id = TransformId {
+                part: TransformPart::Deferred,
+                ..*id
+            };
+            let moved = self
+                .transforms
+                .get(&deferred_id)
+                .and_then(|deferred| id.unscaled(deferred));
+            if let Some(transform) = moved.or_else(|| previous.transforms.get(id).copied()) {
+                self.insert_transform(*id, transform);
             }
         }
     }
@@ -395,8 +453,8 @@ mod tests {
     use crate::{
         AnyElement, BoxShadow, Context, ElementTransform, Entity, IntoElement, Modifiers,
         MouseButton, MouseDownEvent, PathBuilder, Pixels, Point, Render, ScrollDelta, ScrollEvent,
-        Size, StyleRefinement, TestAppContext, VisualTestContext, Window, canvas, div, point,
-        prelude::*, px, rgb, size,
+        Size, StyleRefinement, TestAppContext, VisualTestContext, Window, anchored, canvas,
+        deferred, div, point, prelude::*, px, rgb, size,
     };
     use std::{cell::RefCell, rc::Rc};
 
@@ -410,6 +468,8 @@ mod tests {
         renders: usize,
         mouse_downs: Vec<Point<Pixels>>,
         scrolls: Vec<Point<Pixels>>,
+        menu_position: Option<Point<Pixels>>,
+        menu_mouse_downs: Vec<Point<Pixels>>,
     }
 
     impl Render for Content {
@@ -464,6 +524,21 @@ mod tests {
                     .top(px(20.))
                     .size(px(40.)),
                 )
+                .children(self.menu_position.map(|position| {
+                    let menu = div()
+                        .id("menu")
+                        .occlude()
+                        .w(px(80.))
+                        .h(px(60.))
+                        .bg(rgb(0xff0000))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, event: &MouseDownEvent, _, _| {
+                                this.menu_mouse_downs.push(event.position);
+                            }),
+                        );
+                    deferred(anchored().position(position).child(menu)).unscaled_at(position)
+                }))
         }
     }
 
@@ -626,6 +701,55 @@ mod tests {
             let redrawn = redraw(cx);
             assert!(renders(&root, cx) > before);
             assert_same_scene(&replayed, &redrawn, 0.01);
+        }
+    }
+
+    #[gpui::test]
+    fn menus_keep_their_size(cx: &mut TestAppContext) {
+        let menu_position = point(px(20.), px(80.));
+        let (root, cx) = setup(transform(point(px(40.), px(50.)), 0.5), cx);
+        root.update(cx, |root, cx| {
+            root.content.update(cx, |content, cx| {
+                content.menu_position = Some(menu_position);
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+
+        // The last one replays the menu along with the rest.
+        for (origin, scale) in [
+            (point(px(40.), px(50.)), 0.5),
+            (point(px(60.), px(20.)), 2.),
+            (point(px(90.), px(70.)), 2.),
+        ] {
+            let before = renders(&root, cx);
+            draw_with(&root, transform(origin, scale), cx);
+            if origin.x == px(90.) {
+                assert_eq!(renders(&root, cx), before);
+            }
+            let menu_origin = origin + menu_position * scale;
+            cx.update(|window, _| {
+                let scale_factor = window.scale_factor();
+                let menu_size = size(px(80.), px(60.)).scale(scale_factor);
+                let menu = window
+                    .rendered_frame
+                    .scene
+                    .quads
+                    .iter()
+                    .find(|quad| quad.bounds.size == menu_size)
+                    .unwrap();
+                assert_eq!(menu.bounds.origin, menu_origin.scale(scale_factor));
+            });
+
+            let position_in_menu = point(px(70.), px(50.));
+            cx.simulate_click(menu_origin + position_in_menu, Modifiers::default());
+            root.update(cx, |root, cx| {
+                root.content.update(cx, |content, _| {
+                    let mouse_downs = std::mem::take(&mut content.menu_mouse_downs);
+                    assert_eq!(mouse_downs, [menu_position + position_in_menu]);
+                    assert_eq!(content.mouse_downs, []);
+                })
+            });
         }
     }
 

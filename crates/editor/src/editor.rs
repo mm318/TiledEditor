@@ -3629,7 +3629,7 @@ impl Editor {
     ) {
         self.update_selection_mode(&modifiers, position_map, window, cx);
 
-        let mouse_position = window.mouse_position();
+        let mouse_position = position_map.text_hitbox.mouse_position(window);
         if !position_map.text_hitbox.is_hovered(window) {
             if self.gutter_hover_button.0.is_some() {
                 cx.notify();
@@ -3693,7 +3693,7 @@ impl Editor {
             return;
         }
 
-        let mouse_position = window.mouse_position();
+        let mouse_position = position_map.text_hitbox.mouse_position(window);
         let point_for_position = position_map.point_for_position(mouse_position);
         let position = point_for_position.previous_valid;
 
@@ -9331,7 +9331,7 @@ impl Editor {
                 EditorElement::mouse_moved(
                     self,
                     &MouseMoveEvent {
-                        position: window.mouse_position(),
+                        position: position_map.text_hitbox.mouse_position(window),
                         pressed_button: None,
                         modifiers: window.modifiers(),
                     },

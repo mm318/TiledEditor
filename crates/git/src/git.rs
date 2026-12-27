@@ -146,11 +146,6 @@ impl Oid {
         self.as_bytes().iter().all(|byte| *byte == 0)
     }
 
-    /// Returns this [`Oid`] as a short SHA.
-    pub fn display_short(&self) -> String {
-        self.hex_string(SHORT_SHA_LENGTH)
-    }
-
     fn hex_string(&self, len: usize) -> String {
         let mut string = String::with_capacity(len);
         for index in 0..len {
@@ -281,7 +276,6 @@ mod tests {
         let oid = "abc1234".parse::<Oid>().expect("failed to parse oid");
 
         assert_eq!(oid.as_bytes().len(), SHA1_BYTE_LENGTH);
-        assert_eq!(oid.display_short(), "abc1234");
         assert_eq!(oid.to_string(), "abc1234000000000000000000000000000000000");
     }
 

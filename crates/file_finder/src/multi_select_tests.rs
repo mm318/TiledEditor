@@ -155,9 +155,8 @@ impl TestContext {
     fn assert_windows(&mut self, expected: &[&str]) {
         let names = self.workspace.read_with(&self.cx, |workspace, cx| {
             let canvas = workspace.canvas().read(cx);
-            let mut windows = canvas.windows().to_vec();
-            windows.sort_by_key(|pane| canvas.window_bounds(pane).map(|bounds| bounds.x));
-            windows
+            canvas
+                .windows_in_reading_order()
                 .iter()
                 .filter_map(|pane| {
                     let path = pane.read(cx).active_item()?.project_path(cx)?.path;

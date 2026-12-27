@@ -4654,7 +4654,7 @@ impl Workspace {
         cx: &App,
     ) -> Option<Entity<Pane>> {
         let windows = self.canvas.read(cx).windows();
-        let shows_file = |item: &Box<dyn ItemHandle>| {
+        let shows_file = |item: &dyn ItemHandle| {
             if item.downcast::<InvalidItemView>().is_some() {
                 return item.project_path(cx).as_ref() == Some(project_path);
             }
@@ -4666,7 +4666,7 @@ impl Workspace {
         };
         windows
             .iter()
-            .find(|pane| pane.read(cx).items().any(shows_file))
+            .find(|pane| pane.read(cx).items().any(|item| shows_file(item.as_ref())))
             .cloned()
     }
 

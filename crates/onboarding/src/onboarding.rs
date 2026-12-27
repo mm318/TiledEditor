@@ -266,7 +266,7 @@ impl Render for Onboarding {
                                                     .size(HeadlineSize::Small),
                                             )
                                             .child(
-                                                Label::new("The editor for what's next")
+                                                Label::new("Your code on a canvas")
                                                     .color(Color::Muted)
                                                     .size(LabelSize::Small)
                                                     .italic(),

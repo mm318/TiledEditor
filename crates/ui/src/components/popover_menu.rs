@@ -386,6 +386,9 @@ impl<M: ManagedView> Element for PopoverMenu<M> {
                         None => anchored.offset(offset),
                     };
                     let mut element = deferred(anchored.child(div().occlude().child(menu.clone())))
+                        .when_some(element_state.child_bounds, |this, child_bounds| {
+                            this.unscaled_at(child_bounds.corner(self.resolved_attach()))
+                        })
                         .with_priority(1)
                         .into_any();
 

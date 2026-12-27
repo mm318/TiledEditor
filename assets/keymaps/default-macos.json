@@ -31,7 +31,7 @@
       "cmd-+": "canvas::ZoomIn",
       "cmd--": "canvas::ZoomOut",
       "cmd-0": "canvas::ResetZoom",
-      "cmd-shift-0": "canvas::ZoomToFit",
+      "cmd-)": "canvas::ZoomToFit",
       "cmd-alt-,": "codecraft::OpenSettingsFile",
       "cmd-q": "codecraft::Quit",
       "cmd-h": "codecraft::Hide",
@@ -1261,13 +1261,7 @@
     "context": "ImageViewer",
     "use_key_equivalents": true,
     "bindings": {
-      "cmd-=": "image_viewer::ZoomIn",
-      "cmd-+": "image_viewer::ZoomIn",
-      "cmd--": "image_viewer::ZoomOut",
-      "cmd-0": "image_viewer::ResetZoom",
-      "cmd-1": "image_viewer::ZoomToActualSize",
       "cmd-k r": "editor::RevealInFileManager",
-      "cmd-shift-0": "image_viewer::FitToView",
     },
   },
   {

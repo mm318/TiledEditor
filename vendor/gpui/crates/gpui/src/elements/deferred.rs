@@ -1,6 +1,6 @@
 use crate::{
     AnyElement, App, Bounds, Element, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
-    Pixels, Window,
+    Pixels, Point, Window,
 };
 
 /// Builds a `Deferred` element, which delays the layout and paint of its child.
@@ -8,6 +8,7 @@ pub fn deferred(child: impl IntoElement) -> Deferred {
     Deferred {
         child: Some(child.into_any_element()),
         priority: 0,
+        unscaled_at: None,
     }
 }
 
@@ -16,9 +17,18 @@ pub fn deferred(child: impl IntoElement) -> Deferred {
 pub struct Deferred {
     child: Option<AnyElement>,
     priority: usize,
+    unscaled_at: Option<Point<Pixels>>,
 }
 
 impl Deferred {
+    /// Keeps the child at its normal size within [`Window::with_transform`], so that menus are
+    /// readable at any zoom level. The child should be placed relative to `anchor`, which is a
+    /// position in the coordinate space of the subtree.
+    pub fn unscaled_at(mut self, anchor: Point<Pixels>) -> Self {
+        self.unscaled_at = Some(anchor);
+        self
+    }
+
     /// Sets the `priority` value of the `deferred` element, which
     /// determines the drawing order relative to other deferred elements,
     /// with higher values being drawn on top.
@@ -62,7 +72,12 @@ impl Element for Deferred {
     ) {
         let child = self.child.take().unwrap();
         let element_offset = window.element_offset();
-        window.defer_draw(child, element_offset, self.priority, None)
+        match self.unscaled_at {
+            Some(anchor) => {
+                window.defer_draw_unscaled(child, element_offset, self.priority, anchor)
+            }
+            None => window.defer_draw(child, element_offset, self.priority, None),
+        }
     }
 
     fn paint(

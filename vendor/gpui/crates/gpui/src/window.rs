@@ -643,6 +643,12 @@ impl Hitbox {
             .any(|id| self.id == *id)
     }
 
+    /// The position of the mouse in the coordinates that the hitbox's bounds are in. Unlike
+    /// [`Window::mouse_position`], this also works outside of mouse listeners.
+    pub fn mouse_position(&self, window: &Window) -> Point<Pixels> {
+        window.mouse_position_within(self.transform)
+    }
+
     /// Checks if the hitbox contains the mouse and should handle scroll events. Typically this
     /// should only be used when handling `ScrollEvent`, and otherwise `is_hovered` should be
     /// used. See the documentation of `Hitbox::is_hovered` for details about this distinction.
@@ -5306,6 +5312,22 @@ impl Window {
             paint_range: PaintIndex::default()..PaintIndex::default(),
             accessed_entities: FxHashSet::default(),
         });
+    }
+
+    /// Like [`Self::defer_draw`], but within [`Self::with_transform`] the element isn't scaled. It
+    /// stays in place relative to `anchor`.
+    pub(crate) fn defer_draw_unscaled(
+        &mut self,
+        element: AnyElement,
+        absolute_offset: Point<Pixels>,
+        priority: usize,
+        anchor: Point<Pixels>,
+    ) {
+        self.defer_draw(element, absolute_offset, priority, None);
+        let transform = self.unscaled_transform_id(anchor);
+        if let Some(deferred_draw) = self.next_frame.deferred_draws.last_mut() {
+            deferred_draw.transform = transform;
+        }
     }
 
     /// Creates a new painting layer. A "layer" is a batch of geometry that are

@@ -168,10 +168,9 @@
   //         "default_open_behavior": "new_window"
   "default_open_behavior": "existing_window",
   // Whether to attempt to restore previous file's state when opening it again.
-  // The state is stored per pane.
   // When disabled, defaults are applied instead of the state restoration.
   //
-  // E.g. for editors, selections, folds and scroll positions are restored, if the same file is closed and, later, opened again in the same pane.
+  // E.g. for editors, selections, folds and scroll positions are restored, if the same file is closed and, later, opened again.
   // When disabled, a single selection in the very beginning of the file, zero scroll position and no folds state is used as a default.
   //
   // Default: true
@@ -1233,7 +1232,7 @@
   // 4. Save when idle for a certain amount of time:
   //     "autosave": { "after_delay": {"milliseconds": 500} },
   "autosave": "off",
-  // Maximum number of tabs per pane. Unset for unlimited.
+  // Maximum number of tabs. Unset for unlimited. Canvas windows are not limited.
   "max_tabs": null,
   // Settings related to the editor's tab bar.
   "tab_bar": {

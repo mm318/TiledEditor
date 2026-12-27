@@ -2907,6 +2907,8 @@ mod tests {
             cx,
         )
         .await;
+        // The hints extend past the width of a canvas window.
+        cx.move_editor_to_tab();
         cx.set_state(
             "fn main() { let aˇ = 1; let b = 2; let c = 3; let d = 4; let e = 5; let f = 6; let g = 7; let h = 8; }\n",
         );

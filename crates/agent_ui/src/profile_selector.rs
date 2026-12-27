@@ -576,9 +576,8 @@ impl PickerDelegate for ProfilePickerDelegate {
         match self.filtered_entries.get(self.selected_index) {
             Some(ProfilePickerEntry::Profile(entry)) => {
                 if let Some(candidate) = self.candidates.get(entry.candidate_index) {
-                    let profile_id = candidate.id.clone();
                     self.provider
-                        .pick_profile(profile_id.clone(), secondary, cx);
+                        .pick_profile(candidate.id.clone(), secondary, cx);
                 }
 
                 cx.emit(DismissEvent);

@@ -13,9 +13,9 @@ use gpui::{
     AnyElement, App, Bounds, Context, DispatchPhase, Element, ElementId, Entity, EventEmitter,
     FocusHandle, Focusable, Font, GlobalElementId, ImageSource, InspectorElementId,
     InteractiveElement, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, PinchEvent, Pixels, Point, Render, RenderImage, ScrollDelta,
-    ScrollEvent, Style, Styled, Subscription, Task, WeakEntity, Window, actions, checkerboard, div,
-    img, point, px, size,
+    MouseUpEvent, ParentElement, Pixels, Point, Render, RenderImage, ScrollDelta, ScrollEvent,
+    Style, Styled, Subscription, Task, WeakEntity, Window, actions, checkerboard, div, img, px,
+    size,
 };
 use language::File as _;
 use persistence::ImageViewerDb;
@@ -206,11 +206,11 @@ impl ImageView {
     }
 
     fn zoom_in(&mut self, _: &ZoomIn, _window: &mut Window, cx: &mut Context<Self>) {
-        self.set_zoom(self.zoom_level * ZOOM_STEP, None, cx);
+        self.set_zoom(self.zoom_level * ZOOM_STEP, cx);
     }
 
     fn zoom_out(&mut self, _: &ZoomOut, _window: &mut Window, cx: &mut Context<Self>) {
-        self.set_zoom(self.zoom_level / ZOOM_STEP, None, cx);
+        self.set_zoom(self.zoom_level / ZOOM_STEP, cx);
     }
 
     fn reset_zoom(&mut self, _: &ResetZoom, _window: &mut Window, cx: &mut Context<Self>) {
@@ -259,28 +259,8 @@ impl ImageView {
         }
     }
 
-    fn set_zoom(
-        &mut self,
-        new_zoom: f32,
-        zoom_center: Option<Point<Pixels>>,
-        cx: &mut Context<Self>,
-    ) {
-        let old_zoom = self.zoom_level;
+    fn set_zoom(&mut self, new_zoom: f32, cx: &mut Context<Self>) {
         self.zoom_level = new_zoom.clamp(MIN_ZOOM, MAX_ZOOM);
-
-        if let Some((center, bounds)) = zoom_center.zip(self.container_bounds) {
-            let relative_center = point(
-                center.x - bounds.origin.x - bounds.size.width / 2.0,
-                center.y - bounds.origin.y - bounds.size.height / 2.0,
-            );
-
-            let mouse_offset_from_image = relative_center - self.pan_offset;
-
-            let zoom_ratio = self.zoom_level / old_zoom;
-
-            self.pan_offset += mouse_offset_from_image * (1.0 - zoom_ratio);
-        }
-
         cx.notify();
     }
 
@@ -290,25 +270,12 @@ impl ImageView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if event.modifiers.control || event.modifiers.platform {
-            let delta: f32 = match event.delta {
-                ScrollDelta::Pixels(pixels) => pixels.y.into(),
-                ScrollDelta::Lines(lines) => lines.y * SCROLL_LINE_MULTIPLIER,
-            };
-            let zoom_factor = if delta > 0.0 {
-                1.0 + delta.abs() * 0.01
-            } else {
-                1.0 / (1.0 + delta.abs() * 0.01)
-            };
-            self.set_zoom(self.zoom_level * zoom_factor, Some(event.position), cx);
-        } else {
-            let delta = match event.delta {
-                ScrollDelta::Pixels(pixels) => pixels,
-                ScrollDelta::Lines(lines) => lines.map(|d| px(d * SCROLL_LINE_MULTIPLIER)),
-            };
-            self.pan_offset += delta;
-            cx.notify();
-        }
+        let delta = match event.delta {
+            ScrollDelta::Pixels(pixels) => pixels,
+            ScrollDelta::Lines(lines) => lines.map(|d| px(d * SCROLL_LINE_MULTIPLIER)),
+        };
+        self.pan_offset += delta;
+        cx.notify();
     }
 
     fn handle_mouse_down(
@@ -347,11 +314,6 @@ impl ImageView {
             self.last_mouse_position = Some(event.position);
             cx.notify();
         }
-    }
-
-    fn handle_pinch(&mut self, event: &PinchEvent, _window: &mut Window, cx: &mut Context<Self>) {
-        let zoom_factor = 1.0 + event.delta;
-        self.set_zoom(self.zoom_level * zoom_factor, Some(event.position), cx);
     }
 }
 
@@ -773,7 +735,6 @@ impl Render for ImageView {
                         gpui::CursorStyle::OpenHand
                     })
                     .on_scroll(cx.listener(Self::handle_scroll_wheel))
-                    .on_pinch(cx.listener(Self::handle_pinch))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::handle_mouse_down))
                     .on_mouse_down(MouseButton::Middle, cx.listener(Self::handle_mouse_down))
                     .on_mouse_up(MouseButton::Left, cx.listener(Self::handle_mouse_up))
@@ -904,7 +865,7 @@ impl ImageViewToolbarControls {
         let new_zoom = (parsed as f32 / 100.0).clamp(MIN_ZOOM, MAX_ZOOM);
         if let Some(image_view) = self.image_view.as_ref().and_then(|v| v.upgrade()) {
             image_view.update(cx, |this, cx| {
-                this.set_zoom(new_zoom, None, cx);
+                this.set_zoom(new_zoom, cx);
             });
         }
 
@@ -1073,7 +1034,7 @@ pub fn init(cx: &mut App) {
 mod tests {
     use super::*;
     use fs::{FakeFs, Fs as _};
-    use gpui::{TestAppContext, VisualTestContext};
+    use gpui::{TestAppContext, VisualTestContext, point};
     use settings::SettingsStore;
     use util::rel_path::rel_path;
 

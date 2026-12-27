@@ -226,6 +226,7 @@ impl EditorElement {
                         .anchor(gpui::Anchor::TopLeft)
                         .snap_to_window_with_margin(px(8.)),
                 )
+                .unscaled_at(position)
                 .with_priority(1)
                 .into_any(),
             )

@@ -531,7 +531,7 @@ fn main() {
         let app_state = Arc::new(AppState {
             managed_resources,
             languages,
-            client: client.clone(),
+            client,
             fs: fs.clone(),
             build_window_options,
             workspace_store,

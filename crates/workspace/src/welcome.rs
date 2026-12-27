@@ -479,7 +479,7 @@ impl Render for WelcomePage {
                             ))
                             .child(
                                 v_flex().child(Headline::new(welcome_label)).child(
-                                    Label::new("The editor for what's next")
+                                    Label::new("Your code on a canvas")
                                         .size(LabelSize::Small)
                                         .color(Color::Muted)
                                         .italic(),

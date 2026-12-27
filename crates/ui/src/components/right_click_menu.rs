@@ -147,9 +147,11 @@ impl<M: ManagedView> Element for RightClickMenu<M> {
                     if let Some(anchor) = this.anchor {
                         anchored = anchored.anchor(anchor);
                     }
-                    anchored = anchored.position(*element_state.position.borrow());
+                    let position = *element_state.position.borrow();
+                    anchored = anchored.position(position);
 
                     let mut element = deferred(anchored.child(div().occlude().child(menu.clone())))
+                        .unscaled_at(position)
                         .with_priority(1)
                         .into_any();
 

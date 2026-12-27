@@ -1762,11 +1762,12 @@ impl FileFinderDelegate {
             return;
         };
         let allow_preview = PreviewTabsSettings::get_global(cx).enable_preview_from_file_finder;
-        self.open_match(m, secondary, dismiss_after_open, allow_preview, window, cx);
+        self.open_match(m, secondary, dismiss_after_open, allow_preview, window, cx)
+            .detach();
     }
 
     /// `allow_preview` is forced off for batch opens so every file gets its
-    /// own tab instead of consecutive opens reusing one preview tab.
+    /// own window instead of consecutive opens reusing one preview window.
     fn open_match(
         &mut self,
         m: Match,
@@ -1775,9 +1776,9 @@ impl FileFinderDelegate {
         allow_preview: bool,
         window: &mut Window,
         cx: &mut Context<Picker<FileFinderDelegate>>,
-    ) {
+    ) -> Task<Option<()>> {
         let Some(workspace) = self.workspace.upgrade() else {
-            return;
+            return Task::ready(None);
         };
 
         // Focus the new item only when dismissing — this avoids stealing focus from the modal.
@@ -1882,7 +1883,6 @@ impl FileFinderDelegate {
             }
             Some(())
         })
-        .detach();
     }
 
     fn confirm_without_dismiss(
@@ -2217,10 +2217,26 @@ impl PickerDelegate for FileFinderDelegate {
     ) {
         let selected = std::mem::take(&mut self.selected_matches);
         let count = selected.len();
-        for (i, selected_match) in selected.into_iter().enumerate() {
-            let is_last = i + 1 == count;
-            self.open_match(selected_match.0, secondary, is_last, false, window, cx);
-        }
+        let picker = cx.entity();
+        // One after the other, so that the windows are in the order the files were selected in.
+        cx.spawn_in(window, async move |_, cx| {
+            for (i, selected_match) in selected.into_iter().enumerate() {
+                let is_last = i + 1 == count;
+                let open_task = picker.update_in(cx, |picker, window, cx| {
+                    picker.delegate.open_match(
+                        selected_match.0,
+                        secondary,
+                        is_last,
+                        false,
+                        window,
+                        cx,
+                    )
+                })?;
+                open_task.await;
+            }
+            anyhow::Ok(())
+        })
+        .detach_and_log_err(cx);
     }
 
     fn dismissed(&mut self, _: &mut Window, cx: &mut Context<Picker<FileFinderDelegate>>) {

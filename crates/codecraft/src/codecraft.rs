@@ -63,8 +63,8 @@ use settings::{
 };
 use sidebar::Sidebar;
 use system_specs::{CopySystemSpecsIntoClipboard, SystemSpecs};
-#[cfg(debug_assertions)]
 use tree_sitter::{Query, StreamingIterator as _};
+#[cfg(debug_assertions)]
 use workspace::workspace_error::{ErrorAction, ErrorSeverity, WorkspaceError};
 
 use std::{
@@ -516,7 +516,7 @@ pub fn initialize_workspace(app_state: Arc<AppState>, cx: &mut App) {
 
         if let Some(specs) = window.gpu_specs() {
             log::info!("Using GPU: {:?}", specs);
-            show_software_emulation_warning_if_needed(specs.clone(), window, cx);
+            show_software_emulation_warning_if_needed(specs, window, cx);
         }
 
         let search_button = cx.new(|_| search::search_status_button::SearchButton::new());
@@ -4196,7 +4196,7 @@ mod tests {
                 item.project_path(cx).unwrap()
             })
         };
-        assert_eq!(open_files(cx), [file1.clone()]);
+        assert_eq!(open_files(cx), std::slice::from_ref(&file1));
         assert_eq!(active_file(cx), file1);
 
         // Open the second entry
@@ -5778,20 +5778,18 @@ mod tests {
             ("keymaps/default-linux.json", "keymaps/linux/jetbrains.json"),
             ("keymaps/default-macos.json", "keymaps/macos/jetbrains.json"),
         ] {
-            for context_stack in ["Workspace > Dock > ProjectPanel"] {
-                let bindings = base_keymap_bindings_for(
-                    default_keymap,
-                    jetbrains_keymap,
-                    "shift-escape",
-                    context_stack,
-                    cx,
-                );
-                assert_eq!(
-                    bindings,
-                    ["workspace::CloseActiveDock"],
-                    "{jetbrains_keymap} in {context_stack}"
-                );
-            }
+            let bindings = base_keymap_bindings_for(
+                default_keymap,
+                jetbrains_keymap,
+                "shift-escape",
+                "Workspace > Dock > ProjectPanel",
+                cx,
+            );
+            assert_eq!(
+                bindings,
+                ["workspace::CloseActiveDock"],
+                "{jetbrains_keymap}"
+            );
         }
     }
 

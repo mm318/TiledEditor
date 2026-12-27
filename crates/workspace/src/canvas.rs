@@ -1743,7 +1743,7 @@ mod tests {
         cx.dispatch_action(CloseOtherItems::default());
         cx.run_until_parked();
         workspace.read_with(cx, |workspace, cx| {
-            assert_eq!(canvas.read(cx).windows(), [second.clone()]);
+            assert_eq!(canvas.read(cx).windows(), std::slice::from_ref(&second));
             assert_eq!(workspace.active_pane(), &second);
         });
 

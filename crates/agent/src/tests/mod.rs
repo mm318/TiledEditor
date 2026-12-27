@@ -4521,7 +4521,7 @@ async fn test_agent_connection(cx: &mut TestAppContext) {
         let http_client = FakeHttpClient::with_404_response();
         let client = Client::new(http_client, cx);
         language_model::init(cx);
-        language_models::init(client.clone(), cx);
+        language_models::init(client, cx);
     });
     let fake = cx.update(LanguageModelRegistry::test);
     cx.executor().forbid_parking();
@@ -5304,7 +5304,7 @@ async fn setup(cx: &mut TestAppContext, model: TestModel) -> ThreadTest {
                 cx.set_http_client(Arc::new(http_client));
                 let client = Client::production(cx);
                 language_model::init(cx);
-                language_models::init(client.clone(), cx);
+                language_models::init(client, cx);
                 Arc::new(FakeLanguageModelProvider::default())
             }
         };

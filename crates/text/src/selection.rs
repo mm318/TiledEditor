@@ -139,10 +139,6 @@ impl<T: Copy + Eq> Selection<T> {
             reversed: false,
         }
     }
-
-    pub fn equals(&self, offset_range: &Range<T>) -> bool {
-        self.start == offset_range.start && self.end == offset_range.end
-    }
 }
 
 impl Selection<Anchor> {
