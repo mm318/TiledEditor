@@ -1,8 +1,7 @@
 use codecraft_actions::dev::OpenKeyContextView;
 use gpui::{
-    Action, App, AppContext as _, Entity, EventEmitter, FocusHandle, Focusable,
-    KeyBindingContextPredicate, KeyContext, Keystroke, MouseButton, Render, ScrollHandle,
-    Subscription, Task,
+    Action, App, AppContext as _, EventEmitter, FocusHandle, Focusable, KeyBindingContextPredicate,
+    KeyContext, Keystroke, MouseButton, Render, ScrollHandle, Subscription,
 };
 use itertools::Itertools;
 use serde_json::json;
@@ -12,18 +11,13 @@ use ui::{
     LabelSize, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
     h_flex, px, v_flex,
 };
-use workspace::{Item, SplitDirection, Workspace};
+use workspace::{Item, Workspace};
 
 pub fn init(cx: &mut App) {
     cx.observe_new(|workspace: &mut Workspace, _, _| {
         workspace.register_action(|workspace, _: &OpenKeyContextView, window, cx| {
             let key_context_view = cx.new(|cx| KeyContextView::new(window, cx));
-            workspace.split_item(
-                SplitDirection::Right,
-                Box::new(key_context_view),
-                window,
-                cx,
-            )
+            workspace.open_item(Box::new(key_context_view), None, true, window, cx);
         });
     })
     .detach();
@@ -147,22 +141,6 @@ impl Item for KeyContextView {
 
     fn tab_content_text(&self, _detail: usize, _cx: &App) -> SharedString {
         "Keyboard Context".into()
-    }
-
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _workspace_id: Option<workspace::WorkspaceId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Self>>>
-    where
-        Self: Sized,
-    {
-        Task::ready(Some(cx.new(|cx| KeyContextView::new(window, cx))))
     }
 }
 

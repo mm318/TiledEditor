@@ -8496,7 +8496,7 @@ pub fn dump_workspace_info(
         });
 
         _this.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(
+            workspace.open_item(
                 Box::new(cx.new(|cx| {
                     let mut editor =
                         editor::Editor::for_multibuffer(buffer, Some(project.clone()), window, cx);

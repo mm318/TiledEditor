@@ -74,8 +74,8 @@ use util::{
     rel_path::{RelPath, RelPathBuf},
 };
 use workspace::{
-    DraggedSelection, OpenMode, OpenOptions, OpenVisible, PreviewTabsSettings, SelectedEntry,
-    SplitDirection, Workspace, WorkspaceSettings, copy_file_permalink,
+    DraggedSelection, OpenBeside, OpenMode, OpenOptions, OpenVisible, PreviewTabsSettings,
+    SelectedEntry, SplitDirection, Workspace, WorkspaceSettings, copy_file_permalink,
     dock::{DockPosition, Panel, PanelEvent},
     focus_follows_mouse::FocusFollowsMouse as _,
     notifications::{DetachAndPromptErr, NotifyResultExt, NotifyTaskExt},
@@ -414,10 +414,6 @@ actions!(
         Open,
         /// Opens the selected file in a permanent tab.
         OpenPermanent,
-        /// Opens the selected file in a vertical split.
-        OpenSplitVertical,
-        /// Opens the selected file in a horizontal split.
-        OpenSplitHorizontal,
         /// Toggles visibility of git-ignored files.
         ToggleHideGitIgnore,
         /// Toggles visibility of hidden files.
@@ -599,10 +595,9 @@ pub enum Event {
         focus_opened_item: bool,
         allow_preview: bool,
     },
-    SplitEntry {
+    OpenedEntryBeside {
         entry_id: ProjectEntryId,
-        allow_preview: bool,
-        split_direction: Option<SplitDirection>,
+        direction: SplitDirection,
     },
     Focus,
 }
@@ -907,7 +902,6 @@ impl ProjectPanel {
                                         worktree_id,
                                         path: file_path.clone(),
                                     },
-                                    None,
                                     focus_opened_item,
                                     allow_preview,
                                     true,
@@ -946,21 +940,20 @@ impl ProjectPanel {
                             }
                         }
                 }
-                &Event::SplitEntry {
+                &Event::OpenedEntryBeside {
                     entry_id,
-                    allow_preview,
-                    split_direction,
+                    direction,
                 } => {
                     if let Some(worktree) = project.read(cx).worktree_for_entry(entry_id, cx)
                         && let Some(entry) = worktree.read(cx).entry_for_id(entry_id) {
                             workspace
-                                .split_path_preview(
+                                .open_path_beside(
                                     ProjectPath {
                                         worktree_id: worktree.read(cx).id(),
                                         path: entry.path.clone(),
                                     },
-                                    allow_preview,
-                                    split_direction,
+                                    direction,
+                                    false,
                                     window, cx,
                                 )
                                 .detach_and_log_err(cx);
@@ -1908,41 +1901,26 @@ impl ProjectPanel {
     fn open(&mut self, _: &Open, window: &mut Window, cx: &mut Context<Self>) {
         let preview_tabs_enabled =
             PreviewTabsSettings::get_global(cx).enable_preview_from_project_panel;
-        self.open_internal(
-            preview_tabs_enabled,
-            !preview_tabs_enabled,
-            None,
-            window,
-            cx,
-        );
+        self.open_internal(preview_tabs_enabled, !preview_tabs_enabled, window, cx);
     }
 
     fn open_permanent(&mut self, _: &OpenPermanent, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_internal(false, true, None, window, cx);
+        self.open_internal(false, true, window, cx);
     }
 
-    fn open_split_vertical(
-        &mut self,
-        _: &OpenSplitVertical,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_internal(false, true, Some(SplitDirection::vertical(cx)), window, cx);
-    }
-
-    fn open_split_horizontal(
-        &mut self,
-        _: &OpenSplitHorizontal,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_internal(
-            false,
-            true,
-            Some(SplitDirection::horizontal(cx)),
-            window,
-            cx,
-        );
+    fn open_beside(&mut self, action: &OpenBeside, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((_, entry)) = self.selected_entry(cx) else {
+            return;
+        };
+        if entry.is_file() {
+            cx.emit(Event::OpenedEntryBeside {
+                entry_id: entry.id,
+                direction: action.0,
+            });
+            cx.notify();
+        } else {
+            self.toggle_expanded(entry.id, window, cx);
+        }
     }
 
     fn open_markdown_preview(
@@ -1990,17 +1968,12 @@ impl ProjectPanel {
         &mut self,
         allow_preview: bool,
         focus_opened_item: bool,
-        split_direction: Option<SplitDirection>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if let Some((_, entry)) = self.selected_entry(cx) {
             if entry.is_file() {
-                if split_direction.is_some() {
-                    self.split_entry(entry.id, allow_preview, split_direction, cx);
-                } else {
-                    self.open_entry(entry.id, focus_opened_item, allow_preview, cx);
-                }
+                self.open_entry(entry.id, focus_opened_item, allow_preview, cx);
                 cx.notify();
             } else {
                 self.toggle_expanded(entry.id, window, cx);
@@ -2371,21 +2344,6 @@ impl ProjectPanel {
             entry_id,
             focus_opened_item,
             allow_preview,
-        });
-    }
-
-    fn split_entry(
-        &mut self,
-        entry_id: ProjectEntryId,
-        allow_preview: bool,
-        split_direction: Option<SplitDirection>,
-
-        cx: &mut Context<Self>,
-    ) {
-        cx.emit(Event::SplitEntry {
-            entry_id,
-            allow_preview,
-            split_direction,
         });
     }
 
@@ -6433,7 +6391,10 @@ impl ProjectPanel {
                         }
                     } else if event.modifiers().secondary(cx) {
                         if event.click_count() > 1 {
-                            project_panel.split_entry(entry_id, false, None, cx);
+                            cx.emit(Event::OpenedEntryBeside {
+                                entry_id,
+                                direction: SplitDirection::Right,
+                            });
                         } else {
                             project_panel.selection = Some(selection);
                             if let Some(position) = project_panel
@@ -7549,8 +7510,7 @@ impl Render for ProjectPanel {
                     el.on_action(cx.listener(Self::quick_look))
                 })
                 .on_action(cx.listener(Self::open_permanent))
-                .on_action(cx.listener(Self::open_split_vertical))
-                .on_action(cx.listener(Self::open_split_horizontal))
+                .on_action(cx.listener(Self::open_beside))
                 .on_action(cx.listener(Self::open_markdown_preview))
                 .on_action(cx.listener(Self::open_svg_preview))
                 .on_action(cx.listener(Self::confirm))

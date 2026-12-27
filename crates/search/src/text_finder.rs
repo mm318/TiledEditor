@@ -197,7 +197,7 @@ impl TextFinder {
             this.update(cx, |_, cx| cx.emit(DismissEvent)).log_err();
             workspace
                 .update_in(cx, |workspace, window, cx| {
-                    workspace.add_item_to_active_pane(
+                    workspace.open_item(
                         Box::new(project_search_view.clone()),
                         None,
                         true, // focus item
@@ -223,40 +223,15 @@ impl TextFinder {
         .detach();
     }
 
-    fn split_left(
+    fn open_beside(
         &mut self,
-        _: &workspace::pane::SplitLeft,
+        action: &workspace::OpenBeside,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_in_split(workspace::SplitDirection::Left, window, cx);
-    }
-
-    fn split_right(
-        &mut self,
-        _: &workspace::pane::SplitRight,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_in_split(workspace::SplitDirection::Right, window, cx);
-    }
-
-    fn split_up(
-        &mut self,
-        _: &workspace::pane::SplitUp,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_in_split(workspace::SplitDirection::Up, window, cx);
-    }
-
-    fn split_down(
-        &mut self,
-        _: &workspace::pane::SplitDown,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_in_split(workspace::SplitDirection::Down, window, cx);
+        self.picker.update(cx, |picker, cx| {
+            picker.delegate.open_beside(action.0, window, cx);
+        });
     }
 
     fn fold(&mut self, _: &Fold, _window: &mut Window, cx: &mut Context<Self>) {
@@ -274,17 +249,6 @@ impl TextFinder {
     fn toggle_fold_all(&mut self, _: &ToggleFoldAll, _window: &mut Window, cx: &mut Context<Self>) {
         self.picker.update(cx, |picker, cx| {
             picker.delegate.toggle_all_collapsed(cx);
-        });
-    }
-
-    fn open_in_split(
-        &mut self,
-        direction: workspace::SplitDirection,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.picker.update(cx, |picker, cx| {
-            picker.delegate.open_in_split(direction, window, cx);
         });
     }
 
@@ -342,7 +306,7 @@ impl TextFinder {
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Option<QuerySeed> {
-        let focused_item = workspace.focused_pane(window, cx).read(cx).active_item();
+        let focused_item = workspace.active_item(cx);
         let active_item = workspace
             .active_item(cx)
             .filter(|active| match &focused_item {
@@ -701,7 +665,7 @@ mod tests {
                 editor.select_all(&editor::actions::SelectAll, window, cx);
                 editor
             });
-            workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
+            workspace.open_item(Box::new(editor), None, true, window, cx);
             let mut seed_query = TextFinder::seed_query(workspace, window, cx).unwrap();
             seed_query.options = Some(SearchOptions::REGEX);
             seed_query

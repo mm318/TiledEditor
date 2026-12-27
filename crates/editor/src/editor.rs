@@ -237,8 +237,8 @@ use ui_input::ErasedEditor;
 use util::{RangeExt, ResultExt, TryFutureExt, maybe, post_inc};
 use workspace::{
     Item as WorkspaceItem, ItemId, ItemNavHistory, NavigationEntry, Pane, RestoreOnStartupBehavior,
-    SERIALIZATION_THROTTLE_TIME, SplitDirection, TabBarSettings, Toast, Workspace, WorkspaceId,
-    WorkspaceSettings,
+    SERIALIZATION_THROTTLE_TIME, SplitDirection, TabBarSettings, Toast, WindowPlacement, Workspace,
+    WorkspaceId, WorkspaceSettings,
     item::{ItemBufferKind, ItemHandle, PreviewTabsSettings, SaveOptions},
     notifications::{DetachAndPromptErr, NotificationId, NotifyTaskExt},
     searchable::{SearchEvent, SelectSearchOptions},
@@ -310,9 +310,7 @@ pub fn init(cx: &mut App) {
     cx.observe_new(
         |workspace: &mut Workspace, window: Option<&mut Window>, cx: &mut Context<Workspace>| {
             workspace.register_action(Editor::new_file);
-            workspace.register_action(Editor::new_file_split);
-            workspace.register_action(Editor::new_file_vertical);
-            workspace.register_action(Editor::new_file_horizontal);
+            workspace.register_action(Editor::new_file_beside);
             workspace.register_action(Editor::cancel_language_server_work);
             workspace.register_action(Editor::toggle_focus);
             workspace.register_action(Editor::view_bookmarks);
@@ -952,7 +950,6 @@ pub struct Editor {
     enable_lsp_data: bool,
     needs_initial_data_update: bool,
     enable_code_lens: bool,
-    enable_mouse_wheel_zoom: bool,
     search_results_hold: Option<SearchResultsHold>,
     show_line_numbers: Option<bool>,
     use_relative_line_numbers: Option<bool>,
@@ -1678,7 +1675,6 @@ impl Editor {
             .clone_state(&self.scroll_manager, &my_snapshot, &clone_snapshot, cx);
         clone.searchable = self.searchable;
         clone.read_only = self.read_only;
-        clone.enable_mouse_wheel_zoom = self.enable_mouse_wheel_zoom;
         clone.enable_lsp_data = self.enable_lsp_data;
         clone.needs_initial_data_update = self.enable_lsp_data;
         clone.enable_code_lens = self.enable_code_lens;
@@ -1951,18 +1947,13 @@ impl Editor {
                         if active_editor.entity_id() == cx.entity_id() {
                             let entity_id = cx.entity_id();
                             workspace.update(cx, |this, cx| {
-                                this.panes_mut()
-                                    .iter_mut()
-                                    .filter(|pane| pane.entity_id() != entity_id)
-                                    .for_each(|p| {
-                                        p.update(cx, |pane, _| {
-                                            pane.nav_history_mut().rename_item(
-                                                entity_id,
-                                                new_project_path.clone(),
-                                                new_abs_path.clone().into(),
-                                            );
-                                        })
-                                    });
+                                this.main_pane().update(cx, |pane, _| {
+                                    pane.nav_history_mut().rename_item(
+                                        entity_id,
+                                        new_project_path.clone(),
+                                        new_abs_path.clone().into(),
+                                    );
+                                });
                             });
 
                             Self::open_transaction_for_hidden_buffers(
@@ -2109,7 +2100,6 @@ impl Editor {
             enable_lsp_data: full_mode,
             needs_initial_data_update: full_mode,
             enable_code_lens: full_mode,
-            enable_mouse_wheel_zoom: full_mode,
             show_git_diff_gutter: None,
             show_code_actions: None,
             show_bookmarks: None,
@@ -2586,45 +2576,19 @@ impl Editor {
             workspace.update_in(cx, |workspace, window, cx| {
                 let editor =
                     cx.new(|cx| Editor::for_buffer(buffer, Some(project.clone()), window, cx));
-                workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+                workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
                 editor
             })
         })
     }
 
-    fn new_file_vertical(
+    fn new_file_beside(
         workspace: &mut Workspace,
-        _: &workspace::NewFileSplitVertical,
+        action: &workspace::NewFileBeside,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) {
-        Self::new_file_in_direction(workspace, SplitDirection::vertical(cx), window, cx)
-    }
-
-    fn new_file_horizontal(
-        workspace: &mut Workspace,
-        _: &workspace::NewFileSplitHorizontal,
-        window: &mut Window,
-        cx: &mut Context<Workspace>,
-    ) {
-        Self::new_file_in_direction(workspace, SplitDirection::horizontal(cx), window, cx)
-    }
-
-    fn new_file_split(
-        workspace: &mut Workspace,
-        action: &workspace::NewFileSplit,
-        window: &mut Window,
-        cx: &mut Context<Workspace>,
-    ) {
-        Self::new_file_in_direction(workspace, action.0, window, cx)
-    }
-
-    fn new_file_in_direction(
-        workspace: &mut Workspace,
-        direction: SplitDirection,
-        window: &mut Window,
-        cx: &mut Context<Workspace>,
-    ) {
+        let direction = action.0;
         let project = workspace.project().clone();
         let create = project.update(cx, |project, cx| project.create_buffer(None, true, cx));
 
@@ -2634,14 +2598,9 @@ impl Editor {
                 buffer.set_content_language_detection_enabled(true);
             });
             workspace.update_in(cx, move |workspace, window, cx| {
-                workspace.split_item(
-                    direction,
-                    Box::new(
-                        cx.new(|cx| Editor::for_buffer(buffer, Some(project.clone()), window, cx)),
-                    ),
-                    window,
-                    cx,
-                )
+                let editor =
+                    cx.new(|cx| Editor::for_buffer(buffer, Some(project.clone()), window, cx));
+                workspace.open_item_beside(Box::new(editor), direction, window, cx)
             })?;
             anyhow::Ok(())
         })
@@ -3248,7 +3207,7 @@ impl Editor {
             let project = workspace.project().clone();
             let editor =
                 cx.new(|cx| Editor::for_multibuffer(excerpt_buffer, Some(project), window, cx));
-            workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
             editor.update(cx, |editor, cx| {
                 editor.highlight_background(
                     HighlightKey::Editor,
@@ -7888,7 +7847,6 @@ impl Editor {
                     locations,
                     format!("Selections for '{title}'"),
                     false,
-                    false,
                     MultibufferSelectionMode::All,
                     window,
                     cx,
@@ -9127,10 +9085,10 @@ impl Editor {
         window.defer(cx, move |window, cx| {
             workspace
                 .update(cx, |workspace, cx| {
-                    let pane = if split {
-                        workspace.adjacent_pane(window, cx)
+                    let placement = if split {
+                        WindowPlacement::Beside(SplitDirection::Right)
                     } else {
-                        workspace.active_pane().clone()
+                        WindowPlacement::default()
                     };
 
                     for (buffer, (ranges, scroll_offset)) in new_selections_by_buffer {
@@ -9141,33 +9099,26 @@ impl Editor {
                             (false, false)
                         };
 
-                        // If project file is none workspace.open_project_item will fail to open the excerpt
-                        // in a pre existing workspace item if one exists, because Buffer entity_id will be None
-                        // so we check if there's a tab match in that case first
+                        // Buffers without a project file have no path or entry id, so
+                        // `workspace.open_project_item` would open another editor for them
+                        // rather than find the one that's already open.
                         let editor = (!has_file || !is_project_file)
                             .then(|| {
-                                // Handle file-less buffers separately: those are not really the project items, so won't have a project path or entity id,
-                                // so `workspace.open_project_item` will never find them, always opening a new editor.
-                                // Instead, we try to activate the existing editor in the pane first.
-                                let (editor, pane_item_index, pane_item_id) =
-                                    pane.read(cx).items().enumerate().find_map(|(i, item)| {
-                                        let editor = item.downcast::<Editor>()?;
-                                        let singleton_buffer =
-                                            editor.read(cx).buffer().read(cx).as_singleton()?;
-                                        if singleton_buffer == buffer {
-                                            Some((editor, i, item.item_id()))
-                                        } else {
-                                            None
-                                        }
+                                let editor =
+                                    workspace.items_of_type::<Editor>(cx).find(|editor| {
+                                        let open_buffer = editor.read(cx).buffer().read(cx);
+                                        open_buffer.as_singleton().as_ref() == Some(&buffer)
                                     })?;
-                                pane.update(cx, |pane, cx| {
-                                    pane.activate_item(pane_item_index, true, true, window, cx);
-                                    if !PreviewTabsSettings::get_global(cx)
-                                        .enable_preview_from_multibuffer
-                                    {
-                                        pane.unpreview_item_if_preview(pane_item_id);
-                                    }
-                                });
+                                workspace.activate_item(&editor, true, true, window, cx);
+                                if !PreviewTabsSettings::get_global(cx)
+                                    .enable_preview_from_multibuffer
+                                    && let Some(pane) =
+                                        workspace.pane_for_item_id(editor.entity_id())
+                                {
+                                    pane.update(cx, |pane, _| {
+                                        pane.unpreview_item_if_preview(editor.entity_id());
+                                    });
+                                }
                                 Some(editor)
                             })
                             .flatten()
@@ -9177,8 +9128,8 @@ impl Editor {
                                 let allow_new_preview = PreviewTabsSettings::get_global(cx)
                                     .enable_preview_from_multibuffer;
                                 workspace.open_project_item::<Self>(
-                                    split.then_some(pane.clone()),
                                     buffer,
+                                    placement,
                                     true,
                                     true,
                                     keep_old_preview,
@@ -10065,10 +10016,6 @@ impl Editor {
     pub fn disable_code_lens(&mut self, cx: &mut Context<Self>) {
         self.enable_code_lens = false;
         self.clear_code_lenses(cx);
-    }
-
-    pub fn disable_mouse_wheel_zoom(&mut self) {
-        self.enable_mouse_wheel_zoom = false;
     }
 
     fn update_data_on_scroll(

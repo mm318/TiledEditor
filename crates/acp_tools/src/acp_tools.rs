@@ -41,7 +41,7 @@ pub fn init(cx: &mut App) {
                         cx,
                     )
                 }));
-                workspace.add_item_to_active_pane(acp_tools, None, true, window, cx);
+                workspace.open_item(acp_tools, None, true, window, cx);
             });
         },
     )

@@ -311,7 +311,6 @@ impl VsCodeSettings {
             }),
             rounded_selection: self.read_bool("editor.roundedSelection"),
             scroll_beyond_last_line: None,
-            mouse_wheel_zoom: self.read_bool("editor.mouseWheelZoom"),
             scroll_sensitivity: self.read_f32("editor.mouseWheelScrollSensitivity"),
             scrollbar: self.scrollbar_content(),
             search: self.search_content(),
@@ -952,7 +951,6 @@ impl VsCodeSettings {
 
     fn workspace_settings_content(&self) -> WorkspaceSettingsContent {
         WorkspaceSettingsContent {
-            active_pane_modifiers: self.active_pane_modifiers(),
             accessible_mode: None,
             text_rendering_mode: None,
             use_display_p3: None,
@@ -969,7 +967,6 @@ impl VsCodeSettings {
                 "onWindowChange" => Some(AutosaveSetting::OnWindowChange),
                 _ => None,
             }),
-            centered_layout: None,
             cli_default_open_behavior: None,
             default_open_behavior: None,
             close_on_file_delete: None,
@@ -980,7 +977,6 @@ impl VsCodeSettings {
                 "never" => Some(false),
                 _ => None,
             }),
-            drop_target_size: None,
             // workbench.editor.limit contains "enabled", "value", and "perEditorGroup"
             // our semantics match if those are set to true, some N, and true respectively.
             // we'll ignore "perEditorGroup" for now since we only support a global max
@@ -992,13 +988,9 @@ impl VsCodeSettings {
             },
             on_new_window: None,
             on_last_window_closed: None,
-            pane_split_direction_horizontal: None,
-            pane_split_direction_vertical: None,
             restore_on_file_reopen: self.read_bool("workbench.editor.restoreViewState"),
-            reveal_if_open: self.read_bool("workbench.editor.revealIfOpen"),
             restore_on_startup: None,
             window_decorations: None,
-            show_call_status_icon: None,
             use_system_path_prompts: self.read_bool("files.simpleDialog.enable").map(|b| !b),
             use_system_prompts: None,
             use_system_window_tabs: self.read_bool("window.nativeTabs"),
@@ -1020,19 +1012,6 @@ impl VsCodeSettings {
             }),
             zoomed_padding: None,
             focus_follows_mouse: None,
-        }
-    }
-
-    fn active_pane_modifiers(&self) -> Option<ActivePaneModifiers> {
-        if self.read_bool("accessibility.dimUnfocused.enabled") == Some(true)
-            && let Some(opacity) = self.read_f32("accessibility.dimUnfocused.opacity")
-        {
-            Some(ActivePaneModifiers {
-                border_size: None,
-                inactive_opacity: Some(InactiveOpacity(opacity)),
-            })
-        } else {
-            None
         }
     }
 
@@ -1376,18 +1355,6 @@ mod tests {
                 expected,
             );
         }
-    }
-
-    #[test]
-    fn test_import_reveal_if_open() {
-        let settings = VsCodeSettings::from_str(
-            r#"{ "workbench.editor.revealIfOpen": true }"#,
-            VsCodeSettingsSource::VsCode,
-        )
-        .unwrap()
-        .settings_content();
-
-        assert_eq!(settings.workspace.reveal_if_open, Some(true));
     }
 
     #[test]

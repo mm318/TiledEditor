@@ -32,10 +32,10 @@ use editor::{Editor, MultiBufferSnapshot, PathKey, multibuffer_context_lines};
 use file_icons::FileIcons;
 use futures::StreamExt;
 use gpui::{
-    AnyElement, App, AppContext, AsyncApp, ClickEvent, DismissEvent, EntityId, HighlightStyle,
-    Modifiers, StyledText, Task, TextStyle, prelude::*,
+    AnyElement, App, AppContext, AsyncApp, AsyncWindowContext, ClickEvent, DismissEvent, EntityId,
+    HighlightStyle, Modifiers, StyledText, Task, TextStyle, prelude::*,
 };
-use gpui::{Entity, FocusHandle, WeakEntity};
+use gpui::{Entity, FocusHandle};
 use language::{Buffer, Language, LanguageAwareStyling};
 use picker::{Picker, PickerDelegate};
 use project::{Project, ProjectPath, Search};
@@ -51,12 +51,25 @@ use ui::{
 use util::ResultExt;
 use workspace::SplitDirection;
 use workspace::Workspace;
-use workspace::item::ItemSettings;
-use workspace::pane::Pane;
+use workspace::item::{ItemHandle, ItemSettings};
 
 use super::{Fold, SearchMatch, Unfold};
 use crate::project_search::{ActiveSettings, ProjectSearch};
 use crate::{ProjectSearchView, SearchOption, SearchOptions};
+
+fn go_to_match(item: Box<dyn ItemHandle>, search_match: &SearchMatch, cx: &mut AsyncWindowContext) {
+    let Some(editor) = item.downcast::<Editor>() else {
+        return;
+    };
+    let row = search_match.line_number.saturating_sub(1);
+    let column = search_match.match_start_byte_column;
+    editor
+        .downgrade()
+        .update_in(cx, |editor, window, cx| {
+            editor.go_to_singleton_buffer_point(text::Point::new(row, column), window, cx);
+        })
+        .log_err();
+}
 
 pub struct Delegate {
     pub(crate) project_search_view: Entity<ProjectSearchView>,
@@ -501,100 +514,56 @@ impl Delegate {
     fn open_match(
         &self,
         search_match: &SearchMatch,
-        pane: Option<WeakEntity<Pane>>,
         focus: bool,
         window: &mut Window,
         cx: &mut Context<Picker<Self>>,
     ) {
-        let path = search_match.path.clone();
-        let row = search_match.line_number.saturating_sub(1);
-        let column = search_match.match_start_byte_column;
+        let search_match = search_match.clone();
         let Some(workspace) = self.project_search_view.read(cx).workspace.upgrade() else {
             return;
         };
         let open_task = workspace.update(cx, |workspace, cx| {
-            workspace.open_path_preview(path, pane, focus, false, true, window, cx)
+            workspace.open_path_preview(search_match.path.clone(), focus, false, true, window, cx)
         });
         cx.spawn_in(window, async move |_, cx| {
             let item = open_task.await.log_err()?;
-            if let Some(active_editor) = item.downcast::<editor::Editor>() {
-                active_editor
-                    .downgrade()
-                    .update_in(cx, |editor, window, cx| {
-                        editor.go_to_singleton_buffer_point(
-                            text::Point::new(row, column),
-                            window,
-                            cx,
-                        );
-                    })
-                    .log_err();
-            }
+            go_to_match(item, &search_match, cx);
             Some(())
         })
         .detach();
     }
 
-    /// Opens the selected match in a new split in `direction`, then dismisses.
-    /// With a multi-selection, every selected match opens as a tab in a
-    /// single new split.
-    pub(crate) fn open_in_split(
+    /// Opens the files of the selected matches one after the other in windows against a side of
+    /// the active one, then dismisses.
+    pub(crate) fn open_beside(
         &mut self,
         direction: SplitDirection,
         window: &mut Window,
         cx: &mut Context<Picker<Self>>,
     ) {
-        if !self.selected_matches.is_empty() {
-            let Some(workspace) = self.project_search_view.read(cx).workspace.upgrade() else {
-                return;
-            };
-            let selected = std::mem::take(&mut self.selected_matches);
-            let new_pane = workspace.update(cx, |workspace, cx| {
-                workspace.split_pane(workspace.active_pane().clone(), direction, window, cx)
-            });
-            let count = selected.len();
-            for (i, selected_match) in selected.iter().enumerate() {
-                let focus = i + 1 == count;
-                self.open_match(
-                    &selected_match.0,
-                    Some(new_pane.downgrade()),
-                    focus,
-                    window,
-                    cx,
-                );
-            }
-            cx.emit(DismissEvent);
+        let selected = std::mem::take(&mut self.selected_matches);
+        let matches: Vec<SearchMatch> = if selected.is_empty() {
+            self.selected_search_match().cloned().into_iter().collect()
+        } else {
+            selected.iter().map(|selected| selected.0.clone()).collect()
+        };
+        if matches.is_empty() {
             return;
         }
-        let Some(selected_match) = self.selected_search_match() else {
-            return;
-        };
-        let path = selected_match.path.clone();
-        let line_number = selected_match.line_number;
-        let column = selected_match.match_start_byte_column;
-        let Some(workspace) = self.project_search_view.read(cx).workspace.upgrade() else {
-            return;
-        };
-        let open_task = workspace.update(cx, |workspace, cx| {
-            workspace.split_path_preview(path, false, Some(direction), window, cx)
-        });
-        let row = line_number.saturating_sub(1);
+        let workspace = self.project_search_view.read(cx).workspace.clone();
         cx.spawn_in(window, async move |_, cx| {
-            let item = open_task.await.log_err()?;
-            if let Some(active_editor) = item.downcast::<editor::Editor>() {
-                active_editor
-                    .downgrade()
-                    .update_in(cx, |editor, window, cx| {
-                        editor.go_to_singleton_buffer_point(
-                            text::Point::new(row, column),
-                            window,
-                            cx,
-                        );
-                    })
-                    .log_err();
+            for search_match in matches {
+                let open_task = workspace.update_in(cx, |workspace, window, cx| {
+                    let path = search_match.path.clone();
+                    workspace.open_path_beside(path, direction, false, window, cx)
+                })?;
+                if let Some(item) = open_task.await.log_err() {
+                    go_to_match(item, &search_match, cx);
+                }
             }
-            Some(())
+            anyhow::Ok(())
         })
-        .detach();
+        .detach_and_log_err(cx);
         cx.emit(DismissEvent);
     }
 
@@ -796,19 +765,22 @@ impl PickerDelegate for Delegate {
     ) -> Vec<picker::PickerAction> {
         use gpui::Action as _;
         vec![
-            picker::PickerAction::header("Split…"),
+            picker::PickerAction::header("Open Beside…"),
             picker::PickerAction::button(
                 "Left",
-                workspace::pane::SplitLeft::default().boxed_clone(),
+                workspace::OpenBeside(SplitDirection::Left).boxed_clone(),
             ),
             picker::PickerAction::button(
                 "Right",
-                workspace::pane::SplitRight::default().boxed_clone(),
+                workspace::OpenBeside(SplitDirection::Right).boxed_clone(),
             ),
-            picker::PickerAction::button("Up", workspace::pane::SplitUp::default().boxed_clone()),
+            picker::PickerAction::button(
+                "Up",
+                workspace::OpenBeside(SplitDirection::Up).boxed_clone(),
+            ),
             picker::PickerAction::button(
                 "Down",
-                workspace::pane::SplitDown::default().boxed_clone(),
+                workspace::OpenBeside(SplitDirection::Down).boxed_clone(),
             ),
             picker::PickerAction::separator(),
             picker::PickerAction::button(
@@ -958,7 +930,7 @@ impl PickerDelegate for Delegate {
         let Some(selected_match) = self.selected_search_match().cloned() else {
             return;
         };
-        self.open_match(&selected_match, None, true, window, cx);
+        self.open_match(&selected_match, true, window, cx);
 
         cx.emit(DismissEvent);
     }
@@ -1020,7 +992,7 @@ impl PickerDelegate for Delegate {
         let count = selected.len();
         for (i, selected_match) in selected.iter().enumerate() {
             let is_last = i + 1 == count;
-            self.open_match(&selected_match.0, None, is_last, window, cx);
+            self.open_match(&selected_match.0, is_last, window, cx);
         }
         cx.emit(DismissEvent);
     }

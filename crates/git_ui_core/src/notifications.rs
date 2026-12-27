@@ -30,7 +30,7 @@ pub fn open_output(
         editor
     });
 
-    workspace.add_item_to_center(Box::new(editor), window, cx);
+    workspace.open_item(Box::new(editor), None, true, window, cx);
 }
 
 fn is_non_fast_forward_error(error_message: &str) -> bool {

@@ -89,27 +89,6 @@
   "mermaid_font_family": null,
   // How much to fade out unused code.
   "unnecessary_code_fade": 0.3,
-  // Active pane styling settings.
-  "active_pane_modifiers": {
-    // Inset border size of the active pane, in pixels.
-    "border_size": 0.0,
-    // Opacity of the inactive panes. 0 means transparent, 1 means opaque.
-    // Values are clamped to the [0.0, 1.0] range.
-    "inactive_opacity": 1.0,
-  },
-  // The direction that you want to split panes horizontally. Defaults to "down"
-  "pane_split_direction_horizontal": "down",
-  // The direction that you want to split panes vertically. Defaults to "right"
-  "pane_split_direction_vertical": "right",
-  // Centered layout related settings.
-  "centered_layout": {
-    // The relative width of the left padding of the central pane from the
-    // workspace when the centered layout is used.
-    "left_padding": 0.2,
-    // The relative width of the right padding of the central pane from the
-    // workspace when the centered layout is used.
-    "right_padding": 0.2,
-  },
   // Image viewer settings
   "image_viewer": {
     // The unit for image file sizes: "binary" (KiB, MiB) or decimal (KB, MB)
@@ -197,8 +176,6 @@
   //
   // Default: true
   "restore_on_file_reopen": true,
-  // Whether to reveal an already open file in an existing pane instead of opening it in the active pane.
-  "reveal_if_open": false,
   // Whether to automatically close files that have been deleted on disk.
   "close_on_file_delete": false,
   // Whether invoking a panel's ToggleFocus action while the panel is already
@@ -206,10 +183,6 @@
   // editor. This only applies to a panel's focus-toggle action, not to its
   // regular visibility-toggle action.
   "close_panel_on_toggle": false,
-  // Relative size of the drop target in the editor that will open dropped file as a split pane (0-0.5)
-  // E.g. 0.25 == If you drop onto the top/bottom quarter of the pane a new vertical split will be used
-  //              If you drop onto the left/right quarter of the pane a new horizontal split will be used
-  "drop_target_size": 0.2,
   // Whether the window should be closed when using 'close active item' on a window with no tabs.
   // May take 3 values:
   //  1. Use the current platform's convention
@@ -760,9 +733,6 @@
   // Scroll sensitivity multiplier. This multiplier is applied
   // to both the horizontal and vertical delta values while scrolling.
   "scroll_sensitivity": 1.0,
-  // Whether to zoom the editor font size with the mouse wheel
-  // while holding the primary modifier key (Cmd on macOS, Ctrl on other platforms).
-  "mouse_wheel_zoom": false,
   // Scroll sensitivity multiplier for fast scrolling. This multiplier is applied
   // to both the horizontal and vertical delta values while scrolling. Fast scrolling
   // happens when a user holds the alt or option key while scrolling.
@@ -1071,8 +1041,9 @@
         // },
       },
     },
-    // When enabled, agent edits will be displayed in single-file editors for review
-    "single_file_review": false,
+    // Whether to highlight an agent's edits in the windows of the files it
+    // changes, with buttons to keep or reject them.
+    "single_file_review": true,
     // Settings for automatic agent context compaction, which summarizes earlier
     // messages to free up room in the model's context window once it grows too
     // large.
@@ -1216,8 +1187,6 @@
     // Default: true
     "auto_generate_thread_titles": true,
   },
-  // Whether the screen sharing icon is shown in the os status bar.
-  "show_call_status_icon": true,
   // Whether to use language servers to provide code intelligence.
   "enable_language_server": true,
   // Whether to perform linked edits of associated ranges, if the language server supports it.

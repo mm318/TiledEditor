@@ -5,16 +5,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use settings_macros::{MergeFrom, with_fallible_options};
 
-use crate::{
-    CenteredPaddingSettings, CommandAliasTarget, DelayMs, InactiveOpacity, ShowIndentGuides,
-    ShowScrollbar, serialize_optional_f32_with_two_decimal_places,
-};
+use crate::{CommandAliasTarget, DelayMs, ShowIndentGuides, ShowScrollbar};
 
 #[with_fallible_options]
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize, JsonSchema, MergeFrom)]
 pub struct WorkspaceSettingsContent {
-    /// Active pane styling settings.
-    pub active_pane_modifiers: Option<ActivePaneModifiers>,
     /// The text rendering mode to use.
     ///
     /// Default: platform_default
@@ -23,24 +18,10 @@ pub struct WorkspaceSettingsContent {
     ///
     /// Default: false
     pub use_display_p3: Option<bool>,
-    /// Direction to split horizontally.
-    ///
-    /// Default: "down"
-    pub pane_split_direction_horizontal: Option<PaneSplitDirectionHorizontal>,
-    /// Direction to split vertically.
-    ///
-    /// Default: "right"
-    pub pane_split_direction_vertical: Option<PaneSplitDirectionVertical>,
-    /// Centered layout related settings.
-    pub centered_layout: Option<CenteredLayoutSettings>,
     /// Whether or not to prompt the user to confirm before closing the application.
     ///
     /// Default: false
     pub confirm_quit: Option<bool>,
-    /// Whether or not to show the call status icon in the status bar.
-    ///
-    /// Default: true
-    pub show_call_status_icon: Option<bool>,
     /// When to automatically save edited buffers.
     ///
     /// Default: off
@@ -67,16 +48,6 @@ pub struct WorkspaceSettingsContent {
     ///
     /// Default: true
     pub restore_on_file_reopen: Option<bool>,
-    /// Whether to reveal an already open file in an existing pane instead of opening it in the active pane.
-    ///
-    /// Default: false
-    pub reveal_if_open: Option<bool>,
-    /// The size of the workspace split drop targets on the outer edges.
-    /// Given as a fraction that will be multiplied by the smaller dimension of the workspace.
-    ///
-    /// Default: `0.2` (20% of the smaller dimension of the workspace)
-    #[serde(serialize_with = "serialize_optional_f32_with_two_decimal_places")]
-    pub drop_target_size: Option<f32>,
     /// Whether to close the window when using 'close active item' on a workspace with no tabs
     ///
     /// Default: auto ("on" on macOS, "off" otherwise)
@@ -318,26 +289,6 @@ pub enum ActivateOnClose {
     History,
     Neighbour,
     LeftNeighbour,
-}
-
-#[with_fallible_options]
-#[derive(Copy, Clone, PartialEq, Debug, Default, Serialize, Deserialize, JsonSchema, MergeFrom)]
-#[serde(rename_all = "snake_case")]
-pub struct ActivePaneModifiers {
-    /// Size of the border surrounding the active pane.
-    /// When set to 0, the active pane doesn't have any border.
-    /// The border is drawn inset.
-    ///
-    /// Default: `0.0`
-    pub border_size: Option<crate::PixelSetting>,
-    /// Opacity of inactive panels.
-    /// When set to 1.0, the inactive panes have the same opacity as the active one.
-    /// If set to 0, the inactive panes content will not be visible at all.
-    /// Values are clamped to the [0.0, 1.0] range.
-    ///
-    /// Default: `1.0`
-    #[schemars(range(min = 0.0, max = 1.0))]
-    pub inactive_opacity: Option<InactiveOpacity>,
 }
 
 #[derive(
@@ -627,60 +578,6 @@ impl AutosaveSetting {
                 | AutosaveSetting::AfterDelay { .. }
         )
     }
-}
-
-#[derive(
-    Copy,
-    Clone,
-    Debug,
-    Serialize,
-    Deserialize,
-    PartialEq,
-    Eq,
-    JsonSchema,
-    MergeFrom,
-    strum::VariantArray,
-    strum::VariantNames,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum PaneSplitDirectionHorizontal {
-    Up,
-    Down,
-}
-
-#[derive(
-    Copy,
-    Clone,
-    Debug,
-    Serialize,
-    Deserialize,
-    PartialEq,
-    Eq,
-    JsonSchema,
-    MergeFrom,
-    strum::VariantArray,
-    strum::VariantNames,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum PaneSplitDirectionVertical {
-    Left,
-    Right,
-}
-
-#[derive(Copy, Clone, Debug, Serialize, Deserialize, JsonSchema, MergeFrom, PartialEq, Default)]
-#[serde(rename_all = "snake_case")]
-#[with_fallible_options]
-pub struct CenteredLayoutSettings {
-    /// The relative width of the left padding of the central pane from the
-    /// workspace when the centered layout is used.
-    ///
-    /// Default: 0.2
-    pub left_padding: Option<CenteredPaddingSettings>,
-    // The relative width of the right padding of the central pane from the
-    // workspace when the centered layout is used.
-    ///
-    /// Default: 0.2
-    pub right_padding: Option<CenteredPaddingSettings>,
 }
 
 #[derive(

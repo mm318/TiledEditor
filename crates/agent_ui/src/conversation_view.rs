@@ -10906,14 +10906,6 @@ pub(crate) mod tests {
         let (conversation_view, cx) =
             setup_conversation_view(StubAgentServer::new(connection.clone()), cx).await;
         add_to_workspace_with_size(conversation_view.clone(), true, cx);
-        let workspace = conversation_view.read_with(cx, |view, _| view.workspace.clone());
-        let editor_pane = workspace
-            .update_in(cx, |workspace, window, cx| {
-                let thread_pane = workspace.active_pane().clone();
-                workspace.split_pane(thread_pane, workspace::SplitDirection::Right, window, cx)
-            })
-            .unwrap();
-
         message_editor(&conversation_view, cx).update_in(cx, |editor, window, cx| {
             editor.set_text("Hello", window, cx);
         });
@@ -10972,13 +10964,8 @@ pub(crate) mod tests {
             "См. [док](https://example.com) далее и ещё"
         );
 
-        // Activating an item in another pane makes `Workspace` refresh the IME position.
-        workspace
-            .update_in(cx, |workspace, window, cx| {
-                let item = cx.new(workspace::item::test::TestItem::new);
-                workspace.add_item(editor_pane, Box::new(item), None, false, false, window, cx);
-            })
-            .unwrap();
+        // `Workspace` does this when another item is activated, which refreshes the IME position.
+        cx.update(|window, _| window.invalidate_character_coordinates());
         cx.update(|window, cx| {
             assert!(window.simulate_next_frame(cx) > 0);
         });
@@ -11356,7 +11343,7 @@ pub(crate) mod tests {
 
         workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.add_item_to_active_pane(
+                workspace.open_item(
                     Box::new(cx.new(|_| ThreadViewItem {
                         conversation_view: conversation_view.clone(),
                         fill_space,
@@ -17369,7 +17356,7 @@ pub(crate) mod tests {
 
                     editor
                 });
-                workspace.add_item_to_active_pane(Box::new(editor), None, false, window, cx);
+                workspace.open_item(Box::new(editor), None, false, window, cx);
             })
             .unwrap();
 
@@ -17438,7 +17425,7 @@ pub(crate) mod tests {
 
                     editor
                 });
-                workspace.add_item_to_active_pane(Box::new(editor), None, false, window, cx);
+                workspace.open_item(Box::new(editor), None, false, window, cx);
             })
             .unwrap();
 

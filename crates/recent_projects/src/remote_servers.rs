@@ -2194,13 +2194,7 @@ impl RemoteServerProjects {
                 cx.spawn_in(window, async move |workspace, cx| {
                     workspace
                         .update_in(cx, |workspace, window, cx| {
-                            workspace.open_path(
-                                (tree_id, devcontainer_path),
-                                None,
-                                true,
-                                window,
-                                cx,
-                            )
+                            workspace.open_path((tree_id, devcontainer_path), true, window, cx)
                         })?
                         .await
                 })
@@ -3287,7 +3281,7 @@ mod tests {
         workspace
             .update_in(cx, |workspace, window, cx| {
                 let path = RelPath::from_unix_str("main.rs").expect("valid path");
-                workspace.open_path((worktree_ids[1], path.into_arc()), None, false, window, cx)
+                workspace.open_path((worktree_ids[1], path.into_arc()), false, window, cx)
             })
             .await
             .expect("file in the second root opens");

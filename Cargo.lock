@@ -15126,7 +15126,6 @@ dependencies = [
 name = "tab_switcher"
 version = "0.1.0"
 dependencies = [
- "collections",
  "ctor",
  "editor",
  "fuzzy_nucleo",
@@ -18757,7 +18756,6 @@ dependencies = [
  "agent_settings",
  "any_vec",
  "anyhow",
- "async-recursion",
  "chrono",
  "client",
  "clock",
@@ -18786,6 +18784,7 @@ dependencies = [
  "project",
  "proptest",
  "proptest-derive",
+ "rand 0.9.4",
  "release_channel",
  "remote",
  "rpc",

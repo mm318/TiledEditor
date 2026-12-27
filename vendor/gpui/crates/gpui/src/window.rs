@@ -4822,11 +4822,20 @@ impl Window {
     fn reuse_paint(&mut self, range: Range<PaintIndex>) {
         // Cached elements still exist in the frame even when their paint methods don't run.
         #[cfg(any(test, feature = "test-support"))]
-        for (selector, bounds) in &self.rendered_frame.debug_bounds_records
-            [range.start.debug_bounds_index..range.end.debug_bounds_index]
         {
-            self.next_frame
-                .record_debug_bounds(selector.clone(), *bounds);
+            let previous_transform = self
+                .active_transform_id()
+                .and_then(|id| self.rendered_frame.transforms.get(&id));
+            for (selector, bounds) in &self.rendered_frame.debug_bounds_records
+                [range.start.debug_bounds_index..range.end.debug_bounds_index]
+            {
+                let bounds = match previous_transform {
+                    Some(previous) => self.bounds_to_window(previous.bounds_to_local(*bounds)),
+                    None => *bounds,
+                };
+                self.next_frame
+                    .record_debug_bounds(selector.clone(), bounds);
+            }
         }
         self.next_frame.cursor_styles.extend(
             self.rendered_frame.cursor_styles

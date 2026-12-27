@@ -45,8 +45,8 @@ use util::{
     rel_path::RelPath,
 };
 use workspace::{
-    MAX_RECENT_SELECTIONS, ModalView, SplitDirection, Workspace, item::PreviewTabsSettings,
-    notifications::NotifyResultExt, pane,
+    MAX_RECENT_SELECTIONS, ModalView, OpenBeside, SplitDirection, Workspace,
+    item::PreviewTabsSettings, notifications::NotifyResultExt,
 };
 
 actions!(
@@ -174,7 +174,7 @@ impl FileFinder {
             return None;
         }
 
-        let focused_item = workspace.focused_pane(window, cx).read(cx).active_item();
+        let focused_item = workspace.active_item(cx);
         let active_item = workspace
             .active_item(cx)
             .filter(|active| match &focused_item {
@@ -272,71 +272,9 @@ impl FileFinder {
         });
     }
 
-    fn go_to_file_split_left(
-        &mut self,
-        _: &pane::SplitLeft,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.go_to_file_split_inner(SplitDirection::Left, window, cx)
-    }
-
-    fn go_to_file_split_right(
-        &mut self,
-        _: &pane::SplitRight,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.go_to_file_split_inner(SplitDirection::Right, window, cx)
-    }
-
-    fn go_to_file_split_up(
-        &mut self,
-        _: &pane::SplitUp,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.go_to_file_split_inner(SplitDirection::Up, window, cx)
-    }
-
-    fn go_to_file_split_down(
-        &mut self,
-        _: &pane::SplitDown,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.go_to_file_split_inner(SplitDirection::Down, window, cx)
-    }
-
-    fn go_to_file_split_inner(
-        &mut self,
-        split_direction: SplitDirection,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn open_beside(&mut self, action: &OpenBeside, window: &mut Window, cx: &mut Context<Self>) {
         self.picker.update(cx, |picker, cx| {
-            let delegate = &mut picker.delegate;
-            if !delegate.selected_matches.is_empty() {
-                delegate.open_selected_in_one_split(split_direction, window, cx);
-                return;
-            }
-            if let Some(workspace) = delegate.workspace.upgrade()
-                && let Some(m) = delegate.matches.get(delegate.selected_index())
-            {
-                let resolve_path = m.resolve_project_path(&delegate.project, cx);
-                let workspace = workspace.downgrade();
-                cx.spawn_in(window, async move |_, cx| {
-                    let (_worktree, path) = resolve_path.await?;
-                    let Ok(open_task) = workspace.update_in(cx, |workspace, window, cx| {
-                        workspace.split_path_preview(path, false, Some(split_direction), window, cx)
-                    }) else {
-                        return anyhow::Ok(());
-                    };
-                    open_task.await?;
-                    Ok(())
-                })
-                .detach_and_log_err(cx);
-            }
+            picker.delegate.open_beside(action.0, window, cx);
         })
     }
 
@@ -383,10 +321,7 @@ impl Render for FileFinder {
             .on_modifiers_changed(cx.listener(Self::handle_modifiers_changed))
             .on_action(cx.listener(Self::handle_select_prev))
             .on_action(cx.listener(Self::handle_toggle_ignored))
-            .on_action(cx.listener(Self::go_to_file_split_left))
-            .on_action(cx.listener(Self::go_to_file_split_right))
-            .on_action(cx.listener(Self::go_to_file_split_up))
-            .on_action(cx.listener(Self::go_to_file_split_down))
+            .on_action(cx.listener(Self::open_beside))
             .on_action(cx.listener(Self::open_without_dismiss))
             .child(self.picker.clone())
     }
@@ -1855,11 +1790,16 @@ impl FileFinderDelegate {
                                       window: &mut Window,
                                       cx: &mut Context<Workspace>| {
                 if secondary {
-                    workspace.split_path_preview(project_path, allow_preview, None, window, cx)
+                    workspace.open_path_beside(
+                        project_path,
+                        SplitDirection::Right,
+                        allow_preview,
+                        window,
+                        cx,
+                    )
                 } else {
                     workspace.open_path_preview(
                         project_path,
-                        None,
                         focus_item,
                         allow_preview,
                         true,
@@ -1872,11 +1812,16 @@ impl FileFinderDelegate {
             match &m {
                 Match::CreateNew(project_path) => {
                     if secondary {
-                        workspace.split_path_preview(project_path.clone(), false, None, window, cx)
+                        workspace.open_path_beside(
+                            project_path.clone(),
+                            SplitDirection::Right,
+                            false,
+                            window,
+                            cx,
+                        )
                     } else {
                         workspace.open_path_preview(
                             project_path.clone(),
-                            None,
                             focus_item,
                             false,
                             true,
@@ -1948,53 +1893,44 @@ impl FileFinderDelegate {
         self.open_selected_file(false, false, window, cx);
     }
 
-    /// Opens every multi-selected file as a tab in a single new split, then
-    /// dismisses the finder.
-    fn open_selected_in_one_split(
+    /// Opens the selected files one after the other in windows against a side of the active one,
+    /// then dismisses the finder.
+    fn open_beside(
         &mut self,
-        split_direction: SplitDirection,
+        direction: SplitDirection,
         window: &mut Window,
         cx: &mut Context<Picker<FileFinderDelegate>>,
     ) {
-        let Some(workspace) = self.workspace.upgrade() else {
-            return;
-        };
         let selected = std::mem::take(&mut self.selected_matches);
-        if selected.is_empty() {
+        let paths = if selected.is_empty() {
+            self.matches
+                .get(self.selected_index())
+                .map(|selected| selected.resolve_project_path(&self.project, cx))
+                .into_iter()
+                .collect::<Vec<_>>()
+        } else {
+            selected
+                .iter()
+                .map(|selected| selected.0.resolve_project_path(&self.project, cx))
+                .collect()
+        };
+        if paths.is_empty() {
             return;
         }
-        let paths = selected
-            .iter()
-            .map(|selected| selected.0.resolve_project_path(&self.project, cx))
-            .collect::<Vec<_>>();
-        workspace.update(cx, |workspace, cx| {
-            let new_pane =
-                workspace.split_pane(workspace.active_pane().clone(), split_direction, window, cx);
-            let count = paths.len();
-            for (index, path) in paths.into_iter().enumerate() {
-                let new_pane = new_pane.downgrade();
-                let is_last = index + 1 == count;
-                cx.spawn_in(window, async move |workspace, cx| {
-                    let (_worktree, path) = path.await?;
-                    let Ok(open_task) = workspace.update_in(cx, |workspace, window, cx| {
-                        workspace.open_path_preview(
-                            path,
-                            Some(new_pane),
-                            is_last,
-                            false,
-                            is_last,
-                            window,
-                            cx,
-                        )
-                    }) else {
-                        return anyhow::Ok(());
-                    };
-                    open_task.await?;
-                    Ok(())
-                })
-                .detach_and_log_err(cx);
+        let workspace = self.workspace.clone();
+        cx.spawn_in(window, async move |_, cx| {
+            for path in paths {
+                let Some((_worktree, path)) = path.await.log_err() else {
+                    continue;
+                };
+                let open_task = workspace.update_in(cx, |workspace, window, cx| {
+                    workspace.open_path_beside(path, direction, false, window, cx)
+                })?;
+                open_task.await.log_err();
             }
-        });
+            anyhow::Ok(())
+        })
+        .detach_and_log_err(cx);
         // Deferred because this runs from a `FileFinder` action handler, so
         // the entity is already being updated.
         let finder = self.file_finder.clone();
@@ -2346,11 +2282,11 @@ impl PickerDelegate for FileFinderDelegate {
             "Open File".into()
         };
         vec![
-            picker::PickerAction::header("Split…"),
-            picker::PickerAction::button("Left", pane::SplitLeft::default().boxed_clone()),
-            picker::PickerAction::button("Right", pane::SplitRight::default().boxed_clone()),
-            picker::PickerAction::button("Up", pane::SplitUp::default().boxed_clone()),
-            picker::PickerAction::button("Down", pane::SplitDown::default().boxed_clone()),
+            picker::PickerAction::header("Open Beside…"),
+            picker::PickerAction::button("Left", OpenBeside(SplitDirection::Left).boxed_clone()),
+            picker::PickerAction::button("Right", OpenBeside(SplitDirection::Right).boxed_clone()),
+            picker::PickerAction::button("Up", OpenBeside(SplitDirection::Up).boxed_clone()),
+            picker::PickerAction::button("Down", OpenBeside(SplitDirection::Down).boxed_clone()),
             picker::PickerAction::separator(),
             picker::PickerAction::button(open_label, menu::Confirm.boxed_clone()),
         ]

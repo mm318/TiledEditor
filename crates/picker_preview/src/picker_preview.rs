@@ -85,7 +85,6 @@ impl EditorPreview {
             editor.disable_inline_diagnostics();
             editor.disable_diagnostics(cx);
             editor.disable_expand_excerpt_buttons(cx);
-            editor.disable_mouse_wheel_zoom();
             editor.set_show_gutter(editor_settings.gutter.line_numbers, cx); // needed for line numbers
             editor.set_show_line_numbers(editor_settings.gutter.line_numbers, cx);
             editor.set_show_bookmarks(false, cx);

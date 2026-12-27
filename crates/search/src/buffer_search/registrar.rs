@@ -71,7 +71,7 @@ impl SearchActionsRegistrar for Workspace {
                 return;
             }
 
-            let pane = workspace.focused_pane(window, cx);
+            let pane = workspace.active_pane().clone();
             let callback = callback.clone();
             pane.update(cx, |this, cx| {
                 this.toolbar().update(cx, move |this, cx| {

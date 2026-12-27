@@ -20,7 +20,7 @@ use codecraft_actions::OpenOnboarding;
 pub use workspace::welcome::ShowWelcome;
 use workspace::welcome::WelcomePage;
 use workspace::{
-    AppState, Workspace, WorkspaceId,
+    AppState, Workspace,
     dock::DockPosition,
     item::{Item, ItemEvent},
     open_new, register_serializable_item, with_active_or_new_workspace,
@@ -72,23 +72,13 @@ pub fn init(cx: &mut App) {
         with_active_or_new_workspace(cx, |workspace, window, cx| {
             workspace
                 .with_local_workspace(window, cx, |workspace, window, cx| {
-                    let existing = workspace
-                        .active_pane()
-                        .read(cx)
-                        .items()
-                        .find_map(|item| item.downcast::<Onboarding>());
+                    let existing = workspace.item_of_type::<Onboarding>(cx);
 
                     if let Some(existing) = existing {
                         workspace.activate_item(&existing, true, true, window, cx);
                     } else {
-                        let settings_page = Onboarding::new(workspace, cx);
-                        workspace.add_item_to_active_pane(
-                            Box::new(settings_page),
-                            None,
-                            true,
-                            window,
-                            cx,
-                        )
+                        let settings_page = Onboarding::new(cx);
+                        workspace.open_item(Box::new(settings_page), None, true, window, cx);
                     }
                 })
                 .detach();
@@ -99,24 +89,14 @@ pub fn init(cx: &mut App) {
         with_active_or_new_workspace(cx, |workspace, window, cx| {
             workspace
                 .with_local_workspace(window, cx, |workspace, window, cx| {
-                    let existing = workspace
-                        .active_pane()
-                        .read(cx)
-                        .items()
-                        .find_map(|item| item.downcast::<WelcomePage>());
+                    let existing = workspace.item_of_type::<WelcomePage>(cx);
 
                     if let Some(existing) = existing {
                         workspace.activate_item(&existing, true, true, window, cx);
                     } else {
                         let settings_page = cx
                             .new(|cx| WelcomePage::new(workspace.weak_handle(), false, window, cx));
-                        workspace.add_item_to_active_pane(
-                            Box::new(settings_page),
-                            None,
-                            true,
-                            window,
-                            cx,
-                        )
+                        workspace.open_item(Box::new(settings_page), None, true, window, cx);
                     }
                 })
                 .detach();
@@ -180,8 +160,8 @@ pub fn show_onboarding_view(app_state: Arc<AppState>, cx: &mut App) -> Task<anyh
         |workspace, window, cx| {
             {
                 workspace.toggle_dock(DockPosition::Left, window, cx);
-                let onboarding_page = Onboarding::new(workspace, cx);
-                workspace.add_item_to_center(Box::new(onboarding_page.clone()), window, cx);
+                let onboarding_page = Onboarding::new(cx);
+                workspace.open_item(Box::new(onboarding_page.clone()), None, true, window, cx);
 
                 window.focus(&onboarding_page.focus_handle(cx), cx);
 
@@ -197,14 +177,13 @@ pub fn show_onboarding_view(app_state: Arc<AppState>, cx: &mut App) -> Task<anyh
 }
 
 struct Onboarding {
-    workspace: WeakEntity<Workspace>,
     focus_handle: FocusHandle,
     scroll_handle: ScrollHandle,
     _settings_subscription: Subscription,
 }
 
 impl Onboarding {
-    fn new(workspace: &Workspace, cx: &mut App) -> Entity<Self> {
+    fn new(cx: &mut App) -> Entity<Self> {
         let font_family_cache = theme::FontFamilyCache::global(cx);
 
         cx.new(|cx| {
@@ -217,7 +196,6 @@ impl Onboarding {
             .detach();
 
             Self {
-                workspace: workspace.weak_handle(),
                 focus_handle: cx.focus_handle(),
                 scroll_handle: ScrollHandle::new(),
                 _settings_subscription: cx
@@ -350,24 +328,6 @@ impl Item for Onboarding {
         false
     }
 
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _workspace_id: Option<WorkspaceId>,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Self>>> {
-        Task::ready(Some(cx.new(|cx| Onboarding {
-            workspace: self.workspace.clone(),
-            scroll_handle: ScrollHandle::new(),
-            focus_handle: cx.focus_handle(),
-            _settings_subscription: cx.observe_global::<SettingsStore>(move |_, cx| cx.notify()),
-        })))
-    }
-
     fn to_item_events(event: &Self::Event, f: &mut dyn FnMut(workspace::item::ItemEvent)) {
         f(*event)
     }
@@ -376,7 +336,7 @@ impl Item for Onboarding {
 fn go_to_welcome_page(cx: &mut App) {
     with_active_or_new_workspace(cx, |workspace, window, cx| {
         let Some((onboarding_id, onboarding_idx)) = workspace
-            .active_pane()
+            .main_pane()
             .read(cx)
             .items()
             .enumerate()
@@ -388,7 +348,7 @@ fn go_to_welcome_page(cx: &mut App) {
             return;
         };
 
-        workspace.active_pane().update(cx, |pane, cx| {
+        workspace.main_pane().update(cx, |pane, cx| {
             // Get the index here to get around the borrow checker
             let idx = pane.items().enumerate().find_map(|(idx, item)| {
                 let _ = item.downcast::<WelcomePage>()?;
@@ -559,7 +519,7 @@ impl workspace::SerializableItem for Onboarding {
         let db = persistence::OnboardingPagesDb::global(cx);
         window.spawn(cx, async move |cx| {
             if let Some(_) = db.get_onboarding_page(item_id, workspace_id)? {
-                workspace.update(cx, |workspace, cx| Onboarding::new(workspace, cx))
+                workspace.update(cx, |_, cx| Onboarding::new(cx))
             } else {
                 Err(anyhow::anyhow!("No onboarding page to deserialize"))
             }

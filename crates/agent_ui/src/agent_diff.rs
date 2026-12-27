@@ -75,7 +75,7 @@ impl AgentDiffPane {
         } else {
             let agent_diff = cx
                 .new(|cx| AgentDiffPane::new(thread.clone(), workspace.weak_handle(), window, cx));
-            workspace.add_item_to_center(Box::new(agent_diff.clone()), window, cx);
+            workspace.open_item(Box::new(agent_diff.clone()), None, true, window, cx);
             agent_diff
         }
     }
@@ -581,24 +581,6 @@ impl Item for AgentDiffPane {
                 editor.set_nav_history(Some(nav_history));
             });
         });
-    }
-
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _workspace_id: Option<workspace::WorkspaceId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Self>>>
-    where
-        Self: Sized,
-    {
-        Task::ready(Some(cx.new(|cx| {
-            Self::new(self.thread.clone(), self.workspace.clone(), window, cx)
-        })))
     }
 
     fn is_dirty(&self, cx: &App) -> bool {
@@ -1815,7 +1797,7 @@ impl AgentDiff {
             drop(keys);
 
             if let Some(path) = next_project_path {
-                let task = workspace.open_path(path, None, true, window, cx);
+                let task = workspace.open_path(path, true, window, cx);
                 let task = cx.spawn(async move |_, _cx| task.await.map(|_| ()));
                 return Some(task);
             }
@@ -2062,21 +2044,6 @@ mod tests {
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
         let workspace = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
 
-        // Add the diff toolbar to the active pane
-        let diff_toolbar = cx.new_window_entity(|_, cx| AgentDiffToolbar::new(cx));
-
-        workspace.update_in(cx, {
-            let diff_toolbar = diff_toolbar.clone();
-
-            move |workspace, window, cx| {
-                workspace.active_pane().update(cx, |pane, cx| {
-                    pane.toolbar().update(cx, |toolbar, cx| {
-                        toolbar.add_item(diff_toolbar, window, cx);
-                    });
-                })
-            }
-        });
-
         let connection = Rc::new(acp_thread::StubAgentConnection::new());
         let thread = cx
             .update(|_, cx| {
@@ -2114,8 +2081,25 @@ mod tests {
         });
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(editor1.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(editor1.clone()), None, true, window, cx);
         });
+        cx.run_until_parked();
+
+        // Add the diff toolbar to the editor's window
+        let diff_toolbar = cx.new_window_entity(|_, cx| AgentDiffToolbar::new(cx));
+
+        workspace.update_in(cx, {
+            let diff_toolbar = diff_toolbar.clone();
+
+            move |workspace, window, cx| {
+                workspace.active_pane().update(cx, |pane, cx| {
+                    pane.toolbar().update(cx, |toolbar, cx| {
+                        toolbar.add_item(diff_toolbar, window, cx);
+                    });
+                })
+            }
+        });
+
         cx.run_until_parked();
 
         // Toolbar knows about the current editor, but it's hidden since there are no changes yet

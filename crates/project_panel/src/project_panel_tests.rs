@@ -230,10 +230,12 @@ async fn test_opening_file_with_project_panel_previews_disabled(cx: &mut gpui::T
         cx.run_until_parked();
     }
 
-    let pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
-    pane.read_with(cx, |pane, _| {
-        assert_eq!(pane.items_len(), 2);
-        assert_eq!(pane.preview_item_id(), None);
+    workspace.read_with(cx, |workspace, cx| {
+        let windows = workspace.canvas().read(cx).windows();
+        assert_eq!(windows.len(), 2);
+        for pane in windows {
+            assert_eq!(pane.read(cx).preview_item_id(), None);
+        }
     });
 }
 
@@ -7157,7 +7159,7 @@ async fn test_autoreveal_follows_multibuffer_selection(cx: &mut gpui::TestAppCon
     // should follow the inner editor's active buffer.
     workspace.update_in(cx, |workspace, window, cx| {
         let wrapper = cx.new(|cx| TestMultibufferWrapper::new(inner_editor.clone(), cx));
-        workspace.add_item_to_active_pane(Box::new(wrapper), None, true, window, cx);
+        workspace.open_item(Box::new(wrapper), None, true, window, cx);
     });
     cx.run_until_parked();
 
@@ -7310,7 +7312,7 @@ async fn test_reveal_in_project_panel_fallback(cx: &mut gpui::TestAppContext) {
             let path = rel_path("").into();
             let project_path = ProjectPath { worktree_id, path };
 
-            workspace.open_path(project_path, None, true, window, cx)
+            workspace.open_path(project_path, true, window, cx)
         })
         .await
         .unwrap();
@@ -12491,7 +12493,7 @@ async fn test_focus_follows_mouse_into_blank_area(cx: &mut gpui::TestAppContext)
                 worktree_id,
                 path: rel_path("a.txt").into(),
             };
-            workspace.open_path(project_path, None, true, window, cx)
+            workspace.open_path(project_path, true, window, cx)
         })
         .await
         .unwrap();

@@ -13,7 +13,7 @@ pub use highlights_tree_view::{HighlightsTreeToolbarItemView, HighlightsTreeView
 pub use lsp_log_view::LspLogView;
 pub use syntax_tree_view::{SyntaxTreeToolbarItemView, SyntaxTreeView};
 use ui::{Context, Window};
-use workspace::{Item, ItemHandle, SplitDirection, Workspace};
+use workspace::{Item, ItemHandle, Workspace};
 
 pub fn init(cx: &mut App) {
     highlights_tree_view::init(cx);
@@ -24,7 +24,6 @@ pub fn init(cx: &mut App) {
 
 fn get_or_create_tool<T>(
     workspace: &mut Workspace,
-    destination: SplitDirection,
     window: &mut Window,
     cx: &mut Context<Workspace>,
     new_tool: impl FnOnce(&mut Window, &mut Context<T>) -> T,
@@ -37,21 +36,6 @@ where
     }
 
     let new_tool = cx.new(|cx| new_tool(window, cx));
-    match workspace.find_pane_in_direction(destination, cx) {
-        Some(right_pane) => {
-            workspace.add_item(
-                right_pane,
-                new_tool.boxed_clone(),
-                None,
-                true,
-                true,
-                window,
-                cx,
-            );
-        }
-        None => {
-            workspace.split_item(destination, new_tool.boxed_clone(), window, cx);
-        }
-    }
+    workspace.open_item(new_tool.boxed_clone(), None, true, window, cx);
     new_tool
 }

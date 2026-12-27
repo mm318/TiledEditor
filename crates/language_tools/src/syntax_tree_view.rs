@@ -5,7 +5,7 @@ use editor::{
 use gpui::{
     App, AppContext as _, Context, Div, Entity, EntityId, EventEmitter, FocusHandle, Focusable,
     Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    ParentElement, Render, ScrollStrategy, SharedString, Styled, Task, UniformListScrollHandle,
+    ParentElement, Render, ScrollStrategy, SharedString, Styled, UniformListScrollHandle,
     WeakEntity, Window, actions, div, rems, uniform_list,
 };
 use language::{Buffer, OwnedSyntaxLayer};
@@ -18,8 +18,7 @@ use ui::{
     h_flex, v_flex,
 };
 use workspace::{
-    Event as WorkspaceEvent, SplitDirection, ToolbarItemEvent, ToolbarItemLocation,
-    ToolbarItemView, Workspace,
+    Event as WorkspaceEvent, ToolbarItemEvent, ToolbarItemLocation, ToolbarItemView, Workspace,
     item::{Item, ItemHandle},
 };
 
@@ -72,12 +71,7 @@ pub fn init(cx: &mut App) {
 
                 SyntaxTreeView::new(workspace_handle, active_item, window, cx)
             });
-            workspace.split_item(
-                SplitDirection::Right,
-                Box::new(syntax_tree_view),
-                window,
-                cx,
-            )
+            workspace.open_item(Box::new(syntax_tree_view), None, true, window, cx);
         });
         workspace.register_action(|workspace, _: &UseActiveEditor, window, cx| {
             if let Some(tree_view) = workspace.item_of_type::<SyntaxTreeView>(cx) {
@@ -572,28 +566,6 @@ impl Item for SyntaxTreeView {
 
     fn tab_content_text(&self, _detail: usize, _cx: &App) -> SharedString {
         "Syntax Tree".into()
-    }
-
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _: Option<workspace::WorkspaceId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Self>>>
-    where
-        Self: Sized,
-    {
-        Task::ready(Some(cx.new(|cx| {
-            let mut clone = Self::new(self.workspace_handle.clone(), None, window, cx);
-            if let Some(editor) = &self.editor {
-                clone.set_editor(editor.editor.clone(), window, cx)
-            }
-            clone
-        })))
     }
 
     fn on_removed(&self, cx: &mut Context<Self>) {

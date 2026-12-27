@@ -304,6 +304,7 @@ impl NeovimBackedTestContext {
         self.neovim.set_option(&format!("scrolloff={}", 3)).await;
         // +2 to account for the vim command UI at the bottom.
         self.neovim.set_option(&format!("lines={}", rows + 2)).await;
+        self.move_editor_to_tab();
         let (line_height, visible_line_count) = self.update_editor(|editor, window, cx| {
             (
                 editor

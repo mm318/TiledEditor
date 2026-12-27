@@ -25,7 +25,7 @@ pub fn init(cx: &mut App) {
     cx.observe_new(|workspace: &mut Workspace, _, _| {
         workspace.register_action(|workspace, _: &OpenThemePreview, window, cx| {
             let theme_preview = cx.new(|cx| ThemePreview::new(window, cx));
-            workspace.add_item_to_active_pane(Box::new(theme_preview), None, true, window, cx)
+            workspace.open_item(Box::new(theme_preview), None, true, window, cx);
         });
     })
     .detach();
@@ -90,22 +90,6 @@ impl Item for ThemePreview {
     fn tab_content_text(&self, _detail: usize, cx: &App) -> SharedString {
         let name = cx.theme().name.clone();
         format!("{} Preview", name).into()
-    }
-
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _workspace_id: Option<crate::WorkspaceId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Self>>>
-    where
-        Self: Sized,
-    {
-        Task::ready(Some(cx.new(|cx| Self::new(window, cx))))
     }
 }
 

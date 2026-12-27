@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tab_switcher_tests;
 
-use collections::{HashMap, HashSet};
 use editor::items::{
     entry_diagnostic_aware_icon_decoration_and_color, entry_git_aware_label_color,
 };
@@ -57,11 +56,8 @@ actions!(
     [
         /// Closes the selected item in the tab switcher.
         CloseSelectedItem,
-        /// Toggles between showing all tabs or just the current pane's tabs.
+        /// Toggles a searchable list of all open files and tabs.
         ToggleAll,
-        /// Toggles the tab switcher showing all tabs across all panes, deduplicated by path.
-        /// Opens selected items in the active pane.
-        OpenInActivePane,
     ]
 );
 
@@ -77,26 +73,11 @@ pub fn init(cx: &mut App) {
 }
 
 enum TabSwitcherMode {
-    CurrentPane { select_last: bool },
-    AllPanes,
-    OpenInActivePane,
-}
-
-impl TabSwitcherMode {
-    fn opens_in_active_pane(&self) -> bool {
-        matches!(self, TabSwitcherMode::OpenInActivePane)
-    }
-
-    fn spans_all_panes(&self) -> bool {
-        matches!(
-            self,
-            TabSwitcherMode::AllPanes | TabSwitcherMode::OpenInActivePane
-        )
-    }
-
-    fn select_last(&self) -> bool {
-        matches!(self, TabSwitcherMode::CurrentPane { select_last: true })
-    }
+    /// Cycles through what was active before.
+    Cycle {
+        select_last: bool,
+    },
+    Search,
 }
 
 impl TabSwitcher {
@@ -109,7 +90,7 @@ impl TabSwitcher {
             let Some(tab_switcher) = workspace.active_modal::<Self>(cx) else {
                 Self::open(
                     workspace,
-                    TabSwitcherMode::CurrentPane {
+                    TabSwitcherMode::Cycle {
                         select_last: action.select_last,
                     },
                     window,
@@ -126,19 +107,7 @@ impl TabSwitcher {
         });
         workspace.register_action(|workspace, _action: &ToggleAll, window, cx| {
             let Some(tab_switcher) = workspace.active_modal::<Self>(cx) else {
-                Self::open(workspace, TabSwitcherMode::AllPanes, window, cx);
-                return;
-            };
-
-            tab_switcher.update(cx, |tab_switcher, cx| {
-                tab_switcher
-                    .picker
-                    .update(cx, |picker, cx| picker.cycle_selection(window, cx))
-            });
-        });
-        workspace.register_action(|workspace, _action: &OpenInActivePane, window, cx| {
-            let Some(tab_switcher) = workspace.active_modal::<Self>(cx) else {
-                Self::open(workspace, TabSwitcherMode::OpenInActivePane, window, cx);
+                Self::open(workspace, TabSwitcherMode::Search, window, cx);
                 return;
             };
 
@@ -156,57 +125,38 @@ impl TabSwitcher {
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) {
-        let mut weak_pane = workspace.active_pane().downgrade();
-        for dock in workspace.all_docks() {
-            dock.update(cx, |this, cx| {
-                let Some(panel) = this
-                    .active_panel()
-                    .filter(|panel| panel.panel_focus_handle(cx).contains_focused(window, cx))
-                else {
-                    return;
-                };
-                if let Some(pane) = panel.pane(cx) {
-                    weak_pane = pane.downgrade();
-                }
-            })
-        }
-
         let weak_workspace = workspace.weak_handle();
 
         let project = workspace.project().clone();
-        let original_items: Vec<_> = workspace
-            .panes()
-            .iter()
-            .map(|p| (p.clone(), p.read(cx).active_item_index()))
-            .collect();
+        let original_pane = workspace.active_pane().clone();
         workspace.toggle_modal(window, cx, |window, cx| {
             let delegate = TabSwitcherDelegate::new(
                 project,
                 mode,
                 cx.entity().downgrade(),
-                weak_pane,
                 weak_workspace,
+                original_pane,
                 window,
                 cx,
-                original_items,
             );
             TabSwitcher::new(delegate, window, cx)
         });
     }
 
     fn new(delegate: TabSwitcherDelegate, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let spans_all_panes = delegate.mode.spans_all_panes();
-        let init_modifiers = if spans_all_panes {
-            None
-        } else {
-            window.modifiers().modified().then_some(window.modifiers())
+        let init_modifiers = match delegate.mode {
+            TabSwitcherMode::Cycle { .. } => {
+                window.modifiers().modified().then_some(window.modifiers())
+            }
+            TabSwitcherMode::Search => None,
         };
         Self {
             picker: cx.new(|cx| {
-                if spans_all_panes {
-                    Picker::list(delegate, window, cx)
-                } else {
-                    Picker::nonsearchable_list(delegate, window, cx)
+                match delegate.mode {
+                    TabSwitcherMode::Cycle { .. } => {
+                        Picker::nonsearchable_list(delegate, window, cx)
+                    }
+                    TabSwitcherMode::Search => Picker::list(delegate, window, cx),
                 }
                 .initial_width(rems(PANEL_WIDTH_REMS))
             }),
@@ -279,12 +229,12 @@ pub struct TabSwitcherDelegate {
     tab_switcher: WeakEntity<TabSwitcher>,
     mode: TabSwitcherMode,
     selected_index: usize,
-    pane: WeakEntity<Pane>,
     workspace: WeakEntity<Workspace>,
     project: Entity<Project>,
     matches: Vec<TabMatch>,
-    original_items: Vec<(Entity<Pane>, usize)>,
-    restored_items: bool,
+    original_pane: Entity<Pane>,
+    original_item: Option<Box<dyn ItemHandle>>,
+    restored_original_item: bool,
 }
 
 impl TabMatch {
@@ -361,28 +311,27 @@ impl TabMatch {
 }
 
 impl TabSwitcherDelegate {
-    #[allow(clippy::complexity)]
     fn new(
         project: Entity<Project>,
         mode: TabSwitcherMode,
         tab_switcher: WeakEntity<TabSwitcher>,
-        pane: WeakEntity<Pane>,
         workspace: WeakEntity<Workspace>,
+        original_pane: Entity<Pane>,
         window: &mut Window,
         cx: &mut Context<TabSwitcher>,
-        original_items: Vec<(Entity<Pane>, usize)>,
     ) -> Self {
         Self::subscribe_to_updates(&workspace, window, cx);
+        let original_item = original_pane.read(cx).active_item();
         Self {
             tab_switcher,
             mode,
             selected_index: 0,
-            pane,
             workspace,
             project,
             matches: Vec::new(),
-            original_items,
-            restored_items: false,
+            original_pane,
+            original_item,
+            restored_original_item: false,
         }
     }
 
@@ -396,23 +345,18 @@ impl TabSwitcherDelegate {
         };
         cx.subscribe_in(&workspace, window, |tab_switcher, _, event, window, cx| {
             match event {
-                WorkspaceEvent::ItemAdded { .. } | WorkspaceEvent::PaneRemoved => {
+                WorkspaceEvent::ItemAdded { .. } => tab_switcher.picker.update(cx, |picker, cx| {
+                    let query = picker.query(cx);
+                    picker.delegate.refresh_matches(query, window, cx);
+                    cx.notify();
+                }),
+                WorkspaceEvent::ItemRemoved { .. } | WorkspaceEvent::PaneRemoved => {
                     tab_switcher.picker.update(cx, |picker, cx| {
                         let query = picker.query(cx);
-                        picker.delegate.update_matches(query, window, cx);
-                        cx.notify();
-                    })
-                }
-                WorkspaceEvent::ItemRemoved { .. } => {
-                    tab_switcher.picker.update(cx, |picker, cx| {
-                        let query = picker.query(cx);
-                        picker.delegate.update_matches(query, window, cx);
+                        picker.delegate.refresh_matches(query, window, cx);
 
-                        // When the Tab Switcher is being used and an item is
-                        // removed, there's a chance that the new selected index
-                        // will not match the actual tab that is now being displayed
-                        // by the pane, as such, the selected index needs to be
-                        // updated to match the pane's state.
+                        // Another tab or window becomes active when the active one is closed,
+                        // so the selection has to follow it.
                         picker.delegate.sync_selected_index(cx);
                         cx.notify();
                     })
@@ -423,7 +367,7 @@ impl TabSwitcherDelegate {
         .detach();
     }
 
-    fn update_all_pane_matches(
+    fn refresh_matches(
         &mut self,
         query: String,
         window: &mut Window,
@@ -432,45 +376,44 @@ impl TabSwitcherDelegate {
         let Some(workspace) = self.workspace.upgrade() else {
             return;
         };
-        let mut all_items = Vec::new();
-        let mut item_index = 0;
-        for pane_handle in workspace.read(cx).panes() {
-            let pane = pane_handle.read(cx);
-            let items: Vec<Box<dyn ItemHandle>> =
-                pane.items().map(|item| item.boxed_clone()).collect();
-            for ((_detail, item), detail) in items
-                .iter()
-                .enumerate()
-                .zip(tab_details(&items, window, cx))
-            {
-                all_items.push(TabMatch {
-                    pane: pane_handle.downgrade(),
-                    item_index,
-                    item: item.clone(),
-                    detail,
-                    preview: pane.is_active_preview_item(item.item_id()),
-                });
-                item_index += 1;
-            }
-        }
+        let workspace = workspace.read(cx);
+        let open_items = workspace
+            .panes()
+            .iter()
+            .flat_map(|pane| {
+                let items = pane.read(cx).items();
+                items.map(|item| (pane.clone(), item.boxed_clone()))
+            })
+            .collect::<Vec<_>>();
+        let items = open_items
+            .iter()
+            .map(|(_, item)| item.clone())
+            .collect::<Vec<_>>();
+        let mut matches = open_items
+            .into_iter()
+            .zip(tab_details(&items, window, cx))
+            .enumerate()
+            .map(|(item_index, ((pane, item), detail))| TabMatch {
+                preview: pane.read(cx).is_active_preview_item(item.item_id()),
+                pane: pane.downgrade(),
+                item_index,
+                item,
+                detail,
+            })
+            .collect::<Vec<_>>();
 
-        let mut matches = if query.is_empty() {
-            let history = workspace.read(cx).recently_activated_items(cx);
-            all_items
-                .sort_by_key(|tab| (Reverse(history.get(&tab.item.item_id())), tab.item_index));
-            all_items
+        if query.is_empty() {
+            let history = workspace.recently_activated_items(cx);
+            matches.sort_by_key(|tab| (Reverse(history.get(&tab.item.item_id())), tab.item_index));
         } else {
-            let candidates = all_items
+            let candidates = matches
                 .iter()
                 .enumerate()
-                .flat_map(|(ix, tab_match)| {
-                    Some(StringMatchCandidate::new(
-                        ix,
-                        &tab_match.item.tab_content_text(0, cx),
-                    ))
+                .map(|(ix, tab_match)| {
+                    StringMatchCandidate::new(ix, &tab_match.item.tab_content_text(0, cx))
                 })
                 .collect::<Vec<_>>();
-            fuzzy_nucleo::match_strings(
+            matches = fuzzy_nucleo::match_strings(
                 &candidates,
                 &query,
                 fuzzy_nucleo::StringMatchOptions {
@@ -479,83 +422,12 @@ impl TabSwitcherDelegate {
                 },
             )
             .into_iter()
-            .map(|m| all_items[m.candidate_id].clone())
+            .map(|m| matches[m.candidate_id].clone())
             .collect()
         };
 
-        if self.mode.opens_in_active_pane() {
-            let mut seen_paths: HashSet<project::ProjectPath> = HashSet::default();
-            matches.retain(|tab| match tab.item.single_file_project_path(cx) {
-                Some(path) => seen_paths.insert(path),
-                None => true,
-            });
-        }
-
         let selected_item_id = self.selected_item_id();
         self.matches = matches;
-        self.selected_index = if query.is_empty() {
-            self.compute_selected_index(selected_item_id, window, cx)
-        } else {
-            0
-        }
-    }
-
-    fn update_matches(
-        &mut self,
-        query: String,
-        window: &mut Window,
-        cx: &mut Context<Picker<Self>>,
-    ) {
-        if self.mode.spans_all_panes() {
-            // needed because we need to borrow the workspace, but that may be borrowed when the picker
-            // calls update_matches.
-            let this = cx.entity();
-            window.defer(cx, move |window, cx| {
-                this.update(cx, |this, cx| {
-                    this.delegate.update_all_pane_matches(query, window, cx);
-                })
-            });
-            return;
-        }
-        let selected_item_id = self.selected_item_id();
-        self.matches.clear();
-        let Some(pane) = self.pane.upgrade() else {
-            return;
-        };
-
-        let pane = pane.read(cx);
-        let mut history_indices = HashMap::default();
-        pane.activation_history().iter().rev().enumerate().for_each(
-            |(history_index, history_entry)| {
-                history_indices.insert(history_entry.entity_id, history_index);
-            },
-        );
-
-        let items: Vec<Box<dyn ItemHandle>> = pane.items().map(|item| item.boxed_clone()).collect();
-        items
-            .iter()
-            .enumerate()
-            .zip(tab_details(&items, window, cx))
-            .map(|((item_index, item), detail)| TabMatch {
-                pane: self.pane.clone(),
-                item_index,
-                item: item.boxed_clone(),
-                detail,
-                preview: pane.is_active_preview_item(item.item_id()),
-            })
-            .for_each(|tab_match| self.matches.push(tab_match));
-
-        let non_history_base = history_indices.len();
-        self.matches.sort_by(move |a, b| {
-            let a_score = *history_indices
-                .get(&a.item.item_id())
-                .unwrap_or(&(a.item_index + non_history_base));
-            let b_score = *history_indices
-                .get(&b.item.item_id())
-                .unwrap_or(&(b.item_index + non_history_base));
-            a_score.cmp(&b_score)
-        });
-
         self.selected_index = if query.is_empty() {
             self.compute_selected_index(selected_item_id, window, cx)
         } else {
@@ -592,7 +464,7 @@ impl TabSwitcherDelegate {
             return self.selected_index.min(self.matches.len() - 1);
         }
 
-        if self.mode.select_last() {
+        if let TabSwitcherMode::Cycle { select_last: true } = self.mode {
             let item_index = self.matches.len() - 1;
             self.set_selected_index(item_index, window, cx);
             return item_index;
@@ -618,43 +490,20 @@ impl TabSwitcherDelegate {
             return;
         };
 
-        if self.mode.opens_in_active_pane()
-            && let Some(project_path) = tab_match.item.single_file_project_path(cx)
-        {
-            let Some(workspace) = self.workspace.upgrade() else {
-                return;
-            };
-            workspace.update(cx, |workspace, cx| {
-                workspace.close_items_with_project_path(
-                    &project_path,
-                    SaveIntent::Close,
-                    true,
-                    window,
-                    cx,
-                );
-            });
-        } else {
-            let Some(pane) = tab_match.pane.upgrade() else {
-                return;
-            };
-            pane.update(cx, |pane, cx| {
-                pane.close_item_by_id(tab_match.item.item_id(), SaveIntent::Close, window, cx)
+        let item_id = tab_match.item.item_id();
+        tab_match
+            .pane
+            .update(cx, |pane, cx| {
+                pane.close_item_by_id(item_id, SaveIntent::Close, window, cx)
                     .detach_and_log_err(cx);
-            });
-        }
+            })
+            .log_err();
     }
 
-    /// Updates the selected index to ensure it matches the pane's active item,
-    /// as the pane's active item can be indirectly updated and this method
-    /// ensures that the picker can react to those changes.
     fn sync_selected_index(&mut self, cx: &mut Context<Picker<TabSwitcherDelegate>>) {
-        let item = if self.mode.spans_all_panes() {
-            self.workspace
-                .read_with(cx, |workspace, cx| workspace.active_item(cx))
-        } else {
-            self.pane.read_with(cx, |pane, _cx| pane.active_item())
-        };
-
+        let item = self
+            .workspace
+            .read_with(cx, |workspace, cx| workspace.active_item(cx));
         let Ok(Some(item)) = item else {
             return;
         };
@@ -672,72 +521,41 @@ impl TabSwitcherDelegate {
         self.selected_index = index;
     }
 
-    fn confirm_open_in_active_pane(
-        &mut self,
-        selected_match: TabMatch,
+    fn activate_match(
+        &self,
+        tab_match: &TabMatch,
+        focus: bool,
         window: &mut Window,
         cx: &mut Context<Picker<TabSwitcherDelegate>>,
     ) {
-        let Some(workspace) = self.workspace.upgrade() else {
-            return;
-        };
-
-        let current_pane = self
+        tab_match
             .pane
-            .upgrade()
-            .filter(|pane| {
-                workspace
-                    .read(cx)
-                    .panes()
-                    .iter()
-                    .any(|p| p.entity_id() == pane.entity_id())
-            })
-            .or_else(|| selected_match.pane.upgrade());
-
-        let Some(current_pane) = current_pane else {
-            return;
-        };
-
-        if let Some(index) = current_pane
-            .read(cx)
-            .index_for_item(selected_match.item.as_ref())
-        {
-            current_pane.update(cx, |pane, cx| {
-                pane.activate_item(index, true, true, window, cx);
-            });
-        } else if selected_match.item.project_path(cx).is_some()
-            && selected_match.item.can_split(cx)
-        {
-            let Some(workspace) = self.workspace.upgrade() else {
-                return;
-            };
-            let database_id = workspace.read(cx).database_id();
-            let task = selected_match.item.clone_on_split(database_id, window, cx);
-            let current_pane = current_pane.downgrade();
-            cx.spawn_in(window, async move |_, cx| {
-                if let Some(clone) = task.await {
-                    current_pane
-                        .update_in(cx, |pane, window, cx| {
-                            pane.add_item(clone, true, true, None, window, cx);
-                        })
-                        .log_err();
+            .update(cx, |pane, cx| {
+                if let Some(index) = pane.index_for_item(tab_match.item.as_ref()) {
+                    pane.activate_item(index, true, focus, window, cx);
                 }
             })
-            .detach();
-        } else {
-            let Some(source_pane) = selected_match.pane.upgrade() else {
+            .log_err();
+    }
+
+    fn restore_original_item(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Picker<TabSwitcherDelegate>>,
+    ) {
+        if self.restored_original_item {
+            return;
+        }
+        self.restored_original_item = true;
+        self.original_pane.update(cx, |pane, cx| {
+            let Some(item) = &self.original_item else {
+                pane.activate_canvas(window, cx);
                 return;
             };
-            workspace::move_item(
-                &source_pane,
-                &current_pane,
-                selected_match.item.item_id(),
-                current_pane.read(cx).items_len(),
-                true,
-                window,
-                cx,
-            );
-        }
+            if let Some(index) = pane.index_for_item(item.as_ref()) {
+                pane.activate_item(index, true, false, window, cx);
+            }
+        });
     }
 }
 
@@ -776,20 +594,10 @@ impl PickerDelegate for TabSwitcherDelegate {
     ) {
         self.selected_index = ix;
 
-        if !self.mode.opens_in_active_pane()
-            && TabSwitcherSettings::get_global(cx).show_file_preview
+        if TabSwitcherSettings::get_global(cx).show_file_preview
+            && let Some(selected_match) = self.matches.get(self.selected_index())
         {
-            let Some(selected_match) = self.matches.get(self.selected_index()) else {
-                return;
-            };
-            selected_match
-                .pane
-                .update(cx, |pane, cx| {
-                    if let Some(index) = pane.index_for_item(selected_match.item.as_ref()) {
-                        pane.activate_item(index, false, false, window, cx);
-                    }
-                })
-                .ok();
+            self.activate_match(selected_match, false, window, cx);
         }
         cx.notify();
     }
@@ -800,11 +608,15 @@ impl PickerDelegate for TabSwitcherDelegate {
 
     fn update_matches(
         &mut self,
-        raw_query: String,
+        query: String,
         window: &mut Window,
         cx: &mut Context<Picker<Self>>,
     ) -> Task<()> {
-        self.update_matches(raw_query, window, cx);
+        // The workspace can't be read while it opens this picker.
+        cx.defer_in(window, move |picker, window, cx| {
+            picker.delegate.refresh_matches(query, window, cx);
+            cx.notify();
+        });
         Task::ready(())
     }
 
@@ -818,36 +630,12 @@ impl PickerDelegate for TabSwitcherDelegate {
             return;
         };
 
-        self.restored_items = true;
-        for (pane, index) in self.original_items.iter() {
-            pane.update(cx, |this, cx| {
-                this.activate_item(*index, false, false, window, cx);
-            })
-        }
-
-        if self.mode.opens_in_active_pane() {
-            self.confirm_open_in_active_pane(selected_match, window, cx);
-        } else {
-            selected_match
-                .pane
-                .update(cx, |pane, cx| {
-                    if let Some(index) = pane.index_for_item(selected_match.item.as_ref()) {
-                        pane.activate_item(index, true, true, window, cx);
-                    }
-                })
-                .ok();
-        }
+        self.restore_original_item(window, cx);
+        self.activate_match(&selected_match, true, window, cx);
     }
 
     fn dismissed(&mut self, window: &mut Window, cx: &mut Context<Picker<TabSwitcherDelegate>>) {
-        if !self.restored_items {
-            for (pane, index) in self.original_items.iter() {
-                pane.update(cx, |this, cx| {
-                    this.activate_item(*index, false, false, window, cx);
-                })
-            }
-        }
-
+        self.restore_original_item(window, cx);
         self.tab_switcher
             .update(cx, |_, cx| cx.emit(DismissEvent))
             .log_err();

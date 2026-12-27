@@ -57,7 +57,7 @@ use ui::{
 use util::{ResultExt as _, paths::PathMatcher};
 use workspace::{
     DeploySearch, ItemNavHistory, NewSearch, ToolbarItemEvent, ToolbarItemLocation,
-    ToolbarItemView, Workspace, WorkspaceId,
+    ToolbarItemView, Workspace,
     item::{Item, ItemBufferKind, ItemEvent, ItemHandle, SaveOptions},
     searchable::{Direction, SearchEvent, SearchToken, SearchableItem, SearchableItemHandle},
 };
@@ -428,44 +428,6 @@ impl ProjectSearch {
         }
     }
 
-    fn clone(&self, cx: &mut Context<Self>) -> Entity<Self> {
-        cx.new(|cx| {
-            let excerpts = self
-                .excerpts
-                .update(cx, |excerpts, cx| cx.new(|cx| excerpts.clone(cx)));
-            let excerpts_subscription = Self::subscribe_to_excerpts(&excerpts, cx);
-            let workspace_subscription = Self::subscribe_to_workspace(&self.workspace, cx);
-
-            Self {
-                project: self.project.clone(),
-                workspace: self.workspace.clone(),
-                excerpts,
-                pending_search: Default::default(),
-                match_ranges: self.match_ranges.clone(),
-                active_query: self.active_query.clone(),
-                last_search_query_text: self.last_search_query_text.clone(),
-                search_id: self.search_id,
-                search_state: if self.pending_search.is_some() {
-                    SearchState::Idle
-                } else {
-                    self.search_state
-                },
-                phase: if self.phase == SearchPhase::Confirmed {
-                    SearchPhase::Confirmed
-                } else {
-                    SearchPhase::Idle
-                },
-                reuses_excerpts: false,
-                results_refreshed: true,
-                search_history_cursor: self.search_history_cursor.clone(),
-                search_included_history_cursor: self.search_included_history_cursor.clone(),
-                search_excluded_history_cursor: self.search_excluded_history_cursor.clone(),
-                project_search_turning_into_text_finder: Arc::new(AtomicBool::new(false)),
-                _excerpts_subscription: excerpts_subscription,
-                _workspace_subscription: workspace_subscription,
-            }
-        })
-    }
     fn subscribe_to_excerpts(
         excerpts: &Entity<MultiBuffer>,
         cx: &mut Context<Self>,
@@ -1231,25 +1193,6 @@ impl Item for ProjectSearchView {
             .update(cx, |editor, cx| editor.reload(project, window, cx))
     }
 
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _workspace_id: Option<WorkspaceId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Self>>>
-    where
-        Self: Sized,
-    {
-        let model = self.entity.update(cx, |model, cx| model.clone(cx));
-        Task::ready(Some(cx.new(|cx| {
-            Self::new(self.workspace.clone(), model, window, cx, None)
-        })))
-    }
-
     fn added_to_workspace(
         &mut self,
         workspace: &mut Workspace,
@@ -1728,7 +1671,7 @@ impl ProjectSearchView {
         let entity = cx
             .new(|cx| ProjectSearch::new(workspace.project().clone(), weak_workspace.clone(), cx));
         let search = cx.new(|cx| ProjectSearchView::new(weak_workspace, entity, window, cx, None));
-        workspace.add_item_to_active_pane(Box::new(search.clone()), None, true, window, cx);
+        workspace.open_item(Box::new(search.clone()), None, true, window, cx);
         search.update(cx, |search, cx| {
             search
                 .included_files_editor
@@ -1738,7 +1681,7 @@ impl ProjectSearchView {
         });
     }
 
-    /// Re-activate the most recently activated search in this pane or the most recent if it has been closed.
+    /// Re-activate the most recently activated search.
     /// If no search exists in the workspace, create a new one.
     pub fn deploy_search(
         workspace: &mut Workspace,
@@ -1746,11 +1689,7 @@ impl ProjectSearchView {
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) {
-        let existing = workspace
-            .active_pane()
-            .read(cx)
-            .items()
-            .find_map(|item| item.downcast::<ProjectSearchView>());
+        let existing = workspace.recent_active_item_by_type::<ProjectSearchView>(cx);
 
         Self::existing_or_new_search(workspace, existing, action, window, cx);
     }
@@ -1791,7 +1730,7 @@ impl ProjectSearchView {
                     entity.search(new_query, SearchMode::Manual, false, cx);
                     entity
                 });
-                workspace.add_item_to_active_pane(
+                workspace.open_item(
                     Box::new(cx.new(|cx| {
                         ProjectSearchView::new(weak_workspace, entity, window, cx, None)
                     })),
@@ -1859,7 +1798,7 @@ impl ProjectSearchView {
                 ProjectSearchView::new(weak_workspace, project_search, window, cx, settings)
             });
 
-            workspace.add_item_to_active_pane(
+            workspace.open_item(
                 Box::new(project_search_view.clone()),
                 None,
                 true,
@@ -4067,7 +4006,7 @@ pub mod tests {
                     )
                 });
                 workspace.update(cx, |workspace, cx| {
-                    workspace.add_item_to_center(Box::new(editor.clone()), window, cx);
+                    workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
                 });
                 editor
             })
@@ -5475,9 +5414,6 @@ pub mod tests {
         )
         .await;
         let project = Project::test(fs.clone(), [path!("/dir").as_ref()], cx).await;
-        let worktree_id = project.update(cx, |this, cx| {
-            this.worktrees(cx).next().unwrap().read(cx).id()
-        });
 
         let window = cx.add_window(|window, cx| MultiWorkspace::test_new(project, window, cx));
         let workspace = window
@@ -5485,90 +5421,21 @@ pub mod tests {
             .unwrap();
         let cx = &mut VisualTestContext::from_window(window.into(), cx);
 
-        let panes: Vec<_> = workspace.update_in(cx, |this, _, _| this.panes().to_owned());
-
-        let search_bar_1 = window.build_entity(cx, |_, _| ProjectSearchBar::new());
-        let search_bar_2 = window.build_entity(cx, |_, _| ProjectSearchBar::new());
-
-        assert_eq!(panes.len(), 1);
-        let first_pane = panes.first().cloned().unwrap();
-        assert_eq!(cx.update(|_, cx| first_pane.read(cx).items_len()), 0);
-        workspace
-            .update_in(cx, |workspace, window, cx| {
-                workspace.open_path(
-                    (worktree_id, rel_path("one.rs")),
-                    Some(first_pane.downgrade()),
-                    true,
-                    window,
-                    cx,
-                )
-            })
-            .await
-            .unwrap();
-        assert_eq!(cx.update(|_, cx| first_pane.read(cx).items_len()), 1);
-
-        // Add a project search item to the first pane
-        workspace.update_in(cx, {
-            let search_bar = search_bar_1.clone();
-            |workspace, window, cx| {
-                first_pane.update(cx, |pane, cx| {
-                    pane.toolbar()
-                        .update(cx, |toolbar, cx| toolbar.add_item(search_bar, window, cx))
+        let new_search = |cx: &mut VisualTestContext| {
+            workspace.update_in(cx, |workspace, window, cx| {
+                ProjectSearchView::new_search(workspace, &workspace::NewSearch, window, cx);
+                let search_view = workspace.active_item_as::<ProjectSearchView>(cx).unwrap();
+                let search_bar = cx.new(|_| ProjectSearchBar::new());
+                search_bar.update(cx, |search_bar, cx| {
+                    search_bar.set_active_pane_item(Some(&search_view), window, cx);
                 });
-
-                ProjectSearchView::new_search(workspace, &workspace::NewSearch, window, cx)
-            }
-        });
-        let search_view_1 = cx.read(|cx| {
-            workspace
-                .read(cx)
-                .active_item(cx)
-                .and_then(|item| item.downcast::<ProjectSearchView>())
-                .expect("Search view expected to appear after new search event trigger")
-        });
-
-        let second_pane = workspace
-            .update_in(cx, |workspace, window, cx| {
-                workspace.split_and_clone(
-                    first_pane.clone(),
-                    workspace::SplitDirection::Right,
-                    window,
-                    cx,
-                )
+                (search_view, search_bar)
             })
-            .await
-            .unwrap();
-        assert_eq!(cx.update(|_, cx| second_pane.read(cx).items_len()), 1);
-
-        assert_eq!(cx.update(|_, cx| second_pane.read(cx).items_len()), 1);
-        assert_eq!(cx.update(|_, cx| first_pane.read(cx).items_len()), 2);
-
-        // Add a project search item to the second pane
-        workspace.update_in(cx, {
-            let search_bar = search_bar_2.clone();
-            let pane = second_pane.clone();
-            move |workspace, window, cx| {
-                assert_eq!(workspace.panes().len(), 2);
-                pane.update(cx, |pane, cx| {
-                    pane.toolbar()
-                        .update(cx, |toolbar, cx| toolbar.add_item(search_bar, window, cx))
-                });
-
-                ProjectSearchView::new_search(workspace, &workspace::NewSearch, window, cx)
-            }
-        });
-
-        let search_view_2 = cx.read(|cx| {
-            workspace
-                .read(cx)
-                .active_item(cx)
-                .and_then(|item| item.downcast::<ProjectSearchView>())
-                .expect("Search view expected to appear after new search event trigger")
-        });
-
+        };
+        let (search_view_1, search_bar_1) = new_search(cx);
+        let (search_view_2, search_bar_2) = new_search(cx);
+        assert_ne!(search_view_1, search_view_2);
         cx.run_until_parked();
-        assert_eq!(cx.update(|_, cx| first_pane.read(cx).items_len()), 2);
-        assert_eq!(cx.update(|_, cx| second_pane.read(cx).items_len()), 2);
 
         let update_search_view =
             |search_view: &Entity<ProjectSearchView>, query: &str, cx: &mut TestAppContext| {
@@ -5683,18 +5550,12 @@ pub mod tests {
 
     #[perf]
     #[gpui::test]
-    async fn test_deploy_search_with_multiple_panes(cx: &mut TestAppContext) {
+    async fn test_deploy_search_reuses_the_open_search(cx: &mut TestAppContext) {
         init_test(cx);
 
-        // Setup 2 panes, both with a file open and one with a project search.
         let fs = FakeFs::new(cx.background_executor.clone());
-        fs.insert_tree(
-            path!("/dir"),
-            json!({
-                "one.rs": "const ONE: usize = 1;",
-            }),
-        )
-        .await;
+        fs.insert_tree(path!("/dir"), json!({ "one.rs": "const ONE: usize = 1;" }))
+            .await;
         let project = Project::test(fs.clone(), [path!("/dir").as_ref()], cx).await;
         let worktree_id = project.update(cx, |this, cx| {
             this.worktrees(cx).next().unwrap().read(cx).id()
@@ -5704,132 +5565,36 @@ pub mod tests {
             .read_with(cx, |mw, _| mw.workspace().clone())
             .unwrap();
         let cx = &mut VisualTestContext::from_window(window.into(), cx);
-        let panes: Vec<_> = workspace.update_in(cx, |this, _, _| this.panes().to_owned());
-        assert_eq!(panes.len(), 1);
-        let first_pane = panes.first().cloned().unwrap();
-        assert_eq!(cx.update(|_, cx| first_pane.read(cx).items_len()), 0);
-        workspace
-            .update_in(cx, |workspace, window, cx| {
-                workspace.open_path(
-                    (worktree_id, rel_path("one.rs")),
-                    Some(first_pane.downgrade()),
-                    true,
-                    window,
-                    cx,
-                )
+        let open_file = |cx: &mut VisualTestContext| {
+            workspace.update_in(cx, |workspace, window, cx| {
+                workspace.open_path((worktree_id, rel_path("one.rs")), true, window, cx)
             })
-            .await
-            .unwrap();
-        assert_eq!(cx.update(|_, cx| first_pane.read(cx).items_len()), 1);
-        let second_pane = workspace
-            .update_in(cx, |workspace, window, cx| {
-                workspace.split_and_clone(
-                    first_pane.clone(),
-                    workspace::SplitDirection::Right,
-                    window,
-                    cx,
-                )
+        };
+        let deployed_search = |cx: &mut VisualTestContext| {
+            cx.dispatch_action(DeploySearch::default());
+            workspace.read_with(cx, |workspace, cx| {
+                workspace.active_item_as::<ProjectSearchView>(cx).unwrap()
             })
-            .await
-            .unwrap();
-        assert_eq!(cx.update(|_, cx| second_pane.read(cx).items_len()), 1);
-        assert!(
-            window
-                .update(cx, |_, window, cx| second_pane
-                    .focus_handle(cx)
-                    .contains_focused(window, cx))
-                .unwrap()
-        );
-        let search_bar = window.build_entity(cx, |_, _| ProjectSearchBar::new());
-        workspace.update_in(cx, {
-            let search_bar = search_bar.clone();
-            let pane = first_pane.clone();
-            move |workspace, window, cx| {
-                assert_eq!(workspace.panes().len(), 2);
-                pane.update(cx, move |pane, cx| {
-                    pane.toolbar()
-                        .update(cx, |toolbar, cx| toolbar.add_item(search_bar, window, cx))
-                });
-            }
+        };
+
+        open_file(cx).await.unwrap();
+        let first_search = deployed_search(cx);
+        open_file(cx).await.unwrap();
+        assert_eq!(deployed_search(cx), first_search);
+
+        cx.dispatch_action(workspace::NewSearch);
+        let second_search = workspace.read_with(cx, |workspace, cx| {
+            workspace.active_item_as::<ProjectSearchView>(cx).unwrap()
         });
-
-        // Add a project search item to the second pane
-        workspace.update_in(cx, {
-            |workspace, window, cx| {
-                assert_eq!(workspace.panes().len(), 2);
-                second_pane.update(cx, |pane, cx| {
-                    pane.toolbar()
-                        .update(cx, |toolbar, cx| toolbar.add_item(search_bar, window, cx))
-                });
-
-                ProjectSearchView::new_search(workspace, &workspace::NewSearch, window, cx)
-            }
-        });
-
-        cx.run_until_parked();
-        assert_eq!(cx.update(|_, cx| second_pane.read(cx).items_len()), 2);
-        assert_eq!(cx.update(|_, cx| first_pane.read(cx).items_len()), 1);
-
-        // Focus the first pane
+        assert_ne!(second_search, first_search);
         workspace.update_in(cx, |workspace, window, cx| {
-            assert_eq!(workspace.active_pane(), &second_pane);
-            second_pane.update(cx, |this, cx| {
-                assert_eq!(this.active_item_index(), 1);
-                this.activate_previous_item(&Default::default(), window, cx);
-                assert_eq!(this.active_item_index(), 0);
-            });
-            workspace.activate_pane_in_direction(workspace::SplitDirection::Left, window, cx);
+            workspace.activate_item(&first_search, true, true, window, cx);
         });
-        workspace.update_in(cx, |workspace, _, cx| {
-            assert_eq!(workspace.active_pane(), &first_pane);
-            assert_eq!(first_pane.read(cx).items_len(), 1);
-            assert_eq!(second_pane.read(cx).items_len(), 2);
+        open_file(cx).await.unwrap();
+        assert_eq!(deployed_search(cx), first_search);
+        workspace.read_with(cx, |workspace, cx| {
+            assert_eq!(workspace.main_pane().read(cx).items_len(), 2);
         });
-
-        // Deploy a new search
-        cx.dispatch_action(DeploySearch::default());
-
-        // Both panes should now have a project search in them
-        workspace.update_in(cx, |workspace, window, cx| {
-            assert_eq!(workspace.active_pane(), &first_pane);
-            first_pane.read_with(cx, |this, _| {
-                assert_eq!(this.active_item_index(), 1);
-                assert_eq!(this.items_len(), 2);
-            });
-            second_pane.update(cx, |this, cx| {
-                assert!(!cx.focus_handle().contains_focused(window, cx));
-                assert_eq!(this.items_len(), 2);
-            });
-        });
-
-        // Focus the second pane's non-search item
-        window
-            .update(cx, |_workspace, window, cx| {
-                second_pane.update(cx, |pane, cx| {
-                    pane.activate_next_item(&Default::default(), window, cx)
-                });
-            })
-            .unwrap();
-
-        // Deploy a new search
-        cx.dispatch_action(DeploySearch::default());
-
-        // The project search view should now be focused in the second pane
-        // And the number of items should be unchanged.
-        window
-            .update(cx, |_workspace, _, cx| {
-                second_pane.update(cx, |pane, _cx| {
-                    assert!(
-                        pane.active_item()
-                            .unwrap()
-                            .downcast::<ProjectSearchView>()
-                            .is_some()
-                    );
-
-                    assert_eq!(pane.items_len(), 2);
-                });
-            })
-            .unwrap();
     }
 
     #[perf]
@@ -5953,7 +5718,7 @@ pub mod tests {
 
         let editor = workspace
             .update_in(&mut cx, |workspace, window, cx| {
-                workspace.open_path((worktree_id, rel_path("one.rs")), None, true, window, cx)
+                workspace.open_path((worktree_id, rel_path("one.rs")), true, window, cx)
             })
             .await
             .expect("should open test file")
@@ -6040,7 +5805,7 @@ pub mod tests {
 
         let editor = workspace
             .update_in(&mut cx, |workspace, window, cx| {
-                workspace.open_path((worktree_id, rel_path("one.rs")), None, true, window, cx)
+                workspace.open_path((worktree_id, rel_path("one.rs")), true, window, cx)
             })
             .await
             .unwrap()
@@ -6058,9 +5823,7 @@ pub mod tests {
             search_bar
         });
 
-        let panes: Vec<_> = workspace.update_in(&mut cx, |this, _, _| this.panes().to_owned());
-        assert_eq!(panes.len(), 1);
-        let pane = panes.first().cloned().unwrap();
+        let pane = workspace.read_with(&cx, |workspace, _| workspace.active_pane().clone());
         pane.update_in(&mut cx, |pane, window, cx| {
             pane.toolbar().update(cx, |toolbar, cx| {
                 toolbar.add_item(buffer_search_bar.clone(), window, cx);
@@ -6080,10 +5843,9 @@ pub mod tests {
             ProjectSearchView::new_search(workspace, &workspace::NewSearch, window, cx)
         });
         cx.run_until_parked();
-        let project_search_view = pane
-            .read_with(&cx, |pane, _| {
-                pane.active_item()
-                    .and_then(|item| item.downcast::<ProjectSearchView>())
+        let project_search_view = workspace
+            .read_with(&cx, |workspace, cx| {
+                workspace.active_item_as::<ProjectSearchView>(cx)
             })
             .expect("should open a project search view after spawning a new search");
         project_search_view.update(&mut cx, |search_view, cx| {

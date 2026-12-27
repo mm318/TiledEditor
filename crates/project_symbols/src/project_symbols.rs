@@ -13,7 +13,7 @@ use theme::ActiveTheme;
 use theme_settings::ThemeSettings;
 use util::ResultExt;
 use workspace::{
-    Workspace,
+    SplitDirection, WindowPlacement, Workspace,
     ui::{LabelLike, ListItem, ListItemSpacing, prelude::*},
 };
 
@@ -132,21 +132,14 @@ impl PickerDelegate for ProjectSymbolsDelegate {
                     let position = buffer
                         .read(cx)
                         .clip_point_utf16(symbol.range.start, Bias::Left);
-                    let pane = if secondary {
-                        workspace.adjacent_pane(window, cx)
+                    let placement = if secondary {
+                        WindowPlacement::Beside(SplitDirection::Right)
                     } else {
-                        workspace.active_pane().clone()
+                        WindowPlacement::default()
                     };
 
                     let editor = workspace.open_project_item::<Editor>(
-                        secondary.then_some(pane),
-                        buffer,
-                        true,
-                        true,
-                        true,
-                        true,
-                        window,
-                        cx,
+                        buffer, placement, true, true, true, true, window, cx,
                     );
 
                     editor.update(cx, |editor, cx| {

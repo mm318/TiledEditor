@@ -95,24 +95,14 @@ pub fn init(cx: &mut App) {
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) {
-        let existing = workspace
-            .active_pane()
-            .read(cx)
-            .items()
-            .find_map(|item| item.downcast::<KeymapEditor>());
+        let existing = workspace.item_of_type::<KeymapEditor>(cx);
 
         let keymap_editor = if let Some(existing) = existing {
             workspace.activate_item(&existing, true, true, window, cx);
             existing
         } else {
             let keymap_editor = cx.new(|cx| KeymapEditor::new(workspace.weak_handle(), window, cx));
-            workspace.add_item_to_active_pane(
-                Box::new(keymap_editor.clone()),
-                None,
-                true,
-                window,
-                cx,
-            );
+            workspace.open_item(Box::new(keymap_editor.clone()), None, true, window, cx);
             keymap_editor
         };
 
@@ -3307,7 +3297,6 @@ impl ActionArgumentsEditor {
                         window,
                         cx,
                     );
-                    editor.disable_mouse_wheel_zoom();
                     editor.set_searchable(false);
                     editor.disable_scrollbars_and_minimap(window, cx);
                     editor.set_show_gutter(false, cx);
@@ -4112,13 +4101,7 @@ mod tests {
         // Mount and activate the editor so keystroke search installs its interceptor.
         workspace
             .update_in(&mut cx, |workspace, window, cx| {
-                workspace.add_item_to_active_pane(
-                    Box::new(keymap_editor.clone()),
-                    None,
-                    true,
-                    window,
-                    cx,
-                );
+                workspace.open_item(Box::new(keymap_editor.clone()), None, true, window, cx);
                 window.activate_window();
             })
             .expect("workspace exists");

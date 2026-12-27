@@ -1,7 +1,7 @@
 use crate::focus_follows_mouse::FocusFollowsMouse as _;
 use crate::persistence::model::DockData;
 use crate::status_bar::HideStatusItem;
-use crate::{DraggedDock, Event, ModalLayer, Pane, WorkspaceSettings};
+use crate::{DraggedDock, Event, ModalLayer, WorkspaceSettings};
 use crate::{Workspace, status_bar::StatusItemView};
 use anyhow::Context as _;
 use db::kvp::KeyValueStore;
@@ -77,9 +77,6 @@ pub trait Panel: Focusable + EventEmitter<PanelEvent> + Render + Sized {
     }
     fn set_zoomed(&mut self, _zoomed: bool, _window: &mut Window, _cx: &mut Context<Self>) {}
     fn set_active(&mut self, _active: bool, _window: &mut Window, _cx: &mut Context<Self>) {}
-    fn pane(&self) -> Option<Entity<Pane>> {
-        None
-    }
     fn activation_priority(&self) -> u32;
     fn enabled(&self, _cx: &App) -> bool {
         true
@@ -101,7 +98,6 @@ pub trait PanelHandle: Send + Sync {
     fn always_open(&self, cx: &App) -> bool;
     fn set_zoomed(&self, zoomed: bool, window: &mut Window, cx: &mut App);
     fn set_active(&self, active: bool, window: &mut Window, cx: &mut App);
-    fn pane(&self, cx: &App) -> Option<Entity<Pane>>;
     fn default_size(&self, window: &Window, cx: &App) -> Pixels;
     fn min_size(&self, window: &Window, cx: &App) -> Option<Pixels>;
     fn initial_size_state(&self, window: &Window, cx: &App) -> PanelSizeState;
@@ -156,10 +152,6 @@ where
 
     fn set_active(&self, active: bool, window: &mut Window, cx: &mut App) {
         self.update(cx, |this, cx| this.set_active(active, window, cx))
-    }
-
-    fn pane(&self, cx: &App) -> Option<Entity<Pane>> {
-        self.read(cx).pane()
     }
 
     fn default_size(&self, window: &Window, cx: &App) -> Pixels {
@@ -1273,7 +1265,6 @@ pub mod test {
         pub flexible: bool,
         pub always_open: bool,
         pub activation_priority: u32,
-        pub pane: Option<Entity<Pane>>,
     }
     actions!(test_only, [ToggleTestPanel]);
 
@@ -1292,7 +1283,6 @@ pub mod test {
                 flexible: false,
                 always_open: false,
                 activation_priority,
-                pane: None,
             }
         }
 
@@ -1408,10 +1398,6 @@ pub mod test {
 
         fn activation_priority(&self) -> u32 {
             self.activation_priority
-        }
-
-        fn pane(&self) -> Option<Entity<Pane>> {
-            self.pane.clone()
         }
     }
 

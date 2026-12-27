@@ -447,9 +447,9 @@ impl LanguageServerState {
                                         buffer.set_capability(language::Capability::ReadOnly, cx);
                                     });
 
-                                    workspace.update(cx, |workspace, cx| {
-                                        window_handle.update(cx, |_, window, cx| {
-                                            workspace.add_item_to_active_pane(
+                                    window_handle.update(cx, |_, window, cx| {
+                                        workspace.update(cx, |workspace, cx| {
+                                            workspace.open_item(
                                                 Box::new(cx.new(|cx| {
                                                     let mut editor = Editor::for_buffer(
                                                         buffer, None, window, cx,

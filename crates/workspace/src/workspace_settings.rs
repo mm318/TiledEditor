@@ -4,26 +4,18 @@ use collections::HashMap;
 use gpui::{App, Subscription};
 use serde::Deserialize;
 pub use settings::{
-    AutosaveSetting, EncodingDisplayOptions, InactiveOpacity, PaneSplitDirectionHorizontal,
-    PaneSplitDirectionVertical, RegisterSetting, RestoreOnStartupBehavior, Settings,
+    AutosaveSetting, EncodingDisplayOptions, RegisterSetting, RestoreOnStartupBehavior, Settings,
 };
 use settings::{CommandAliasTarget, SettingsStore};
 
 #[derive(RegisterSetting)]
 pub struct WorkspaceSettings {
-    pub active_pane_modifiers: ActivePanelModifiers,
-    pub pane_split_direction_horizontal: settings::PaneSplitDirectionHorizontal,
-    pub pane_split_direction_vertical: settings::PaneSplitDirectionVertical,
-    pub centered_layout: settings::CenteredLayoutSettings,
     pub confirm_quit: bool,
-    pub show_call_status_icon: bool,
     pub autosave: AutosaveSetting,
     pub restore_on_startup: settings::RestoreOnStartupBehavior,
     pub cli_default_open_behavior: settings::CliDefaultOpenBehavior,
     pub default_open_behavior: settings::DefaultOpenBehavior,
     pub restore_on_file_reopen: bool,
-    pub reveal_if_open: bool,
-    pub drop_target_size: f32,
     pub use_system_path_prompts: bool,
     pub use_system_prompts: bool,
     pub accessible_mode: bool,
@@ -63,25 +55,6 @@ pub struct FocusFollowsMouse {
     pub debounce: Duration,
 }
 
-#[derive(Copy, Clone, PartialEq, Debug, Default)]
-pub struct ActivePanelModifiers {
-    /// Size of the border surrounding the active pane.
-    /// When set to 0, the active pane doesn't have any border.
-    /// The border is drawn inset.
-    ///
-    /// Default: `0.0`
-    // TODO: make this not an option, it is never None
-    pub border_size: Option<f32>,
-    /// Opacity of inactive panels.
-    /// When set to 1.0, the inactive panes have the same opacity as the active one.
-    /// If set to 0, the inactive panes content will not be visible at all.
-    /// Values are clamped to the [0.0, 1.0] range.
-    ///
-    /// Default: `1.0`
-    // TODO: make this not an option, it is never None
-    pub inactive_opacity: Option<InactiveOpacity>,
-}
-
 #[derive(Deserialize, RegisterSetting)]
 pub struct TabBarSettings {
     pub show: bool,
@@ -94,34 +67,12 @@ impl Settings for WorkspaceSettings {
     fn from_settings(content: &settings::SettingsContent) -> Self {
         let workspace = &content.workspace;
         Self {
-            active_pane_modifiers: ActivePanelModifiers {
-                border_size: Some(
-                    *workspace
-                        .active_pane_modifiers
-                        .unwrap()
-                        .border_size
-                        .unwrap(),
-                ),
-                inactive_opacity: Some(
-                    workspace
-                        .active_pane_modifiers
-                        .unwrap()
-                        .inactive_opacity
-                        .unwrap(),
-                ),
-            },
-            pane_split_direction_horizontal: workspace.pane_split_direction_horizontal.unwrap(),
-            pane_split_direction_vertical: workspace.pane_split_direction_vertical.unwrap(),
-            centered_layout: workspace.centered_layout.unwrap(),
             confirm_quit: workspace.confirm_quit.unwrap(),
-            show_call_status_icon: workspace.show_call_status_icon.unwrap(),
             autosave: workspace.autosave.unwrap(),
             restore_on_startup: workspace.restore_on_startup.unwrap(),
             cli_default_open_behavior: workspace.cli_default_open_behavior.unwrap(),
             default_open_behavior: workspace.default_open_behavior.unwrap(),
             restore_on_file_reopen: workspace.restore_on_file_reopen.unwrap(),
-            reveal_if_open: workspace.reveal_if_open.unwrap(),
-            drop_target_size: workspace.drop_target_size.unwrap(),
             use_system_path_prompts: workspace.use_system_path_prompts.unwrap(),
             use_system_prompts: workspace.use_system_prompts.unwrap(),
             accessible_mode: workspace.accessible_mode.unwrap(),

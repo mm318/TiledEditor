@@ -74,7 +74,6 @@ pub fn init(cx: &mut App) {
 
 pub(crate) struct ProjectDiagnosticsEditor {
     pub project: Entity<Project>,
-    workspace: WeakEntity<Workspace>,
     focus_handle: FocusHandle,
     editor: Entity<Editor>,
     diagnostics: HashMap<BufferId, Vec<DiagnosticEntry<text::Anchor>>>,
@@ -168,7 +167,6 @@ impl ProjectDiagnosticsEditor {
     fn new(
         include_warnings: bool,
         project_handle: Entity<Project>,
-        workspace: WeakEntity<Workspace>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -280,7 +278,6 @@ impl ProjectDiagnosticsEditor {
             diagnostics: Default::default(),
             blocks: Default::default(),
             include_warnings,
-            workspace,
             multibuffer: excerpts,
             focus_handle,
             editor,
@@ -396,8 +393,6 @@ impl ProjectDiagnosticsEditor {
 
             workspace.activate_item(&existing, true, !is_active, window, cx);
         } else {
-            let workspace_handle = cx.entity().downgrade();
-
             let include_warnings = match cx.try_global::<IncludeWarnings>() {
                 Some(include_warnings) => include_warnings.0,
                 None => ProjectSettings::get_global(cx).diagnostics.include_warnings,
@@ -407,12 +402,11 @@ impl ProjectDiagnosticsEditor {
                 ProjectDiagnosticsEditor::new(
                     include_warnings,
                     workspace.project().clone(),
-                    workspace_handle,
                     window,
                     cx,
                 )
             });
-            workspace.add_item_to_active_pane(Box::new(diagnostics), None, true, window, cx);
+            workspace.open_item(Box::new(diagnostics), None, true, window, cx);
         }
     }
 
@@ -819,30 +813,6 @@ impl Item for ProjectDiagnosticsEditor {
         self.editor.update(cx, |editor, _| {
             editor.set_nav_history(Some(nav_history));
         });
-    }
-
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _workspace_id: Option<workspace::WorkspaceId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Self>>>
-    where
-        Self: Sized,
-    {
-        Task::ready(Some(cx.new(|cx| {
-            ProjectDiagnosticsEditor::new(
-                self.include_warnings,
-                self.project.clone(),
-                self.workspace.clone(),
-                window,
-                cx,
-            )
-        })))
     }
 
     fn is_dirty(&self, cx: &App) -> bool {

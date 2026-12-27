@@ -97,6 +97,10 @@ impl Item for InvalidItemView {
         SharedString::new(path.to_string_lossy())
     }
 
+    fn shows_on_canvas(&self, _: &App) -> bool {
+        true
+    }
+
     fn active_project_path(&self, _: &App) -> Option<ProjectPath> {
         self.project_identity
             .as_ref()

@@ -262,7 +262,7 @@ mod tests {
     use settings::SettingsStore;
     use util::path;
     use util::rel_path::rel_path;
-    use workspace::{AppState, SplitDirection};
+    use workspace::AppState;
 
     const EMMET_EXTENSION_ID: &str = "emmet";
 
@@ -680,35 +680,20 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_suggestion_for_item_added_to_inactive_pane(cx: &mut TestAppContext) {
+    async fn test_suggestion_for_file_opened_in_background(cx: &mut TestAppContext) {
         let app_state = init_test(cx);
         let (workspace, cx) = open_test_workspace(&app_state, cx).await;
 
         open_file(&workspace, "main.rs", cx).await;
-        let first_pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
-        let second_pane = workspace.update_in(cx, |workspace, window, cx| {
-            workspace.split_pane(first_pane.clone(), SplitDirection::Right, window, cx)
-        });
-        cx.run_until_parked();
         let active_pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
-        let inactive_pane = if active_pane == first_pane {
-            second_pane
-        } else {
-            first_pane
-        };
 
-        let worktree_id = worktree_id(&workspace, cx);
-        let project = workspace.read_with(cx, |workspace, _| workspace.project().clone());
-        let buffer = project
-            .update(cx, |project, cx| {
-                project.open_buffer((worktree_id, rel_path("index.html")), cx)
+        let path = (worktree_id(&workspace, cx), rel_path("index.html"));
+        workspace
+            .update_in(cx, |workspace, window, cx| {
+                workspace.open_path_preview(path, false, false, false, window, cx)
             })
             .await
             .unwrap();
-        inactive_pane.update_in(cx, |pane, window, cx| {
-            let editor = cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx));
-            pane.add_item(Box::new(editor), false, false, None, window, cx);
-        });
         cx.run_until_parked();
 
         assert_eq!(
@@ -749,7 +734,7 @@ mod tests {
         workspace.update_in(cx, |workspace, window, cx| {
             let editor =
                 cx.new(|cx| Editor::for_buffer(buffer.clone(), Some(project.clone()), window, cx));
-            workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
+            workspace.open_item(Box::new(editor), None, true, window, cx);
         });
         cx.run_until_parked();
         assert_eq!(notification_ids(&workspace, cx), Vec::new());
@@ -890,7 +875,7 @@ mod tests {
         let worktree_id = worktree_id(workspace, cx);
         workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.open_path((worktree_id, rel_path(file_name)), None, true, window, cx)
+                workspace.open_path((worktree_id, rel_path(file_name)), true, window, cx)
             })
             .await
             .unwrap();

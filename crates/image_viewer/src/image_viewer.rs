@@ -548,6 +548,10 @@ impl EventEmitter<ImageViewEvent> for ImageView {}
 impl Item for ImageView {
     type Event = ImageViewEvent;
 
+    fn shows_on_canvas(&self, _: &App) -> bool {
+        true
+    }
+
     fn to_item_events(event: &Self::Event, f: &mut dyn FnMut(workspace::item::ItemEvent)) {
         match event {
             ImageViewEvent::TitleChanged => {
@@ -640,49 +644,6 @@ impl Item for ImageView {
             }],
             Some(font),
         ))
-    }
-
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _workspace_id: Option<WorkspaceId>,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Self>>>
-    where
-        Self: Sized,
-    {
-        let image_item = self.image_item.clone();
-        let project = self.project.clone();
-        let zoom_level = self.zoom_level;
-        let pan_offset = self.pan_offset;
-        let image_size = self.image_size;
-        let pending_image = self.pending_image.clone();
-        let displayed_image = self.displayed_image.clone();
-        Task::ready(Some(cx.new(|cx| {
-            if let Some(pending_image) = pending_image.as_ref() {
-                pending_image.claim_asset(cx);
-            }
-            if let Some(displayed_image) = displayed_image.as_ref() {
-                displayed_image.source_image.claim_asset(cx);
-            }
-            Self::register_callbacks(&image_item, cx);
-            Self {
-                image_item,
-                project,
-                focus_handle: cx.focus_handle(),
-                zoom_level,
-                pan_offset,
-                last_mouse_position: None,
-                container_bounds: None,
-                image_size,
-                pending_image,
-                displayed_image,
-            }
-        })))
     }
 
     fn has_deleted_file(&self, cx: &App) -> bool {
@@ -1315,40 +1276,37 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_releasing_one_split_keeps_shared_atlas_entry(cx: &mut TestAppContext) {
+    async fn test_releasing_one_view_keeps_shared_atlas_entry(cx: &mut TestAppContext) {
         init_test(cx);
         let (project, image_item) = open_test_image(cx).await;
 
         let cx = cx.add_empty_window();
         let original_image_view = cx.update(|window, cx| {
+            cx.new(|cx| ImageView::new(image_item.clone(), project.clone(), window, cx))
+        });
+        let other_image_view = cx.update(|window, cx| {
             cx.new(|cx| ImageView::new(image_item.clone(), project, window, cx))
         });
-        let split_image_view = original_image_view
-            .update_in(cx, |image_view, window, cx| {
-                image_view.clone_on_split(None, window, cx)
-            })
-            .await
-            .expect("image view should support splitting");
 
-        let draw_split_views = |cx: &mut VisualTestContext| {
+        let draw_views = |cx: &mut VisualTestContext| {
             cx.draw(point(px(0.), px(0.)), size(px(2.), px(1.)), |_, _| {
                 div()
                     .size_full()
                     .child(original_image_view.clone())
-                    .child(split_image_view.clone())
+                    .child(other_image_view.clone())
             });
         };
 
-        draw_split_views(cx);
+        draw_views(cx);
         cx.run_until_parked();
-        draw_split_views(cx);
+        draw_views(cx);
 
         let original_render_image = displayed_render_image(&original_image_view, cx)
             .expect("the original image view should finish decoding");
-        let split_render_image = displayed_render_image(&split_image_view, cx)
-            .expect("the split image view should finish decoding");
+        let other_render_image = displayed_render_image(&other_image_view, cx)
+            .expect("the other image view should finish decoding");
         assert_eq!(
-            original_render_image.id, split_render_image.id,
+            original_render_image.id, other_render_image.id,
             "both image views should share the decoded render image"
         );
         assert!(
@@ -1361,33 +1319,33 @@ mod tests {
         cx.run_until_parked();
 
         assert!(
-            cx.update(|window, _| window.has_image_atlas_entry(&split_render_image)),
-            "releasing one image view removed an atlas entry still used by its split"
+            cx.update(|window, _| window.has_image_atlas_entry(&other_render_image)),
+            "releasing one image view removed an atlas entry still used by the other one"
         );
 
-        draw_image_view(&split_image_view, cx);
+        draw_image_view(&other_image_view, cx);
         assert!(
-            cx.update(|window, _| window.has_image_atlas_entry(&split_render_image)),
-            "the surviving split should keep using its atlas entry without re-decoding"
+            cx.update(|window, _| window.has_image_atlas_entry(&other_render_image)),
+            "the surviving view should keep using its atlas entry without re-decoding"
         );
 
-        let split_render_image_id = split_render_image.id;
-        let split_render_image_weak = Arc::downgrade(&split_render_image);
+        let other_render_image_id = other_render_image.id;
+        let other_render_image_weak = Arc::downgrade(&other_render_image);
         let original_source_image = cx.read(|cx| image_item.read(cx).image.clone());
         drop(original_render_image);
-        drop(split_render_image);
-        drop(split_image_view);
+        drop(other_render_image);
+        drop(other_image_view);
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.run_until_parked();
 
-        assert_eq!(split_render_image_weak.strong_count(), 0);
+        assert_eq!(other_render_image_weak.strong_count(), 0);
         assert!(
             !image_is_cached(&original_source_image, cx),
-            "releasing the split-created image view should remove the source from GPUI's asset cache"
+            "releasing the other image view should remove the source from GPUI's asset cache"
         );
         assert!(
-            !cx.update(|window, _| window.has_image_frame_atlas_entry(split_render_image_id, 0)),
-            "releasing the last split should remove the atlas entry from the current window"
+            !cx.update(|window, _| window.has_image_frame_atlas_entry(other_render_image_id, 0)),
+            "releasing the last view should remove the atlas entry from the current window"
         );
     }
 
@@ -1523,7 +1481,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_closing_split_does_not_strand_surviving_pending_decode(cx: &mut TestAppContext) {
+    async fn test_closing_view_does_not_strand_surviving_pending_decode(cx: &mut TestAppContext) {
         init_test(cx);
         for (iteration, close_original_first) in [true, false].into_iter().enumerate() {
             let (project, image_item) = open_test_image(cx).await;
@@ -1531,21 +1489,18 @@ mod tests {
 
             let window_cx = cx.add_empty_window();
             let original_view = window_cx.update(|window, cx| {
+                cx.new(|cx| ImageView::new(image_item.clone(), project.clone(), window, cx))
+            });
+            let other_view = window_cx.update(|window, cx| {
                 cx.new(|cx| ImageView::new(image_item.clone(), project, window, cx))
             });
-            let split_view = original_view
-                .update_in(window_cx, |image_view, window, cx| {
-                    image_view.clone_on_split(None, window, cx)
-                })
-                .await
-                .expect("image view should support splitting");
 
             let draw_both = |window_cx: &mut VisualTestContext| {
                 window_cx.draw(point(px(0.), px(0.)), size(px(2.), px(1.)), |_, _| {
                     div()
                         .size_full()
                         .child(original_view.clone())
-                        .child(split_view.clone())
+                        .child(other_view.clone())
                 });
             };
 
@@ -1561,16 +1516,16 @@ mod tests {
                 Some(original_image.id())
             );
             assert_eq!(
-                displayed_source_id(&split_view, window_cx),
+                displayed_source_id(&other_view, window_cx),
                 Some(original_image.id())
             );
             assert!(image_is_cached(&reloaded_image, window_cx));
 
             let survivor = if close_original_first {
                 drop(original_view);
-                split_view
+                other_view
             } else {
-                drop(split_view);
+                drop(other_view);
                 original_view
             };
             window_cx.update(|_, _| {});

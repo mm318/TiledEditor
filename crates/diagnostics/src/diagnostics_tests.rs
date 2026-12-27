@@ -71,9 +71,6 @@ async fn test_diagnostics(cx: &mut TestAppContext) {
     let lsp_store = project.read_with(cx, |project, _| project.lsp_store());
     let window = cx.add_window(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
     let cx = &mut VisualTestContext::from_window(window.into(), cx);
-    let workspace = window
-        .read_with(cx, |mw, _| mw.workspace().clone())
-        .unwrap();
     let uri = lsp::Uri::from_file_path(path!("/test/main.rs")).unwrap();
 
     // Create some diagnostics
@@ -121,7 +118,7 @@ async fn test_diagnostics(cx: &mut TestAppContext) {
 
     // Open the project diagnostics view while there are already diagnostics.
     let diagnostics = window.build_entity(cx, |window, cx| {
-        ProjectDiagnosticsEditor::new(true, project.clone(), workspace.downgrade(), window, cx)
+        ProjectDiagnosticsEditor::new(true, project.clone(), window, cx)
     });
     let editor = diagnostics.update(cx, |diagnostics, _| diagnostics.editor.clone());
 
@@ -357,12 +354,9 @@ async fn test_diagnostics_with_folds(cx: &mut TestAppContext) {
     let lsp_store = project.read_with(cx, |project, _| project.lsp_store());
     let window = cx.add_window(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
     let cx = &mut VisualTestContext::from_window(window.into(), cx);
-    let workspace = window
-        .read_with(cx, |mw, _| mw.workspace().clone())
-        .unwrap();
 
     let diagnostics = window.build_entity(cx, |window, cx| {
-        ProjectDiagnosticsEditor::new(true, project.clone(), workspace.downgrade(), window, cx)
+        ProjectDiagnosticsEditor::new(true, project.clone(), window, cx)
     });
     let editor = diagnostics.update(cx, |diagnostics, _| diagnostics.editor.clone());
 
@@ -467,12 +461,9 @@ async fn test_diagnostics_multiple_servers(cx: &mut TestAppContext) {
     let lsp_store = project.read_with(cx, |project, _| project.lsp_store());
     let window = cx.add_window(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
     let cx = &mut VisualTestContext::from_window(window.into(), cx);
-    let workspace = window
-        .read_with(cx, |mw, _| mw.workspace().clone())
-        .unwrap();
 
     let diagnostics = window.build_entity(cx, |window, cx| {
-        ProjectDiagnosticsEditor::new(true, project.clone(), workspace.downgrade(), window, cx)
+        ProjectDiagnosticsEditor::new(true, project.clone(), window, cx)
     });
     let editor = diagnostics.update(cx, |diagnostics, _| diagnostics.editor.clone());
 
@@ -684,11 +675,17 @@ async fn test_random_diagnostics_blocks(cx: &mut TestAppContext, mut rng: StdRng
         .unwrap();
 
     let mutated_diagnostics = window.build_entity(cx, |window, cx| {
-        ProjectDiagnosticsEditor::new(true, project.clone(), workspace.downgrade(), window, cx)
+        ProjectDiagnosticsEditor::new(true, project.clone(), window, cx)
     });
 
     workspace.update_in(cx, |workspace, window, cx| {
-        workspace.add_item_to_center(Box::new(mutated_diagnostics.clone()), window, cx);
+        workspace.open_item(
+            Box::new(mutated_diagnostics.clone()),
+            None,
+            true,
+            window,
+            cx,
+        );
     });
     mutated_diagnostics.update_in(cx, |diagnostics, window, _cx| {
         assert!(diagnostics.focus_handle.is_focused(window));
@@ -794,7 +791,7 @@ async fn test_random_diagnostics_blocks(cx: &mut TestAppContext, mut rng: StdRng
 
     log::info!("constructing reference diagnostics view");
     let reference_diagnostics = window.build_entity(cx, |window, cx| {
-        ProjectDiagnosticsEditor::new(true, project.clone(), workspace.downgrade(), window, cx)
+        ProjectDiagnosticsEditor::new(true, project.clone(), window, cx)
     });
     cx.executor()
         .advance_clock(DIAGNOSTICS_UPDATE_DEBOUNCE + Duration::from_millis(10));
@@ -859,11 +856,17 @@ async fn test_random_diagnostics_with_inlays(cx: &mut TestAppContext, mut rng: S
         .unwrap();
 
     let mutated_diagnostics = window.build_entity(cx, |window, cx| {
-        ProjectDiagnosticsEditor::new(true, project.clone(), workspace.downgrade(), window, cx)
+        ProjectDiagnosticsEditor::new(true, project.clone(), window, cx)
     });
 
     workspace.update_in(cx, |workspace, window, cx| {
-        workspace.add_item_to_center(Box::new(mutated_diagnostics.clone()), window, cx);
+        workspace.open_item(
+            Box::new(mutated_diagnostics.clone()),
+            None,
+            true,
+            window,
+            cx,
+        );
     });
     mutated_diagnostics.update_in(cx, |diagnostics, window, _cx| {
         assert!(diagnostics.focus_handle.is_focused(window));
@@ -1557,9 +1560,6 @@ async fn test_diagnostics_views_update_when_only_markdown_changes(cx: &mut TestA
     let lsp_store = project.read_with(cx, |project, _| project.lsp_store());
     let window = cx.add_window(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
     let cx = &mut VisualTestContext::from_window(window.into(), cx);
-    let workspace = window
-        .read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone())
-        .unwrap();
     let project_path = project::ProjectPath {
         worktree_id: project.read_with(cx, |project, cx| {
             project.worktrees(cx).next().unwrap().read(cx).id()
@@ -1598,7 +1598,7 @@ async fn test_diagnostics_views_update_when_only_markdown_changes(cx: &mut TestA
         .unwrap();
 
     let project_diagnostics = window.build_entity(cx, |window, cx| {
-        ProjectDiagnosticsEditor::new(true, project.clone(), workspace.downgrade(), window, cx)
+        ProjectDiagnosticsEditor::new(true, project.clone(), window, cx)
     });
     let project_editor =
         project_diagnostics.update(cx, |diagnostics, _| diagnostics.editor.clone());
@@ -1786,9 +1786,6 @@ async fn test_diagnostics_with_code(cx: &mut TestAppContext) {
     let lsp_store = project.read_with(cx, |project, _| project.lsp_store());
     let window = cx.add_window(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
     let cx = &mut VisualTestContext::from_window(window.into(), cx);
-    let workspace = window
-        .read_with(cx, |mw, _| mw.workspace().clone())
-        .unwrap();
     let uri = lsp::Uri::from_file_path(path!("/root/main.js")).unwrap();
 
     // Create diagnostics with code fields
@@ -1838,7 +1835,7 @@ async fn test_diagnostics_with_code(cx: &mut TestAppContext) {
 
     // Open the project diagnostics view
     let diagnostics = window.build_entity(cx, |window, cx| {
-        ProjectDiagnosticsEditor::new(true, project.clone(), workspace.downgrade(), window, cx)
+        ProjectDiagnosticsEditor::new(true, project.clone(), window, cx)
     });
     let editor = diagnostics.update(cx, |diagnostics, _| diagnostics.editor.clone());
 

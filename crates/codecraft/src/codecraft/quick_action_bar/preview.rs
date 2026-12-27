@@ -1,9 +1,10 @@
 use editor::{Editor, MultiBuffer};
-use gpui::{AnyElement, Entity, Modifiers};
+use gpui::{AnyElement, Entity};
 use markdown_preview::markdown_preview_view::MarkdownPreviewView;
 use svg_preview::svg_preview_view::SvgPreviewView;
 use tabular_data_preview::TabularDataPreviewPane;
-use ui::{Tooltip, prelude::*, text_for_keystroke};
+use ui::{Tooltip, prelude::*};
+use util::ResultExt as _;
 
 use super::QuickActionBar;
 
@@ -55,77 +56,36 @@ impl QuickActionBar {
             ),
         };
 
-        let alt_click = gpui::Keystroke {
-            key: "click".into(),
-            modifiers: Modifiers::alt(),
-            ..Default::default()
-        };
-
         let button = IconButton::new(button_id, IconName::Eye)
             .icon_size(IconSize::Small)
             .style(ButtonStyle::Subtle)
             .tooltip(move |_window, cx| {
-                Tooltip::with_meta(
-                    tooltip_text,
-                    Some(open_action_for_tooltip),
-                    format!(
-                        "{} to open in a split",
-                        text_for_keystroke(&alt_click.modifiers, &alt_click.key, cx)
-                    ),
-                    cx,
-                )
+                Tooltip::for_action(tooltip_text, open_action_for_tooltip, cx)
             })
             .on_click({
-                let workspace_handle = self.workspace.clone();
-                let active_item = active_item.boxed_clone();
+                let workspace = self.workspace.clone();
                 move |_, window, cx| {
-                    let Some(workspace) = workspace_handle.upgrade() else {
-                        return;
-                    };
-                    workspace.update(cx, |workspace, cx| {
-                        let Some(pane) = workspace.pane_for(active_item.as_ref()) else {
-                            return;
-                        };
-                        let open_to_the_side = window.modifiers().alt;
-                        match &preview_target {
-                            PreviewTarget::Markdown(editor) => {
-                                let editor = editor.clone();
-                                if open_to_the_side {
-                                    MarkdownPreviewView::open_preview_to_the_side_of_pane(
-                                        workspace, editor, pane, window, cx,
-                                    );
-                                } else {
-                                    MarkdownPreviewView::open_preview_in_pane(
-                                        workspace, editor, pane, window, cx,
-                                    );
-                                }
-                            }
+                    workspace
+                        .update(cx, |workspace, cx| match &preview_target {
+                            PreviewTarget::Markdown(editor) => MarkdownPreviewView::open_preview(
+                                workspace,
+                                editor.clone(),
+                                window,
+                                cx,
+                            ),
                             PreviewTarget::Svg(buffer) => {
-                                let buffer = buffer.clone();
-                                if open_to_the_side {
-                                    SvgPreviewView::open_preview_to_the_side_of_pane(
-                                        workspace, buffer, pane, window, cx,
-                                    );
-                                } else {
-                                    SvgPreviewView::open_preview_in_pane(
-                                        workspace, buffer, pane, window, cx,
-                                    );
-                                }
+                                SvgPreviewView::open_preview(workspace, buffer.clone(), window, cx)
                             }
                             PreviewTarget::TabularData(editor) => {
-                                let editor = editor.clone();
-                                if open_to_the_side {
-                                    TabularDataPreviewPane::open_preview_to_the_side_of_pane(
-                                        workspace, editor, pane, window, cx,
-                                    );
-                                } else {
-                                    TabularDataPreviewPane::open_preview_in_pane(
-                                        editor, pane, window, cx,
-                                    );
-                                }
+                                TabularDataPreviewPane::open_preview(
+                                    workspace,
+                                    editor.clone(),
+                                    window,
+                                    cx,
+                                )
                             }
-                        }
-                    });
+                        })
+                        .log_err();
                 }
             });
 

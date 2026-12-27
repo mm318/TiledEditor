@@ -49,7 +49,9 @@ use ui::{
 };
 use url::Url;
 use util::markdown::source_position_from_fragment;
-use workspace::{OpenOptions, SERIALIZATION_THROTTLE_TIME, notifications::NotifyTaskExt as _};
+use workspace::{
+    OpenOptions, SERIALIZATION_THROTTLE_TIME, SplitDirection, notifications::NotifyTaskExt as _,
+};
 
 use super::elicitation::{
     ElicitationCard, ElicitationCardHandlers, ElicitationFormState, should_render_elicitation,
@@ -791,12 +793,11 @@ pub fn open_markdown_in_workspace(
         workspace.update_in(cx, |workspace, window, cx| {
             let buffer = cx.new(|cx| MultiBuffer::singleton(buffer, cx).with_title(title.clone()));
 
-            workspace.add_item_to_active_pane(
+            workspace.open_item(
                 Box::new(cx.new(|cx| {
                     let mut editor =
                         Editor::for_multibuffer(buffer, Some(project.clone()), window, cx);
                     editor.set_breadcrumb_header(title);
-                    editor.disable_mouse_wheel_zoom();
                     editor
                 })),
                 None,
@@ -1521,13 +1522,19 @@ impl ThreadView {
         let open_task = if split {
             self.workspace
                 .update(cx, |workspace, cx| {
-                    workspace.split_path(project_path, window, cx)
+                    workspace.open_path_beside(
+                        project_path,
+                        SplitDirection::Right,
+                        false,
+                        window,
+                        cx,
+                    )
                 })
                 .log_err()
         } else {
             self.workspace
                 .update(cx, |workspace, cx| {
-                    workspace.open_path(project_path, None, true, window, cx)
+                    workspace.open_path(project_path, true, window, cx)
                 })
                 .log_err()
         };
@@ -4728,7 +4735,7 @@ impl ThreadView {
             .workspace
             .update(cx, |workspace, cx| {
                 if let Some(project_path) = project_path {
-                    workspace.open_path(project_path, None, true, window, cx)
+                    workspace.open_path(project_path, true, window, cx)
                 } else {
                     workspace.open_abs_path(
                         path,
@@ -7152,7 +7159,7 @@ impl Render for TokenUsageTooltip {
                                                             for path in paths {
                                                                 workspace
                                                                     .open_path(
-                                                                        path, None, true, window,
+                                                                        path, true, window,
                                                                         cx,
                                                                     )
                                                                     .detach_and_log_err(cx);
@@ -11445,7 +11452,7 @@ impl ThreadView {
             .workspace
             .update(cx, |workspace, cx| {
                 if let Some(project_path) = project_path {
-                    workspace.open_path(project_path, None, true, window, cx)
+                    workspace.open_path(project_path, true, window, cx)
                 } else {
                     workspace.open_abs_path(
                         tool_call_location.path.clone(),

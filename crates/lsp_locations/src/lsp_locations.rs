@@ -922,7 +922,6 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::{sync::Mutex, time::Duration};
     use text::OffsetRangeExt as _;
-    use workspace::Item as _;
 
     async fn rust_cx(
         capabilities: lsp::ServerCapabilities,
@@ -1145,9 +1144,7 @@ mod tests {
                 Ok(Some(references(uri, &[(1, 8, 11), (2, 14, 17)])))
             });
 
-        let screen_coord = cx
-            .editor(|editor, _, cx| editor.pixel_position_of_cursor(cx))
-            .unwrap();
+        let screen_coord = cx.cursor_position().unwrap();
         let modifiers = cx.read(gpui::Modifiers::secondary_key);
         cx.simulate_click(screen_coord, modifiers);
         cx.run_until_parked();
@@ -1394,9 +1391,7 @@ mod tests {
                 })
             });
         }
-        let position = cx
-            .editor(|editor, _, cx| editor.pixel_position_of_cursor(cx))
-            .expect("click pixel");
+        let position = cx.cursor_position().expect("click pixel");
         cx.set_selections_state(&source.replace('ˇ', "").replace("main", "ˇmain"));
         cx.assert_editor_selections(vec![3..3]);
         let buffer = cx.multibuffer(|buffer, _| buffer.as_singleton().expect("source buffer"));
@@ -1477,7 +1472,6 @@ mod tests {
             Point::new(3, start)..Point::new(3, end),
         ];
         cx.update_workspace(|workspace, _, cx| {
-            assert_eq!(workspace.panes().len(), 1 + usize::from(split));
             let active = workspace.active_item_as::<Editor>(cx).expect("editor");
             if disabled {
                 assert!(picker.is_none());
@@ -1567,9 +1561,7 @@ mod tests {
                 }
             }
         });
-        let position = cx
-            .editor(|editor, _, cx| editor.pixel_position_of_cursor(cx))
-            .expect("click pixel");
+        let position = cx.cursor_position().expect("click pixel");
         if empty_hover {
             let modifiers = cx.read(Modifiers::secondary_key);
             cx.simulate_mouse_move(position, None, modifiers);

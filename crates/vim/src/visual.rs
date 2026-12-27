@@ -950,7 +950,6 @@ mod test {
     use editor::HighlightKey;
     use indoc::indoc;
     use settings::Settings as _;
-    use workspace::item::Item;
 
     use crate::{
         VimSettings,
@@ -968,7 +967,7 @@ mod test {
             the lazy dog"
         })
         .await;
-        let cursor = cx.update_editor(|editor, _, cx| editor.pixel_position_of_cursor(cx));
+        let cursor = cx.cursor_position();
 
         // entering visual mode should select the character
         // under cursor
@@ -978,7 +977,7 @@ mod test {
             .assert_eq(indoc! { "The «qˇ»uick brown
             fox jumps over
             the lazy dog"});
-        cx.update_editor(|editor, _, cx| assert_eq!(cursor, editor.pixel_position_of_cursor(cx)));
+        assert_eq!(cursor, cx.cursor_position());
 
         // forwards motions should extend the selection
         cx.simulate_shared_keystrokes("w j").await;
@@ -1006,14 +1005,14 @@ mod test {
             b
             "})
             .await;
-        let cursor = cx.update_editor(|editor, _, cx| editor.pixel_position_of_cursor(cx));
+        let cursor = cx.cursor_position();
         cx.simulate_shared_keystrokes("v").await;
         cx.shared_state().await.assert_eq(indoc! {"
             a
             «
             ˇ»b
         "});
-        cx.update_editor(|editor, _, cx| assert_eq!(cursor, editor.pixel_position_of_cursor(cx)));
+        assert_eq!(cursor, cx.cursor_position());
 
         // toggles off again
         cx.simulate_shared_keystrokes("v").await;
@@ -1125,13 +1124,13 @@ mod test {
             b
             ˇ"})
             .await;
-        let cursor = cx.update_editor(|editor, _, cx| editor.pixel_position_of_cursor(cx));
+        let cursor = cx.cursor_position();
         cx.simulate_shared_keystrokes("shift-v").await;
         cx.shared_state().await.assert_eq(indoc! {"
             a
             b
             ˇ"});
-        cx.update_editor(|editor, _, cx| assert_eq!(cursor, editor.pixel_position_of_cursor(cx)));
+        assert_eq!(cursor, cx.cursor_position());
         cx.simulate_shared_keystrokes("x").await;
         cx.shared_state().await.assert_eq(indoc! {"
             a

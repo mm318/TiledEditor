@@ -1598,7 +1598,7 @@ fn dispatch_apply_templates(
                                 "Couldn't create path for .devcontainer/devcontainer.json"
                             )));
                         };
-                        workspace.open_path((tree_id, path), None, true, window, cx)
+                        workspace.open_path((tree_id, path), true, window, cx)
                     })
                     .ok()
                 else {

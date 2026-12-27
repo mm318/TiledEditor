@@ -236,9 +236,7 @@ impl Output {
                                     }));
                                     workspace
                                         .update(cx, |workspace, cx| {
-                                            workspace.add_item_to_active_pane(
-                                                editor, None, true, window, cx,
-                                            );
+                                            workspace.open_item(editor, None, true, window, cx);
                                         })
                                         .ok();
                                 }
@@ -356,9 +354,7 @@ impl Output {
                                             Editor::for_multibuffer(multibuffer, None, window, cx)
                                         }));
                                         workspace.update(cx, |workspace, cx| {
-                                            workspace.add_item_to_active_pane(
-                                                editor, None, true, window, cx,
-                                            );
+                                            workspace.open_item(editor, None, true, window, cx);
                                         });
                                     }
                                 }

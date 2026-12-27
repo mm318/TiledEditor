@@ -27,10 +27,11 @@
       "alt-shift-enter": "menu::Restart",
       "cmd-shift-w": "workspace::CloseWindow",
       "shift-escape": "workspace::ToggleZoom",
-      "cmd-=": ["codecraft::IncreaseBufferFontSize", { "persist": false }],
-      "cmd-+": ["codecraft::IncreaseBufferFontSize", { "persist": false }],
-      "cmd--": ["codecraft::DecreaseBufferFontSize", { "persist": false }],
-      "cmd-0": ["codecraft::ResetBufferFontSize", { "persist": false }],
+      "cmd-=": "canvas::ZoomIn",
+      "cmd-+": "canvas::ZoomIn",
+      "cmd--": "canvas::ZoomOut",
+      "cmd-0": "canvas::ResetZoom",
+      "cmd-shift-0": "canvas::ZoomToFit",
       "cmd-alt-,": "codecraft::OpenSettingsFile",
       "cmd-q": "codecraft::Quit",
       "cmd-h": "codecraft::Hide",
@@ -609,14 +610,13 @@
       "cmd-.": "editor::ToggleCodeActions",
       "cmd-k r": "editor::RevealInFileManager",
       "cmd-k p": "editor::CopyPath",
-      "cmd-\\": "pane::SplitRight",
     },
   },
   {
     "context": "Editor && extension == md",
     "use_key_equivalents": true,
     "bindings": {
-      "cmd-k v": "markdown::OpenPreviewToTheSide",
+      "cmd-k v": "markdown::OpenPreview",
       "cmd-shift-v": "markdown::OpenPreview",
     },
   },
@@ -624,7 +624,7 @@
     "context": "Editor && extension == svg",
     "use_key_equivalents": true,
     "bindings": {
-      "cmd-k v": "svg::OpenPreviewToTheSide",
+      "cmd-k v": "svg::OpenPreview",
       "cmd-shift-v": "svg::OpenPreview",
     },
   },
@@ -632,7 +632,7 @@
     "context": "Editor && (extension == csv || extension == tsv || extension == ssv || extension == psv || extension == jsonl || extension == ndjson)",
     "use_key_equivalents": true,
     "bindings": {
-      "cmd-k v": "tabular_data::OpenPreviewToTheSide",
+      "cmd-k v": "tabular_data::OpenPreview",
       "cmd-shift-v": "tabular_data::OpenPreview",
     },
   },
@@ -804,17 +804,6 @@
       "ctrl-alt-shift-b": "editor::SelectToPreviousSubwordStart",
       "ctrl-alt-shift-right": "editor::SelectToNextSubwordEnd",
       "ctrl-alt-shift-f": "editor::SelectToNextSubwordEnd",
-    },
-  },
-  // Bindings from Atom
-  {
-    "context": "Pane",
-    "use_key_equivalents": true,
-    "bindings": {
-      "cmd-k up": "pane::SplitUp",
-      "cmd-k down": "pane::SplitDown",
-      "cmd-k left": "pane::SplitLeft",
-      "cmd-k right": "pane::SplitRight",
     },
   },
   // Bindings that should be unified with bindings for more general actions

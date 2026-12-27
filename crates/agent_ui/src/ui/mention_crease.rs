@@ -338,8 +338,7 @@ pub(crate) fn open_read_only_markdown_buffer(
             .update(cx, |buffer, cx| buffer.set_title(title, cx));
         editor
     });
-    let pane = workspace.active_pane().clone();
-    workspace.add_item(pane, Box::new(editor), None, true, true, window, cx);
+    workspace.open_item(Box::new(editor), None, true, window, cx);
 }
 
 fn reveal_in_project_panel(

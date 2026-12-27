@@ -863,7 +863,7 @@ fn register_actions(
                         let editor = cx
                             .new(|cx| Editor::for_buffer(buffer, Some(project), window, cx));
                         workspace
-                            .add_item_to_active_pane(Box::new(editor), None, true, window, cx);
+                            .open_item(Box::new(editor), None, true, window, cx);
                     })
                 })
                 .detach_and_log_err(cx);
@@ -902,7 +902,7 @@ fn register_actions(
                             editor.set_breadcrumb_header(title);
                             editor
                         });
-                        workspace.add_item_to_active_pane(
+                        workspace.open_item(
                             Box::new(editor),
                             None,
                             true,
@@ -1279,7 +1279,6 @@ fn register_actions(
                                     .read(cx)
                                     .project_path(cx)
                                     .expect("Settings file must have a location"),
-                                None,
                                 true,
                                 window,
                                 cx,
@@ -1782,7 +1781,7 @@ fn open_log_file(workspace: &mut Workspace, window: &mut Window, cx: &mut Contex
 
             workspace
                 .update_in(cx, |workspace, window, cx| {
-                    workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
+                    workspace.open_item(Box::new(editor), None, true, window, cx);
                 })
                 .ok()
         })
@@ -2321,7 +2320,7 @@ fn initialize_new_window(
         buffer.set_content_language_detection_enabled(true);
     });
     let editor = cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx));
-    workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
+    workspace.open_item(Box::new(editor), None, true, window, cx);
 }
 
 pub fn open_new_ssh_project_from_project(
@@ -2579,7 +2578,7 @@ fn open_local_file(
 
             let editor = workspace
                 .update_in(cx, |workspace, window, cx| {
-                    workspace.open_path((tree_id, settings_relative_path), None, true, window, cx)
+                    workspace.open_path((tree_id, settings_relative_path), true, window, cx)
                 })?
                 .await?
                 .downcast::<Editor>()
@@ -2649,7 +2648,7 @@ fn open_bundled_file(
                     let buffer =
                         cx.new(|cx| MultiBuffer::singleton(buffer, cx).with_title(title.into()));
                     workspace.update_in(cx, |workspace, window, cx| {
-                        workspace.add_item_to_active_pane(
+                        workspace.open_item(
                             Box::new(cx.new(|cx| {
                                 let mut editor = Editor::for_multibuffer(
                                     buffer,
@@ -2829,13 +2828,13 @@ mod tests {
     use extension::ExtensionHostProxy;
     use fs::FakeFs;
     use gpui::{
-        Action, AnyWindowHandle, App, AssetSource, BorrowAppContext, MenuItem, Modifiers,
-        TestAppContext, UpdateGlobal, VisualTestContext, WindowHandle, actions, point, px,
+        Action, AnyWindowHandle, App, AssetSource, BorrowAppContext, MenuItem, TestAppContext,
+        UpdateGlobal, VisualTestContext, WindowHandle, actions, point,
     };
     use http_client::BlockedHttpClient;
     use language::LanguageRegistry;
     use languages::{markdown_lang, rust_lang};
-    use pretty_assertions::{assert_eq, assert_ne};
+    use pretty_assertions::assert_eq;
     use project::{Project, ProjectPath};
     use remote::RemoteClient;
     use remote_server::{HeadlessAppState, HeadlessProject};
@@ -2857,10 +2856,10 @@ mod tests {
     use workspace::MultiWorkspace;
     use workspace::{
         NewFile, OpenOptions, OpenPathPromptResult, OpenVisible, SERIALIZATION_THROTTLE_TIME,
-        SaveIntent, SplitDirection, WorkspaceHandle,
+        SaveIntent, WorkspaceHandle,
         item::SaveOptions,
         item::{Item, ItemHandle},
-        open_new, open_paths, pane,
+        open_new, open_paths,
     };
 
     async fn flush_workspace_serialization(
@@ -4098,7 +4097,6 @@ mod tests {
                             visible: Some(workspace::OpenVisible::All),
                             ..OpenOptions::default()
                         },
-                        None,
                         window,
                         cx,
                     )
@@ -4171,120 +4169,74 @@ mod tests {
         // Open the first entry
         let entry_1 = window
             .update(cx, |_, window, cx| {
-                workspace.update(cx, |w, cx| {
-                    w.open_path(file1.clone(), None, true, window, cx)
-                })
+                workspace.update(cx, |w, cx| w.open_path(file1.clone(), true, window, cx))
             })
             .unwrap()
             .await
             .unwrap();
-        cx.read(|cx| {
-            let pane = workspace.read(cx).active_pane().read(cx);
-            assert_eq!(
-                pane.active_item().unwrap().project_path(cx),
-                Some(file1.clone())
-            );
-            assert_eq!(pane.items_len(), 1);
-        });
+        let open_files = |cx: &TestAppContext| {
+            cx.read(|cx| {
+                let workspace = workspace.read(cx);
+                let windows = workspace.canvas().read(cx).windows();
+                let mut paths = windows
+                    .iter()
+                    .map(|window| {
+                        let pane = window.read(cx);
+                        assert_eq!(pane.items_len(), 1);
+                        pane.active_item().unwrap().project_path(cx).unwrap()
+                    })
+                    .collect::<Vec<_>>();
+                paths.sort();
+                paths
+            })
+        };
+        let active_file = |cx: &TestAppContext| {
+            cx.read(|cx| {
+                let item = workspace.read(cx).active_item(cx).unwrap();
+                item.project_path(cx).unwrap()
+            })
+        };
+        assert_eq!(open_files(cx), [file1.clone()]);
+        assert_eq!(active_file(cx), file1);
 
         // Open the second entry
         window
             .update(cx, |_, window, cx| {
-                workspace.update(cx, |w, cx| {
-                    w.open_path(file2.clone(), None, true, window, cx)
-                })
+                workspace.update(cx, |w, cx| w.open_path(file2.clone(), true, window, cx))
             })
             .unwrap()
             .await
             .unwrap();
-        cx.read(|cx| {
-            let pane = workspace.read(cx).active_pane().read(cx);
-            assert_eq!(
-                pane.active_item().unwrap().project_path(cx),
-                Some(file2.clone())
-            );
-            assert_eq!(pane.items_len(), 2);
-        });
+        assert_eq!(open_files(cx), [file1.clone(), file2.clone()]);
+        assert_eq!(active_file(cx), file2);
 
-        // Open the first entry again. The existing pane item is activated.
+        // Open the first entry again. Its window is activated.
         let entry_1b = window
             .update(cx, |_, window, cx| {
-                workspace.update(cx, |w, cx| {
-                    w.open_path(file1.clone(), None, true, window, cx)
-                })
+                workspace.update(cx, |w, cx| w.open_path(file1.clone(), true, window, cx))
             })
             .unwrap()
             .await
             .unwrap();
         assert_eq!(entry_1.item_id(), entry_1b.item_id());
+        assert_eq!(open_files(cx), [file1.clone(), file2.clone()]);
+        assert_eq!(active_file(cx), file1);
 
-        cx.read(|cx| {
-            let pane = workspace.read(cx).active_pane().read(cx);
-            assert_eq!(
-                pane.active_item().unwrap().project_path(cx),
-                Some(file1.clone())
-            );
-            assert_eq!(pane.items_len(), 2);
-        });
-
-        // Split the pane with the first entry, then open the second entry again.
-        window
-            .update(cx, |_, window, cx| {
-                workspace.update(cx, |w, cx| {
-                    w.split_and_clone(w.active_pane().clone(), SplitDirection::Right, window, cx)
-                })
-            })
-            .unwrap()
-            .await
-            .unwrap();
-        window
-            .update(cx, |_, window, cx| {
-                workspace.update(cx, |w, cx| {
-                    w.open_path(file2.clone(), None, true, window, cx)
-                })
-            })
-            .unwrap()
-            .await
-            .unwrap();
-
-        cx.read(|cx| {
-            assert_eq!(
-                workspace
-                    .read(cx)
-                    .active_pane()
-                    .read(cx)
-                    .active_item()
-                    .unwrap()
-                    .project_path(cx),
-                Some(file2.clone())
-            );
-        });
-
-        // Open the third entry twice concurrently. Only one pane item is added.
+        // Open the third entry twice concurrently. Only one window is added.
         let (t1, t2) = window
             .update(cx, |_, window, cx| {
                 workspace.update(cx, |w, cx| {
                     (
-                        w.open_path(file3.clone(), None, true, window, cx),
-                        w.open_path(file3.clone(), None, true, window, cx),
+                        w.open_path(file3.clone(), true, window, cx),
+                        w.open_path(file3.clone(), true, window, cx),
                     )
                 })
             })
             .unwrap();
         t1.await.unwrap();
         t2.await.unwrap();
-        cx.read(|cx| {
-            let pane = workspace.read(cx).active_pane().read(cx);
-            assert_eq!(
-                pane.active_item().unwrap().project_path(cx),
-                Some(file3.clone())
-            );
-            let pane_entries = pane
-                .items()
-                .map(|i| i.project_path(cx).unwrap())
-                .collect::<Vec<_>>();
-            assert_eq!(pane_entries, &[file1, file2, file3]);
-        });
+        assert_eq!(open_files(cx), [file1, file2, file3.clone()]);
+        assert_eq!(active_file(cx), file3);
     }
 
     #[gpui::test]
@@ -4364,7 +4316,6 @@ mod tests {
                             visible: Some(OpenVisible::All),
                             ..Default::default()
                         },
-                        None,
                         window,
                         cx,
                     )
@@ -4405,7 +4356,6 @@ mod tests {
                             visible: Some(OpenVisible::All),
                             ..Default::default()
                         },
-                        None,
                         window,
                         cx,
                     )
@@ -4457,7 +4407,6 @@ mod tests {
                             visible: Some(OpenVisible::All),
                             ..Default::default()
                         },
-                        None,
                         window,
                         cx,
                     )
@@ -4509,7 +4458,6 @@ mod tests {
                             visible: Some(OpenVisible::None),
                             ..Default::default()
                         },
-                        None,
                         window,
                         cx,
                     )
@@ -4684,22 +4632,25 @@ mod tests {
         );
 
         cx.read(|cx| {
-                let pane = workspace.read(cx).active_pane().read(cx);
-                let mut opened_buffer_paths = pane
-                    .items()
-                    .map(|i| {
-                        i.project_path(cx)
-                            .expect("all excluded files that got open should have a path")
-                            .path
-                    })
-                    .collect::<Vec<_>>();
-                opened_buffer_paths.sort();
-                assert_eq!(
-                    opened_buffer_paths,
-                    vec![rel_path(".git/HEAD").into(), rel_path("excluded_dir/file").into()],
-                    "Despite not being present in the worktrees, buffers for excluded files are opened and added to the pane"
-                );
-            });
+            let mut opened_buffer_paths = workspace
+                .read(cx)
+                .items(cx)
+                .map(|i| {
+                    i.project_path(cx)
+                        .expect("all excluded files that got open should have a path")
+                        .path
+                })
+                .collect::<Vec<_>>();
+            opened_buffer_paths.sort();
+            assert_eq!(
+                opened_buffer_paths,
+                vec![
+                    rel_path(".git/HEAD").into(),
+                    rel_path("excluded_dir/file").into()
+                ],
+                "Despite not being present in the worktrees, buffers for excluded files are opened"
+            );
+        });
     }
 
     #[gpui::test]
@@ -4728,7 +4679,6 @@ mod tests {
                             visible: Some(OpenVisible::All),
                             ..Default::default()
                         },
-                        None,
                         window,
                         cx,
                     )
@@ -4896,29 +4846,13 @@ mod tests {
             })
             .unwrap();
 
-        // Open the same newly-created file in another pane item. The new editor should reuse
-        // the same buffer.
+        // Open the same newly-created file from elsewhere. Its editor is activated.
         cx.dispatch_action(window.into(), NewFile);
-        window
-            .update(cx, |_, window, cx| {
-                workspace.update(cx, |workspace, cx| {
-                    workspace.split_and_clone(
-                        workspace.active_pane().clone(),
-                        SplitDirection::Right,
-                        window,
-                        cx,
-                    )
-                })
-            })
-            .unwrap()
-            .await
-            .unwrap();
         window
             .update(cx, |_, window, cx| {
                 workspace.update(cx, |workspace, cx| {
                     workspace.open_path(
                         (worktree.read(cx).id(), rel_path("the-new-name.rs")),
-                        None,
                         true,
                         window,
                         cx,
@@ -4928,20 +4862,12 @@ mod tests {
             .unwrap()
             .await
             .unwrap();
-        let editor2 = cx.read(|cx| {
-            workspace
-                .read(cx)
-                .active_item(cx)
-                .unwrap()
-                .downcast::<Editor>()
-                .unwrap()
-        });
         cx.read(|cx| {
             assert_eq!(
-                editor2.read(cx).buffer().read(cx).as_singleton().unwrap(),
-                editor.read(cx).buffer().read(cx).as_singleton().unwrap()
+                workspace.read(cx).active_item_as::<Editor>(cx),
+                Some(editor)
             );
-        })
+        });
     }
 
     #[gpui::test]
@@ -5017,7 +4943,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_pane_actions(cx: &mut TestAppContext) {
+    async fn test_closing_a_file_releases_it(cx: &mut TestAppContext) {
         let app_state = init_test(cx);
         app_state
             .fs
@@ -5045,46 +4971,21 @@ mod tests {
         let entries = cx.read(|cx| workspace.file_project_paths(cx));
         let file1 = entries[0].clone();
 
-        let pane_1 = cx.read(|cx| workspace.read(cx).active_pane().clone());
-
         workspace
             .update_in(cx, |w, window, cx| {
-                w.open_path(file1.clone(), None, true, window, cx)
+                w.open_path(file1.clone(), true, window, cx)
             })
             .await
             .unwrap();
 
-        let (editor_1, buffer) = workspace.update_in(cx, |_, window, cx| {
-            pane_1.update(cx, |pane_1, cx| {
-                let editor = pane_1.active_item().unwrap().downcast::<Editor>().unwrap();
-                assert_eq!(editor.read(cx).active_project_path(cx), Some(file1.clone()));
-                let buffer = editor.update(cx, |editor, cx| {
-                    editor.insert("dirt", window, cx);
-                    editor.buffer().downgrade()
-                });
-                (editor.downgrade(), buffer)
-            })
-        });
-
-        cx.dispatch_action(pane::SplitRight::default());
-        let editor_2 = cx.update(|_, cx| {
-            let pane_2 = workspace.read(cx).active_pane().clone();
-            assert_ne!(pane_1, pane_2);
-
-            let pane2_item = pane_2.read(cx).active_item().unwrap();
-            assert_eq!(pane2_item.project_path(cx), Some(file1.clone()));
-
-            pane2_item.downcast::<Editor>().unwrap().downgrade()
-        });
-        cx.dispatch_action(workspace::CloseActiveItem {
-            save_intent: None,
-            close_pinned: false,
-        });
-
-        cx.background_executor.run_until_parked();
-        workspace.read_with(cx, |workspace, _| {
-            assert_eq!(workspace.panes().len(), 1);
-            assert_eq!(workspace.active_pane(), &pane_1);
+        let (editor, buffer) = workspace.update_in(cx, |workspace, window, cx| {
+            let editor = workspace.active_item_as::<Editor>(cx).unwrap();
+            assert_eq!(editor.read(cx).active_project_path(cx), Some(file1.clone()));
+            let buffer = editor.update(cx, |editor, cx| {
+                editor.insert("dirt", window, cx);
+                editor.buffer().downgrade()
+            });
+            (editor.downgrade(), buffer)
         });
 
         cx.dispatch_action(workspace::CloseActiveItem {
@@ -5103,162 +5004,8 @@ mod tests {
         cx.background_executor
             .advance_clock(SERIALIZATION_THROTTLE_TIME);
         cx.update(|_, _| {});
-        editor_1.assert_released();
-        editor_2.assert_released();
+        editor.assert_released();
         buffer.assert_released();
-    }
-
-    #[gpui::test]
-    async fn test_editor_zoom_with_scroll_wheel(cx: &mut TestAppContext) {
-        let app_state = init_test(cx);
-        app_state
-            .fs
-            .as_fake()
-            .insert_tree(path!("/root"), json!({ "file.txt": "hello\nworld\n" }))
-            .await;
-
-        let project = Project::test(app_state.fs.clone(), [path!("/root").as_ref()], cx).await;
-        let window =
-            cx.add_window(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
-        let workspace = window
-            .read_with(cx, |mw, _| mw.workspace().clone())
-            .unwrap();
-        let cx = &mut VisualTestContext::from_window(*window, cx);
-
-        let mouse_position = point(px(250.), px(250.));
-
-        let event_modifiers = {
-            #[cfg(target_os = "macos")]
-            {
-                Modifiers {
-                    platform: true,
-                    ..Modifiers::default()
-                }
-            }
-
-            #[cfg(not(target_os = "macos"))]
-            {
-                Modifiers {
-                    control: true,
-                    ..Modifiers::default()
-                }
-            }
-        };
-
-        workspace
-            .update_in(cx, |workspace, window, cx| {
-                workspace.open_abs_path(
-                    PathBuf::from(path!("/root/file.txt")),
-                    OpenOptions::default(),
-                    window,
-                    cx,
-                )
-            })
-            .await
-            .unwrap()
-            .downcast::<Editor>()
-            .unwrap();
-
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-        });
-
-        // mouse_wheel_zoom is disabled by default — zoom should not work.
-        let initial_font_size =
-            cx.update(|_, cx| ThemeSettings::get_global(cx).buffer_font_size(cx).as_f32());
-
-        cx.simulate_event(gpui::ScrollEvent {
-            position: mouse_position,
-            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(1.))),
-            modifiers: event_modifiers,
-            ..Default::default()
-        });
-
-        let font_size_after_disabled_zoom =
-            cx.update(|_, cx| ThemeSettings::get_global(cx).buffer_font_size(cx).as_f32());
-
-        assert_eq!(
-            initial_font_size, font_size_after_disabled_zoom,
-            "Editor buffer font-size should not change when mouse_wheel_zoom is disabled"
-        );
-
-        // Enable mouse_wheel_zoom and verify zoom works.
-        cx.update(|_, cx| {
-            SettingsStore::update_global(cx, |store, cx| {
-                store.update_user_settings(cx, |settings| {
-                    settings.editor.mouse_wheel_zoom = Some(true);
-                });
-            });
-        });
-
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-        });
-
-        cx.simulate_event(gpui::ScrollEvent {
-            position: mouse_position,
-            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(1.))),
-            modifiers: event_modifiers,
-            ..Default::default()
-        });
-
-        let increased_font_size =
-            cx.update(|_, cx| ThemeSettings::get_global(cx).buffer_font_size(cx).as_f32());
-
-        assert!(
-            increased_font_size > initial_font_size,
-            "Editor buffer font-size should have increased from scroll-zoom"
-        );
-
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-        });
-
-        cx.simulate_event(gpui::ScrollEvent {
-            position: mouse_position,
-            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-1.))),
-            modifiers: event_modifiers,
-            ..Default::default()
-        });
-
-        let decreased_font_size =
-            cx.update(|_, cx| ThemeSettings::get_global(cx).buffer_font_size(cx).as_f32());
-
-        assert!(
-            decreased_font_size < increased_font_size,
-            "Editor buffer font-size should have decreased from scroll-zoom"
-        );
-
-        // Disable mouse_wheel_zoom again and verify zoom stops working.
-        cx.update(|_, cx| {
-            SettingsStore::update_global(cx, |store, cx| {
-                store.update_user_settings(cx, |settings| {
-                    settings.editor.mouse_wheel_zoom = Some(false);
-                });
-            });
-        });
-
-        let font_size_before =
-            cx.update(|_, cx| ThemeSettings::get_global(cx).buffer_font_size(cx).as_f32());
-
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-        });
-
-        cx.simulate_event(gpui::ScrollEvent {
-            position: mouse_position,
-            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(1.))),
-            modifiers: event_modifiers,
-            ..Default::default()
-        });
-
-        let font_size_after =
-            cx.update(|_, cx| ThemeSettings::get_global(cx).buffer_font_size(cx).as_f32());
-
-        assert_eq!(
-            font_size_before, font_size_after,
-            "Editor buffer font-size should not change when mouse_wheel_zoom is re-disabled"
-        );
     }
 
     #[gpui::test]
@@ -5296,7 +5043,7 @@ mod tests {
 
         let editor1 = workspace
             .update_in(cx, |w, window, cx| {
-                w.open_path(file1.clone(), None, true, window, cx)
+                w.open_path(file1.clone(), true, window, cx)
             })
             .await
             .unwrap()
@@ -5314,7 +5061,7 @@ mod tests {
 
         let editor2 = workspace
             .update_in(cx, |w, window, cx| {
-                w.open_path(file2.clone(), None, true, window, cx)
+                w.open_path(file2.clone(), true, window, cx)
             })
             .await
             .unwrap()
@@ -5322,7 +5069,7 @@ mod tests {
             .unwrap();
         let editor3 = workspace
             .update_in(cx, |w, window, cx| {
-                w.open_path(file3.clone(), None, true, window, cx)
+                w.open_path(file3.clone(), true, window, cx)
             })
             .await
             .unwrap()
@@ -5365,9 +5112,7 @@ mod tests {
         );
 
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_back(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_back(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5376,9 +5121,7 @@ mod tests {
         );
 
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_back(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_back(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5387,9 +5130,7 @@ mod tests {
         );
 
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_back(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_back(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5398,9 +5139,7 @@ mod tests {
         );
 
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_back(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_back(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5410,9 +5149,7 @@ mod tests {
 
         // Go back one more time and ensure we don't navigate past the first item in the history.
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_back(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_back(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5421,9 +5158,7 @@ mod tests {
         );
 
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_forward(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_forward(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5432,9 +5167,7 @@ mod tests {
         );
 
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_forward(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_forward(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5455,9 +5188,7 @@ mod tests {
             .await
             .unwrap();
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_forward(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_forward(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5466,9 +5197,7 @@ mod tests {
         );
 
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_forward(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_forward(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5477,9 +5206,7 @@ mod tests {
         );
 
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_back(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_back(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5505,9 +5232,7 @@ mod tests {
         cx.background_executor.run_until_parked();
 
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_back(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_back(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5515,9 +5240,7 @@ mod tests {
             (file1.clone(), DisplayPoint::new(DisplayRow(10), 0), 0.)
         );
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_forward(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_forward(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5577,9 +5300,7 @@ mod tests {
             });
         });
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_back(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_back(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5587,9 +5308,7 @@ mod tests {
             (file1.clone(), DisplayPoint::new(DisplayRow(2), 0), 0.)
         );
         workspace
-            .update_in(cx, |w, window, cx| {
-                w.go_back(w.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |w, window, cx| w.go_back(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -5647,7 +5366,6 @@ mod tests {
             .read_with(cx, |mw, _| mw.workspace().clone())
             .unwrap();
         let cx = &mut VisualTestContext::from_window(*window, cx);
-        let pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
 
         let entries = cx.read(|cx| workspace.file_project_paths(cx));
         let file1 = entries[0].clone();
@@ -5657,69 +5375,61 @@ mod tests {
 
         let file1_item_id = workspace
             .update_in(cx, |w, window, cx| {
-                w.open_path(file1.clone(), None, true, window, cx)
+                w.open_path(file1.clone(), true, window, cx)
             })
             .await
             .unwrap()
             .item_id();
         let file2_item_id = workspace
             .update_in(cx, |w, window, cx| {
-                w.open_path(file2.clone(), None, true, window, cx)
+                w.open_path(file2.clone(), true, window, cx)
             })
             .await
             .unwrap()
             .item_id();
         let file3_item_id = workspace
             .update_in(cx, |w, window, cx| {
-                w.open_path(file3.clone(), None, true, window, cx)
+                w.open_path(file3.clone(), true, window, cx)
             })
             .await
             .unwrap()
             .item_id();
         let file4_item_id = workspace
             .update_in(cx, |w, window, cx| {
-                w.open_path(file4.clone(), None, true, window, cx)
+                w.open_path(file4.clone(), true, window, cx)
             })
             .await
             .unwrap()
             .item_id();
         assert_eq!(active_path(&workspace, cx), Some(file4.clone()));
 
-        // Close all the pane items in some arbitrary order.
+        // Close all the files in some arbitrary order.
         workspace
-            .update_in(cx, |_, window, cx| {
-                pane.update(cx, |pane, cx| {
-                    pane.close_item_by_id(file1_item_id, SaveIntent::Close, window, cx)
-                })
+            .update_in(cx, |workspace, window, cx| {
+                close_item(workspace, file1_item_id, window, cx)
             })
             .await
             .unwrap();
         assert_eq!(active_path(&workspace, cx), Some(file4.clone()));
 
         workspace
-            .update_in(cx, |_, window, cx| {
-                pane.update(cx, |pane, cx| {
-                    pane.close_item_by_id(file4_item_id, SaveIntent::Close, window, cx)
-                })
+            .update_in(cx, |workspace, window, cx| {
+                close_item(workspace, file4_item_id, window, cx)
             })
             .await
             .unwrap();
         assert_eq!(active_path(&workspace, cx), Some(file3.clone()));
 
         workspace
-            .update_in(cx, |_, window, cx| {
-                pane.update(cx, |pane, cx| {
-                    pane.close_item_by_id(file2_item_id, SaveIntent::Close, window, cx)
-                })
+            .update_in(cx, |workspace, window, cx| {
+                close_item(workspace, file2_item_id, window, cx)
             })
             .await
             .unwrap();
         assert_eq!(active_path(&workspace, cx), Some(file3.clone()));
         workspace
-            .update_in(cx, |_, window, cx| {
-                pane.update(cx, |pane, cx| {
-                    pane.close_item_by_id(file3_item_id, SaveIntent::Close, window, cx)
-                })
+            .update_in(cx, |workspace, window, cx| {
+                close_item(workspace, file3_item_id, window, cx)
             })
             .await
             .unwrap();
@@ -5762,9 +5472,7 @@ mod tests {
         // Reopening closed items doesn't interfere with navigation history.
         // Verify we can navigate back through the history after reopening items.
         workspace
-            .update_in(cx, |workspace, window, cx| {
-                workspace.go_back(workspace.active_pane().downgrade(), window, cx)
-            })
+            .update_in(cx, |workspace, window, cx| workspace.go_back(window, cx))
             .await
             .unwrap();
 
@@ -5775,9 +5483,22 @@ mod tests {
             "After go_back from file1, should be at a different file"
         );
 
-        pane.read_with(cx, |pane, _| {
+        workspace.read_with(cx, |workspace, cx| {
+            let pane = workspace.active_pane().read(cx);
             assert!(pane.can_navigate_forward(), "Should be able to go forward");
         });
+
+        fn close_item(
+            workspace: &mut Workspace,
+            item_id: gpui::EntityId,
+            window: &mut Window,
+            cx: &mut Context<Workspace>,
+        ) -> Task<anyhow::Result<()>> {
+            let pane = workspace.pane_for_item_id(item_id).unwrap();
+            pane.update(cx, |pane, cx| {
+                pane.close_item_by_id(item_id, SaveIntent::Close, window, cx)
+            })
+        }
 
         fn active_path(
             workspace: &Entity<Workspace>,
@@ -6376,6 +6097,7 @@ mod tests {
                 "bedrock",
                 "buffer_search",
                 "call_hierarchy",
+                "canvas",
                 "cli",
                 "command_palette",
                 "context_server",
@@ -7392,7 +7114,7 @@ mod tests {
         let editor1 = window1
             .update(cx, |_, window, cx| {
                 workspace1_1.update(cx, |workspace, cx| {
-                    workspace.open_path((worktree1_id, rel_path("a.txt")), None, true, window, cx)
+                    workspace.open_path((worktree1_id, rel_path("a.txt")), true, window, cx)
                 })
             })
             .unwrap()
@@ -7463,7 +7185,7 @@ mod tests {
         let editor2 = window1
             .update(cx, |_, window, cx| {
                 workspace1_2.update(cx, |workspace, cx| {
-                    workspace.open_path((worktree2_id, rel_path("b.txt")), None, true, window, cx)
+                    workspace.open_path((worktree2_id, rel_path("b.txt")), true, window, cx)
                 })
             })
             .unwrap()
@@ -7549,7 +7271,7 @@ mod tests {
         let editor3 = window2
             .update(cx, |_, window, cx| {
                 workspace3.update(cx, |workspace, cx| {
-                    workspace.open_path((worktree3_id, rel_path("c.txt")), None, true, window, cx)
+                    workspace.open_path((worktree3_id, rel_path("c.txt")), true, window, cx)
                 })
             })
             .unwrap()
@@ -7675,7 +7397,7 @@ mod tests {
         let editor2 = window
             .update(cx, |_, window, cx| {
                 workspace2.update(cx, |workspace, cx| {
-                    workspace.open_path((worktree2_id, rel_path("b.txt")), None, true, window, cx)
+                    workspace.open_path((worktree2_id, rel_path("b.txt")), true, window, cx)
                 })
             })
             .unwrap()
@@ -8107,7 +7829,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_reload_restores_project_windows_and_tabs(cx: &mut TestAppContext) {
+    async fn test_reload_restores_project_windows_and_files(cx: &mut TestAppContext) {
         use session::Session;
 
         let app_state = init_test(cx);
@@ -8191,7 +7913,7 @@ mod tests {
             .expect("failed to restore workspaces");
         cx.run_until_parked();
 
-        let mut restored_tabs = cx.read(|cx| {
+        let mut restored_files = cx.read(|cx| {
             cx.windows()
                 .into_iter()
                 .filter_map(|window| window.downcast::<MultiWorkspace>())
@@ -8206,26 +7928,25 @@ mod tests {
                                 .expect("restored project should have a root path")
                                 .as_ref()
                                 .to_path_buf();
-                            let tab_paths = workspace
-                                .active_pane()
-                                .read(cx)
-                                .items()
+                            let mut open_paths = workspace
+                                .items(cx)
                                 .map(|item| {
                                     item.project_path(cx)
-                                        .expect("restored tab should have a project path")
+                                        .expect("restored file should have a project path")
                                         .path
                                 })
                                 .collect::<Vec<_>>();
-                            (root_path, tab_paths)
+                            open_paths.sort();
+                            (root_path, open_paths)
                         })
                         .expect("restored workspace window was closed")
                 })
                 .collect::<Vec<_>>()
         });
-        restored_tabs.sort_by(|left, right| left.0.cmp(&right.0));
+        restored_files.sort_by(|left, right| left.0.cmp(&right.0));
 
         assert_eq!(
-            restored_tabs,
+            restored_files,
             vec![
                 (
                     first_dir,
@@ -8574,7 +8295,7 @@ mod tests {
             window
                 .update(cx, |_, window, cx| {
                     workspace.update(cx, |workspace, cx| {
-                        workspace.open_path((worktree_id, *tab_path), None, true, window, cx)
+                        workspace.open_path((worktree_id, *tab_path), true, window, cx)
                     })
                 })
                 .expect("workspace window was closed")
@@ -10099,7 +9820,7 @@ mod tests {
                         project.create_local_buffer(text, None, false, cx)
                     });
                     let editor = cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx));
-                    workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
+                    workspace.open_item(Box::new(editor), None, true, window, cx);
                 })
             })
             .unwrap();
@@ -10146,7 +9867,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_plain_start_does_not_keep_tabs_opened_while_its_window_is_restoring(
+    async fn test_plain_start_keeps_files_opened_while_its_window_is_restoring(
         cx: &mut TestAppContext,
     ) {
         let app_state = save_session_with_a_project_tab(cx).await;
@@ -10160,10 +9881,13 @@ mod tests {
         restore.await.unwrap();
         cx.run_until_parked();
 
-        assert_eq!(
-            project_windows(cx),
-            vec![vec![("project file".to_owned(), false)]]
-        );
+        let mut texts = project_windows(cx)
+            .into_iter()
+            .flatten()
+            .map(|(text, _)| text)
+            .collect::<Vec<_>>();
+        texts.sort();
+        assert_eq!(texts, vec!["opened meanwhile", "project file"]);
     }
 
     #[gpui::test]
@@ -10195,18 +9919,21 @@ mod tests {
         open_tab_with_text(project_window, "opened later", cx);
         project_window
             .update(cx, |multi_workspace, window, cx| {
-                let pane = multi_workspace.workspace().read(cx).active_pane().clone();
-                pane.update(cx, |pane, cx| pane.activate_item(0, true, true, window, cx));
+                multi_workspace.workspace().update(cx, |workspace, cx| {
+                    let item = workspace.items(cx).next().unwrap().boxed_clone();
+                    workspace.activate_item(item.as_ref(), true, true, window, cx);
+                });
             })
             .unwrap();
         cx.run_until_parked();
 
-        let tabs = project_windows(cx)
+        let mut texts = project_windows(cx)
             .into_iter()
             .flatten()
             .map(|(text, _)| text)
             .collect::<Vec<_>>();
-        assert_eq!(tabs, vec!["in use", "opened later", "project file"]);
+        texts.sort();
+        assert_eq!(texts, vec!["in use", "opened later", "project file"]);
         let active_tab = project_window
             .read_with(cx, |multi_workspace, cx| {
                 let active_editor = multi_workspace
@@ -10271,7 +9998,7 @@ mod tests {
     }
 
     #[gpui::test(iterations = 20)]
-    async fn test_file_requested_in_a_window_that_is_still_restoring_leaves_pinned_tabs_in_place(
+    async fn test_file_requested_in_a_window_that_is_still_restoring_leaves_windows_in_place(
         cx: &mut TestAppContext,
     ) {
         let app_state = init_startup_test(cx).await;
@@ -10297,41 +10024,36 @@ mod tests {
         )
         .await
         .window;
-        let tabs_and_pinned_count = |window: WindowHandle<MultiWorkspace>, cx: &TestAppContext| {
+        let open_windows = |window: WindowHandle<MultiWorkspace>, cx: &TestAppContext| {
             window
                 .read_with(cx, |multi_workspace, cx| {
-                    let pane = multi_workspace.workspace().read(cx).active_pane().read(cx);
-                    let tabs = pane
-                        .items()
-                        .filter_map(|item| item.downcast::<Editor>())
-                        .map(|editor| editor.read(cx).text(cx))
+                    let canvas = multi_workspace.workspace().read(cx).canvas().read(cx);
+                    let mut windows = canvas
+                        .windows()
+                        .iter()
+                        .map(|pane| {
+                            let editor = pane.read(cx).active_item().unwrap();
+                            let text = editor.act_as::<Editor>(cx).unwrap().read(cx).text(cx);
+                            (text, canvas.window_bounds(pane).unwrap())
+                        })
                         .collect::<Vec<_>>();
-                    (tabs, pane.pinned_count())
+                    windows.sort_by(|left, right| left.0.cmp(&right.0));
+                    windows
                 })
                 .unwrap()
         };
-        window
-            .update(cx, |multi_workspace, _, cx| {
-                let pane = multi_workspace.workspace().read(cx).active_pane().clone();
-                pane.update(cx, |pane, _| pane.set_pinned_count(1));
-            })
-            .unwrap();
         cx.run_until_parked();
-        let saved_tabs = tabs_and_pinned_count(window, cx);
-        assert_eq!(saved_tabs.0.len(), 2);
-        let pinned_file = if saved_tabs.0[0] == "project file" {
-            path!("/project/file.txt")
-        } else {
-            path!("/project/second.txt")
-        };
+        let saved_windows = open_windows(window, cx);
+        assert_eq!(saved_windows.len(), 2);
         restart_startup_test_session(&app_state, cx).await;
 
         let project_window = start_until_the_project_window_is_restoring(&app_state, cx).await;
-        let (request, _cli) = cli_request(&[pinned_file], cli::OpenBehavior::Default);
+        let (request, _cli) =
+            cli_request(&[path!("/project/file.txt")], cli::OpenBehavior::Default);
         cx.update(|cx| crate::handle_open_request(request, app_state.clone(), cx));
         cx.run_until_parked();
 
-        assert_eq!(tabs_and_pinned_count(project_window, cx), saved_tabs);
+        assert_eq!(open_windows(project_window, cx), saved_windows);
     }
 
     #[gpui::test]
@@ -10349,7 +10071,7 @@ mod tests {
                     });
                     let editor = cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx));
                     editor.update(cx, |editor, cx| editor.insert("new draft", window, cx));
-                    workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
+                    workspace.open_item(Box::new(editor), None, true, window, cx);
                 })
             })
             .unwrap();
@@ -10382,7 +10104,7 @@ mod tests {
                     });
                     let editor = cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx));
                     editor.update(cx, |editor, cx| editor.insert("new draft", window, cx));
-                    workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
+                    workspace.open_item(Box::new(editor), None, true, window, cx);
                 })
             })
             .unwrap();

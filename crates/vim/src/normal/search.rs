@@ -1186,7 +1186,7 @@ mod test {
         let editor = cx.workspace(|workspace, window, cx| {
             let editor = cx.new(|cx| Editor::single_line(window, cx));
             editor.update(cx, |editor, cx| editor.set_text("one one one", window, cx));
-            workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
             editor
         });
         cx.dispatch_action(codecraft_actions::buffer_search::Deploy::find());

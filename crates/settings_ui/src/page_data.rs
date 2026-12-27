@@ -262,19 +262,6 @@ fn general_page(cx: &App) -> SettingsPage {
                 files: USER,
             }),
             SettingsPageItem::SettingItem(SettingItem {
-                title: "Reveal If Open",
-                description: "when enabled, codecraft will prefer already-open buffers.",
-                field: Box::new(SettingField {
-                    json_path: Some("reveal_if_open"),
-                    pick: |settings_content| settings_content.workspace.reveal_if_open.as_ref(),
-                    write: |settings_content, value, _| {
-                        settings_content.workspace.reveal_if_open = value;
-                    },
-                }),
-                metadata: None,
-                files: USER,
-            }),
-            SettingsPageItem::SettingItem(SettingItem {
                 title: "Default Open Behavior",
                 description: "How projects open from the UI by default.",
                 field: Box::new(SettingField {
@@ -1822,7 +1809,7 @@ fn editor_page() -> SettingsPage {
         ]
     }
 
-    fn scrolling_section() -> [SettingsPageItem; 9] {
+    fn scrolling_section() -> [SettingsPageItem; 8] {
         [
             SettingsPageItem::SectionHeader("Scrolling"),
             SettingsPageItem::SettingItem(SettingItem {
@@ -1878,19 +1865,6 @@ fn editor_page() -> SettingsPage {
                     pick: |settings_content| settings_content.editor.scroll_sensitivity.as_ref(),
                     write: |settings_content, value, _| {
                         settings_content.editor.scroll_sensitivity = value;
-                    },
-                }),
-                metadata: None,
-                files: USER,
-            }),
-            SettingsPageItem::SettingItem(SettingItem {
-                title: "Mouse Wheel Zoom",
-                description: "Whether to zoom the editor font size with the mouse wheel while holding the primary modifier key.",
-                field: Box::new(SettingField {
-                    json_path: Some("mouse_wheel_zoom"),
-                    pick: |settings_content| settings_content.editor.mouse_wheel_zoom.as_ref(),
-                    write: |settings_content, value, _| {
-                        settings_content.editor.mouse_wheel_zoom = value;
                     },
                 }),
                 metadata: None,
@@ -4635,57 +4609,9 @@ fn window_and_layout_page() -> SettingsPage {
         ]
     }
 
-    fn layout_section() -> [SettingsPageItem; 5] {
+    fn layout_section() -> [SettingsPageItem; 3] {
         [
             SettingsPageItem::SectionHeader("Layout"),
-            SettingsPageItem::SettingItem(SettingItem {
-                files: USER,
-                title: "Centered Layout Left Padding",
-                description: "Left padding for centered layout.",
-                field: Box::new(SettingField {
-                    json_path: Some("centered_layout.left_padding"),
-                    pick: |settings_content| {
-                        settings_content
-                            .workspace
-                            .centered_layout
-                            .as_ref()?
-                            .left_padding
-                            .as_ref()
-                    },
-                    write: |settings_content, value, _| {
-                        settings_content
-                            .workspace
-                            .centered_layout
-                            .get_or_insert_default()
-                            .left_padding = value;
-                    },
-                }),
-                metadata: None,
-            }),
-            SettingsPageItem::SettingItem(SettingItem {
-                files: USER,
-                title: "Centered Layout Right Padding",
-                description: "Right padding for centered layout.",
-                field: Box::new(SettingField {
-                    json_path: Some("centered_layout.right_padding"),
-                    pick: |settings_content| {
-                        settings_content
-                            .workspace
-                            .centered_layout
-                            .as_ref()?
-                            .right_padding
-                            .as_ref()
-                    },
-                    write: |settings_content, value, _| {
-                        settings_content
-                            .workspace
-                            .centered_layout
-                            .get_or_insert_default()
-                            .right_padding = value;
-                    },
-                }),
-                metadata: None,
-            }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Focus Follows Mouse",
                 description: "Whether to change focus to a pane when the mouse hovers over it.",
@@ -4820,57 +4746,9 @@ fn window_and_layout_page() -> SettingsPage {
         ]
     }
 
-    fn pane_modifiers_section() -> [SettingsPageItem; 5] {
+    fn panel_behavior_section() -> [SettingsPageItem; 3] {
         [
-            SettingsPageItem::SectionHeader("Pane Modifiers"),
-            SettingsPageItem::SettingItem(SettingItem {
-                title: "Inactive Opacity",
-                description: "Opacity of inactive panels (0.0 - 1.0).",
-                field: Box::new(SettingField {
-                    json_path: Some("active_pane_modifiers.inactive_opacity"),
-                    pick: |settings_content| {
-                        settings_content
-                            .workspace
-                            .active_pane_modifiers
-                            .as_ref()?
-                            .inactive_opacity
-                            .as_ref()
-                    },
-                    write: |settings_content, value, _| {
-                        settings_content
-                            .workspace
-                            .active_pane_modifiers
-                            .get_or_insert_default()
-                            .inactive_opacity = value;
-                    },
-                }),
-                metadata: None,
-                files: USER,
-            }),
-            SettingsPageItem::SettingItem(SettingItem {
-                title: "Border Size",
-                description: "Size of the border surrounding the active pane.",
-                field: Box::new(SettingField {
-                    json_path: Some("active_pane_modifiers.border_size"),
-                    pick: |settings_content| {
-                        settings_content
-                            .workspace
-                            .active_pane_modifiers
-                            .as_ref()?
-                            .border_size
-                            .as_ref()
-                    },
-                    write: |settings_content, value, _| {
-                        settings_content
-                            .workspace
-                            .active_pane_modifiers
-                            .get_or_insert_default()
-                            .border_size = value;
-                    },
-                }),
-                metadata: None,
-                files: USER,
-            }),
+            SettingsPageItem::SectionHeader("Panel Behavior"),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Zoomed Padding",
                 description: "Show padding for zoomed panes.",
@@ -4902,48 +4780,6 @@ fn window_and_layout_page() -> SettingsPage {
         ]
     }
 
-    fn pane_split_direction_section() -> [SettingsPageItem; 3] {
-        [
-            SettingsPageItem::SectionHeader("Pane Split Direction"),
-            SettingsPageItem::SettingItem(SettingItem {
-                title: "Vertical Split Direction",
-                description: "Direction to split vertically.",
-                field: Box::new(SettingField {
-                    json_path: Some("pane_split_direction_vertical"),
-                    pick: |settings_content| {
-                        settings_content
-                            .workspace
-                            .pane_split_direction_vertical
-                            .as_ref()
-                    },
-                    write: |settings_content, value, _| {
-                        settings_content.workspace.pane_split_direction_vertical = value;
-                    },
-                }),
-                metadata: None,
-                files: USER,
-            }),
-            SettingsPageItem::SettingItem(SettingItem {
-                title: "Horizontal Split Direction",
-                description: "Direction to split horizontally.",
-                field: Box::new(SettingField {
-                    json_path: Some("pane_split_direction_horizontal"),
-                    pick: |settings_content| {
-                        settings_content
-                            .workspace
-                            .pane_split_direction_horizontal
-                            .as_ref()
-                    },
-                    write: |settings_content, value, _| {
-                        settings_content.workspace.pane_split_direction_horizontal = value;
-                    },
-                }),
-                metadata: None,
-                files: USER,
-            }),
-        ]
-    }
-
     SettingsPage {
         title: "Window & Layout",
         items: concat_sections![
@@ -4954,8 +4790,7 @@ fn window_and_layout_page() -> SettingsPage {
             preview_tabs_section(),
             layout_section(),
             window_section(),
-            pane_modifiers_section(),
-            pane_split_direction_section(),
+            panel_behavior_section(),
         ],
     }
 }
@@ -6898,7 +6733,7 @@ fn ai_page(cx: &App) -> SettingsPage {
         items.extend([
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Single File Review",
-                description: "When enabled, agent edits will also be displayed in single-file buffers for review.",
+                description: "Highlight an agent's edits in the windows of the files it changes, with buttons to keep or reject them.",
                 field: Box::new(SettingField {
                     json_path: Some("agent.single_file_review"),
                     pick: |settings_content| {
@@ -8465,7 +8300,7 @@ fn language_settings_data() -> Box<[SettingsPageItem]> {
         ]
     }
 
-    fn global_only_miscellaneous_sub_section() -> [SettingsPageItem; 4] {
+    fn global_only_miscellaneous_sub_section() -> [SettingsPageItem; 3] {
         [
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Image Viewer",
@@ -8563,19 +8398,6 @@ fn language_settings_data() -> Box<[SettingsPageItem]> {
                         metadata: None,
                     }],
                 ],
-            }),
-            SettingsPageItem::SettingItem(SettingItem {
-                title: "Drop Size Target",
-                description: "Relative size of the drop target in the editor that will open dropped file as a split pane.",
-                field: Box::new(SettingField {
-                    json_path: Some("drop_target_size"),
-                    pick: |settings_content| settings_content.workspace.drop_target_size.as_ref(),
-                    write: |settings_content, value, _| {
-                        settings_content.workspace.drop_target_size = value;
-                    },
-                }),
-                metadata: None,
-                files: USER,
             }),
         ]
     }

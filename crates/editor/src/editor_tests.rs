@@ -71,8 +71,8 @@ use util::{
     test::{TempTree, TextRangeMarker, marked_text_ranges, marked_text_ranges_by, sample_text},
 };
 use workspace::{
-    CloseActiveItem, CloseAllItems, CloseOtherItems, MultiWorkspace, NavigationEntry, OpenOptions,
-    Pane, SplitDirection, ToolbarItemLocation, Workspace,
+    CloseActiveItem, CloseAllItems, MultiWorkspace, NavigationEntry, OpenOptions, Pane,
+    ToolbarItemLocation, Workspace,
     item::{Item, ItemHandle, SaveOptions},
     register_project_item,
     security_modal::SecurityModal,
@@ -19492,7 +19492,7 @@ async fn test_save_actions_are_hidden_for_read_only_files(cx: &mut TestAppContex
     window
         .update(cx, |multi_workspace, window, cx| {
             multi_workspace.workspace().update(cx, |workspace, cx| {
-                workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+                workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
             })
         })
         .unwrap();
@@ -26247,7 +26247,7 @@ async fn test_multiline_completion(cx: &mut TestAppContext) {
         .unwrap();
     let editor = workspace
         .update_in(cx, |workspace, window, cx| {
-            workspace.open_path((worktree_id, rel_path("main.ts")), None, true, window, cx)
+            workspace.open_path((worktree_id, rel_path("main.ts")), true, window, cx)
         })
         .await
         .unwrap()
@@ -29202,7 +29202,7 @@ async fn test_on_type_formatting_not_triggered(cx: &mut TestAppContext) {
         .unwrap();
     let editor_handle = workspace
         .update_in(cx, |workspace, window, cx| {
-            workspace.open_path((worktree_id, rel_path("main.rs")), None, true, window, cx)
+            workspace.open_path((worktree_id, rel_path("main.rs")), true, window, cx)
         })
         .await
         .unwrap()
@@ -31948,7 +31948,7 @@ async fn test_multibuffer_in_navigation_history(cx: &mut TestAppContext) {
             workspace.active_item(cx).is_none(),
             "active item should be None before the first item is added"
         );
-        workspace.add_item_to_active_pane(
+        workspace.open_item(
             Box::new(multi_buffer_editor.clone()),
             None,
             true,
@@ -32001,9 +32001,7 @@ async fn test_multibuffer_in_navigation_history(cx: &mut TestAppContext) {
             sample_text_1
         );
 
-        workspace
-            .go_back(workspace.active_pane().downgrade(), window, cx)
-            .detach_and_log_err(cx);
+        workspace.go_back(window, cx).detach_and_log_err(cx);
 
         first_item_id
     });
@@ -32058,9 +32056,7 @@ async fn test_multibuffer_in_navigation_history(cx: &mut TestAppContext) {
             sample_text_2
         );
 
-        workspace
-            .go_back(workspace.active_pane().downgrade(), window, cx)
-            .detach_and_log_err(cx);
+        workspace.go_back(window, cx).detach_and_log_err(cx);
 
         second_item_id
     });
@@ -32113,9 +32109,7 @@ async fn test_multibuffer_in_navigation_history(cx: &mut TestAppContext) {
             sample_text_3
         );
 
-        workspace
-            .go_back(workspace.active_pane().downgrade(), window, cx)
-            .detach_and_log_err(cx);
+        workspace.go_back(window, cx).detach_and_log_err(cx);
     });
 
     cx.executor().run_until_parked();
@@ -35424,15 +35418,8 @@ let foo = 15;"#,
 }
 
 #[gpui::test]
-async fn test_goto_definition_reveals_existing_editor_in_other_pane(cx: &mut TestAppContext) {
+async fn test_goto_definition_goes_to_the_window_of_an_open_file(cx: &mut TestAppContext) {
     init_test(cx, |_| {});
-    cx.update(|cx| {
-        SettingsStore::update_global(cx, |store, cx| {
-            store.update_user_settings(cx, |settings| {
-                settings.workspace.reveal_if_open = Some(true);
-            });
-        });
-    });
 
     let mut cx = EditorLspTestContext::new_rust(
         lsp::ServerCapabilities {
@@ -35459,14 +35446,9 @@ async fn test_goto_definition_reveals_existing_editor_in_other_pane(cx: &mut Tes
         .await;
     cx.run_until_parked();
 
-    let (left_pane, right_pane) = cx.update_workspace(|workspace, window, cx| {
-        let left_pane = workspace.active_pane().clone();
-        let right_pane = workspace.split_pane(left_pane.clone(), SplitDirection::Right, window, cx);
-        (left_pane, right_pane)
-    });
     let origin_editor = cx
         .update_workspace(|workspace, window, cx| {
-            workspace.open_path(origin_path, Some(right_pane.downgrade()), true, window, cx)
+            workspace.open_path(origin_path, true, window, cx)
         })
         .await
         .unwrap()
@@ -35476,7 +35458,6 @@ async fn test_goto_definition_reveals_existing_editor_in_other_pane(cx: &mut Tes
         .update_workspace(|workspace, window, cx| {
             workspace.open_path(
                 (worktree_id, rel_path("dir/definition.rs")),
-                Some(left_pane.downgrade()),
                 false,
                 window,
                 cx,
@@ -35493,9 +35474,13 @@ async fn test_goto_definition_reveals_existing_editor_in_other_pane(cx: &mut Tes
         assert!(workspace.activate_item(&origin_editor, true, true, window, cx));
     });
     cx.run_until_parked();
-    cx.update_workspace(|workspace, _, _| {
-        assert_eq!(workspace.active_pane(), &right_pane);
+    let (origin_window, target_window) = cx.update_workspace(|workspace, _, _| {
+        let window_of = |editor: &Entity<Editor>| workspace.pane_for_item_id(editor.entity_id());
+        let origin_window = window_of(&origin_editor).unwrap();
+        assert_eq!(workspace.active_pane(), &origin_window);
+        (origin_window, window_of(&target_editor).unwrap())
     });
+    assert_ne!(origin_window, target_window);
 
     let target_uri = lsp::Uri::from_file_path(target_abs_path).unwrap();
     let _go_to_definition = cx
@@ -35520,9 +35505,9 @@ async fn test_goto_definition_reveals_existing_editor_in_other_pane(cx: &mut Tes
     cx.run_until_parked();
 
     cx.update_workspace(|workspace, _, cx| {
-        assert_eq!(workspace.active_pane(), &left_pane);
+        assert_eq!(workspace.active_pane(), &target_window);
         assert_eq!(
-            left_pane
+            target_window
                 .read(cx)
                 .active_item()
                 .unwrap()
@@ -35531,7 +35516,7 @@ async fn test_goto_definition_reveals_existing_editor_in_other_pane(cx: &mut Tes
             target_editor
         );
         assert_eq!(
-            right_pane
+            origin_window
                 .read(cx)
                 .active_item()
                 .unwrap()
@@ -36199,6 +36184,7 @@ async fn test_goto_definition_preserve_scroll_strategy(cx: &mut TestAppContext) 
     )
     .await;
 
+    cx.move_editor_to_tab();
     let window = cx.window;
     let line_height = cx.update_editor(|editor, window, cx| {
         editor
@@ -38040,7 +38026,7 @@ async fn test_clear_bookmarks_action_repaints_workspace_editor(cx: &mut TestAppC
 
     let editor = workspace
         .update_in(&mut cx, |workspace, window, cx| {
-            workspace.open_path((worktree_id, rel_path("main.rs")), None, true, window, cx)
+            workspace.open_path((worktree_id, rel_path("main.rs")), true, window, cx)
         })
         .await
         .unwrap()
@@ -38884,10 +38870,7 @@ async fn test_view_bookmarks_activates_most_recent_tab(cx: &mut TestAppContext) 
     let split_editor = bookmarks_editor.update_in(&mut cx, |editor, window, cx| {
         cx.new(|cx| editor.clone(window, cx))
     });
-    let second_pane = workspace.update_in(&mut cx, |workspace, window, cx| {
-        workspace.split_pane(pane.clone(), SplitDirection::Right, window, cx)
-    });
-    second_pane.update_in(&mut cx, |pane, window, cx| {
+    pane.update_in(&mut cx, |pane, window, cx| {
         pane.add_item(Box::new(split_editor.clone()), true, true, None, window, cx);
     });
     cx.run_until_parked();
@@ -39895,76 +39878,7 @@ async fn test_apply_code_lens_actions_with_commands(cx: &mut gpui::TestAppContex
 }
 
 #[gpui::test]
-async fn test_reveal_if_open_uses_user_setting_for_loaded_editor(cx: &mut TestAppContext) {
-    init_test(cx, |_| {});
-    cx.update_global(|store: &mut SettingsStore, cx| {
-        store
-            .set_user_settings(r#"{ "reveal_if_open": true }"#, cx)
-            .unwrap();
-    });
-
-    let fs = FakeFs::new(cx.executor());
-    fs.insert_tree(path!("/root"), json!({ "file.txt": "content" }))
-        .await;
-    let project = Project::test(fs, [path!("/root").as_ref()], cx).await;
-    let (multi_workspace, cx) =
-        cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
-    let workspace =
-        multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
-    let worktree_id = project.read_with(cx, |project, cx| {
-        project.worktrees(cx).next().unwrap().read(cx).id()
-    });
-    let left_pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
-    let original_editor = workspace
-        .update_in(cx, |workspace, window, cx| {
-            workspace.open_path((worktree_id, rel_path("file.txt")), None, true, window, cx)
-        })
-        .await
-        .unwrap()
-        .downcast::<Editor>()
-        .unwrap();
-    let buffer = original_editor.read_with(cx, |editor, cx| {
-        editor.buffer().read(cx).as_singleton().unwrap()
-    });
-
-    let right_pane = workspace.update_in(cx, |workspace, window, cx| {
-        let right_pane = workspace.split_pane(left_pane.clone(), SplitDirection::Right, window, cx);
-        window.focus(&right_pane.focus_handle(cx), cx);
-        right_pane
-    });
-    cx.run_until_parked();
-    workspace.read_with(cx, |workspace, _| {
-        assert_eq!(workspace.active_pane(), &right_pane);
-    });
-
-    let revealed_editor = workspace.update_in(cx, |workspace, window, cx| {
-        workspace.open_project_item(None, buffer.clone(), true, true, false, false, window, cx)
-    });
-    assert_eq!(revealed_editor, original_editor);
-    assert_eq!(left_pane.read_with(cx, |pane, _| pane.items_len()), 1);
-    assert_eq!(right_pane.read_with(cx, |pane, _| pane.items_len()), 0);
-    workspace.read_with(cx, |workspace, _| {
-        assert_eq!(workspace.active_pane(), &left_pane);
-    });
-
-    let duplicate_editor = workspace.update_in(cx, |workspace, window, cx| {
-        workspace.open_project_item(
-            Some(right_pane.clone()),
-            buffer,
-            true,
-            true,
-            false,
-            false,
-            window,
-            cx,
-        )
-    });
-    assert_ne!(duplicate_editor, original_editor);
-    assert_eq!(right_pane.read_with(cx, |pane, _| pane.items_len()), 1);
-}
-
-#[gpui::test]
-async fn test_editor_restore_data_different_in_panes(cx: &mut TestAppContext) {
+async fn test_editor_restores_data_when_its_file_is_opened_again(cx: &mut TestAppContext) {
     init_test(cx, |_| {});
 
     let fs = FakeFs::new(cx.executor());
@@ -39975,11 +39889,10 @@ println!("3");
 println!("4");
 println!("5");
 }"#;
-    let lib_text = "mod foo {}";
     fs.insert_tree(
         path!("/a"),
         json!({
-            "lib.rs": lib_text,
+            "lib.rs": "mod foo {}",
             "main.rs": main_text,
         }),
     )
@@ -39989,249 +39902,73 @@ println!("5");
     let (multi_workspace, cx) =
         cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
     let workspace = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
-    let worktree_id = workspace.update(cx, |workspace, cx| {
-        workspace.project().update(cx, |project, cx| {
-            project.worktrees(cx).next().unwrap().read(cx).id()
-        })
+    let worktree_id = project.read_with(cx, |project, cx| {
+        project.worktrees(cx).next().unwrap().read(cx).id()
     });
+    let open = |path: &'static str, cx: &mut VisualTestContext| {
+        let item = workspace.update_in(cx, |workspace, window, cx| {
+            workspace.open_path((worktree_id, rel_path(path)), true, window, cx)
+        });
+        async move { item.await.unwrap().downcast::<Editor>().unwrap() }
+    };
+    let selected_ranges = |editor: &Entity<Editor>, cx: &mut VisualTestContext| {
+        editor.update(cx, |editor, cx| {
+            editor
+                .selections
+                .all::<Point>(&editor.display_snapshot(cx))
+                .into_iter()
+                .map(|selection| selection.range())
+                .collect::<Vec<_>>()
+        })
+    };
 
-    let expected_ranges = vec![
-        Point::new(0, 0)..Point::new(0, 0),
+    let editor = open("main.rs", cx).await;
+    editor.update(cx, |editor, cx| {
+        assert_eq!(editor.display_text(cx), main_text);
+    });
+    assert_eq!(selected_ranges(&editor, cx), [Point::zero()..Point::zero()]);
+
+    let ranges = [
         Point::new(1, 0)..Point::new(1, 1),
         Point::new(2, 0)..Point::new(2, 2),
         Point::new(3, 0)..Point::new(3, 3),
     ];
-
-    let pane_1 = workspace.update(cx, |workspace, _| workspace.active_pane().clone());
-    let editor_1 = workspace
-        .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(
-                (worktree_id, rel_path("main.rs")),
-                Some(pane_1.downgrade()),
-                true,
-                window,
-                cx,
-            )
-        })
-        .unwrap()
-        .await
-        .downcast::<Editor>()
-        .unwrap();
-    pane_1.update(cx, |pane, cx| {
-        let open_editor = pane.active_item().unwrap().downcast::<Editor>().unwrap();
-        open_editor.update(cx, |editor, cx| {
-            assert_eq!(
-                editor.display_text(cx),
-                main_text,
-                "Original main.rs text on initial open",
-            );
-            assert_eq!(
-                editor
-                    .selections
-                    .all::<Point>(&editor.display_snapshot(cx))
-                    .into_iter()
-                    .map(|s| s.range())
-                    .collect::<Vec<_>>(),
-                vec![Point::zero()..Point::zero()],
-                "Default selections on initial open",
-            );
-        })
-    });
-    editor_1.update_in(cx, |editor, window, cx| {
-        editor.change_selections(SelectionEffects::no_scroll(), window, cx, |s| {
-            s.select_ranges(expected_ranges.clone());
+    let selection = Point::new(4, 0)..Point::new(4, 3);
+    editor.update_in(cx, |editor, window, cx| {
+        editor.fold_ranges(ranges.to_vec(), false, window, cx);
+        editor.change_selections(SelectionEffects::no_scroll(), window, cx, |selections| {
+            selections.select_ranges([selection.clone()]);
         });
     });
-
-    let pane_2 = workspace.update_in(cx, |workspace, window, cx| {
-        workspace.split_pane(pane_1.clone(), SplitDirection::Right, window, cx)
+    drop(editor);
+    open("lib.rs", cx).await;
+    let main_window = workspace.read_with(cx, |workspace, cx| {
+        let canvas = workspace.canvas().read(cx);
+        assert_eq!(canvas.windows().len(), 2);
+        canvas.windows()[0].clone()
     });
-    let editor_2 = workspace
-        .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(
-                (worktree_id, rel_path("main.rs")),
-                Some(pane_2.downgrade()),
-                true,
-                window,
-                cx,
-            )
-        })
-        .unwrap()
-        .await
-        .downcast::<Editor>()
-        .unwrap();
-    pane_2.update(cx, |pane, cx| {
-        let open_editor = pane.active_item().unwrap().downcast::<Editor>().unwrap();
-        open_editor.update(cx, |editor, cx| {
-            assert_eq!(
-                editor.display_text(cx),
-                main_text,
-                "Original main.rs text on initial open in another panel",
-            );
-            assert_eq!(
-                editor
-                    .selections
-                    .all::<Point>(&editor.display_snapshot(cx))
-                    .into_iter()
-                    .map(|s| s.range())
-                    .collect::<Vec<_>>(),
-                vec![Point::zero()..Point::zero()],
-                "Default selections on initial open in another panel",
-            );
-        })
-    });
-
-    editor_2.update_in(cx, |editor, window, cx| {
-        editor.fold_ranges(expected_ranges.clone(), false, window, cx);
-    });
-
-    let _other_editor_1 = workspace
-        .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(
-                (worktree_id, rel_path("lib.rs")),
-                Some(pane_1.downgrade()),
-                true,
-                window,
-                cx,
-            )
-        })
-        .unwrap()
-        .await
-        .downcast::<Editor>()
-        .unwrap();
-    pane_1
+    main_window
         .update_in(cx, |pane, window, cx| {
-            pane.close_other_items(&CloseOtherItems::default(), None, window, cx)
+            pane.close_active_item(&CloseActiveItem::default(), window, cx)
         })
         .await
         .unwrap();
-    drop(editor_1);
-    pane_1.update(cx, |pane, cx| {
-        pane.active_item()
-            .unwrap()
-            .downcast::<Editor>()
-            .unwrap()
-            .update(cx, |editor, cx| {
-                assert_eq!(
-                    editor.display_text(cx),
-                    lib_text,
-                    "Other file should be open and active",
-                );
-            });
-        assert_eq!(pane.items().count(), 1, "No other editors should be open");
-    });
+    cx.run_until_parked();
 
-    let _other_editor_2 = workspace
-        .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(
-                (worktree_id, rel_path("lib.rs")),
-                Some(pane_2.downgrade()),
-                true,
-                window,
-                cx,
-            )
-        })
-        .unwrap()
-        .await
-        .downcast::<Editor>()
-        .unwrap();
-    pane_2
-        .update_in(cx, |pane, window, cx| {
-            pane.close_other_items(&CloseOtherItems::default(), None, window, cx)
-        })
-        .await
-        .unwrap();
-    drop(editor_2);
-    pane_2.update(cx, |pane, cx| {
-        let open_editor = pane.active_item().unwrap().downcast::<Editor>().unwrap();
-        open_editor.update(cx, |editor, cx| {
-            assert_eq!(
-                editor.display_text(cx),
-                lib_text,
-                "Other file should be open and active in another panel too",
-            );
-        });
+    let reopened_editor = open("main.rs", cx).await;
+    reopened_editor.update(cx, |editor, cx| {
         assert_eq!(
-            pane.items().count(),
-            1,
-            "No other editors should be open in another pane",
-        );
-    });
-
-    let _editor_1_reopened = workspace
-        .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(
-                (worktree_id, rel_path("main.rs")),
-                Some(pane_1.downgrade()),
-                true,
-                window,
-                cx,
-            )
-        })
-        .unwrap()
-        .await
-        .downcast::<Editor>()
-        .unwrap();
-    let _editor_2_reopened = workspace
-        .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(
-                (worktree_id, rel_path("main.rs")),
-                Some(pane_2.downgrade()),
-                true,
-                window,
-                cx,
-            )
-        })
-        .unwrap()
-        .await
-        .downcast::<Editor>()
-        .unwrap();
-    pane_1.update(cx, |pane, cx| {
-        let open_editor = pane.active_item().unwrap().downcast::<Editor>().unwrap();
-        open_editor.update(cx, |editor, cx| {
-            assert_eq!(
-                editor.display_text(cx),
-                main_text,
-                "Previous editor in the 1st panel had no extra text manipulations and should get none on reopen",
-            );
-            assert_eq!(
-                editor
-                    .selections
-                    .all::<Point>(&editor.display_snapshot(cx))
-                    .into_iter()
-                    .map(|s| s.range())
-                    .collect::<Vec<_>>(),
-                expected_ranges,
-                "Previous editor in the 1st panel had selections and should get them restored on reopen",
-            );
-        })
-    });
-    pane_2.update(cx, |pane, cx| {
-        let open_editor = pane.active_item().unwrap().downcast::<Editor>().unwrap();
-        open_editor.update(cx, |editor, cx| {
-            assert_eq!(
-                editor.display_text(cx),
-                r#"fn main() {
+            editor.display_text(cx),
+            r#"fn main() {
 ⋯rintln!("1");
 ⋯intln!("2");
 ⋯ntln!("3");
 println!("4");
 println!("5");
 }"#,
-                "Previous editor in the 2nd pane had folds and should restore those on reopen in the same pane",
-            );
-            assert_eq!(
-                editor
-                    .selections
-                    .all::<Point>(&editor.display_snapshot(cx))
-                    .into_iter()
-                    .map(|s| s.range())
-                    .collect::<Vec<_>>(),
-                vec![Point::zero()..Point::zero()],
-                "Previous editor in the 2nd pane had no selections changed hence should restore none",
-            );
-        })
+        );
     });
+    assert_eq!(selected_ranges(&reopened_editor, cx), [selection]);
 }
 
 #[gpui::test]
@@ -40266,21 +40003,15 @@ println!("5");
         })
     });
 
-    let pane = workspace.update(cx, |workspace, _| workspace.active_pane().clone());
     let editor = workspace
         .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(
-                (worktree_id, rel_path("main.rs")),
-                Some(pane.downgrade()),
-                true,
-                window,
-                cx,
-            )
+            workspace.open_path((worktree_id, rel_path("main.rs")), true, window, cx)
         })
         .unwrap()
         .await
         .downcast::<Editor>()
         .unwrap();
+    let pane = workspace.update(cx, |workspace, _| workspace.active_pane().clone());
     pane.update(cx, |pane, cx| {
         let open_editor = pane.active_item().unwrap().downcast::<Editor>().unwrap();
         open_editor.update(cx, |editor, cx| {
@@ -40317,8 +40048,8 @@ println!("5");
     })
     .await
     .unwrap();
-    pane.update(cx, |pane, _| {
-        assert!(pane.active_item().is_none());
+    workspace.update(cx, |workspace, cx| {
+        assert_eq!(workspace.items(cx).count(), 0);
     });
     cx.update_global(|store: &mut SettingsStore, cx| {
         store.update_user_settings(cx, |s| {
@@ -40326,29 +40057,20 @@ println!("5");
         });
     });
 
-    let _editor_reopened = workspace
+    let reopened_editor = workspace
         .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(
-                (worktree_id, rel_path("main.rs")),
-                Some(pane.downgrade()),
-                true,
-                window,
-                cx,
-            )
+            workspace.open_path((worktree_id, rel_path("main.rs")), true, window, cx)
         })
         .unwrap()
         .await
         .downcast::<Editor>()
         .unwrap();
-    pane.update(cx, |pane, cx| {
-        let open_editor = pane.active_item().unwrap().downcast::<Editor>().unwrap();
-        open_editor.update(cx, |editor, cx| {
-            assert_eq!(
-                editor.display_text(cx),
-                main_text,
-                "No folds: even after enabling the restoration, previous editor's data should not be saved to be used for the restoration"
-            );
-        })
+    reopened_editor.update(cx, |editor, cx| {
+        assert_eq!(
+            editor.display_text(cx),
+            main_text,
+            "No folds: even after enabling the restoration, previous editor's data should not be saved to be used for the restoration"
+        );
     });
 }
 
@@ -40402,7 +40124,7 @@ async fn test_hide_mouse_context_menu_on_modal_opened(cx: &mut TestAppContext) {
         )
     });
     workspace.update_in(cx, |workspace, window, cx| {
-        workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+        workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
     });
 
     editor.update_in(cx, |editor, window, cx| {
@@ -40507,7 +40229,7 @@ async fn test_html_linked_edits_on_completion(cx: &mut TestAppContext) {
         .unwrap();
     let editor = workspace
         .update_in(cx, |workspace, window, cx| {
-            workspace.open_path((worktree_id, rel_path("file.html")), None, true, window, cx)
+            workspace.open_path((worktree_id, rel_path("file.html")), true, window, cx)
         })
         .await
         .unwrap()
@@ -40800,21 +40522,15 @@ async fn test_invisible_worktree_servers(cx: &mut TestAppContext) {
         "No servers should be running before any file is open",
         cx,
     );
-    let pane = workspace.update(cx, |workspace, _| workspace.active_pane().clone());
     let main_editor = workspace
         .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(
-                (worktree_id, rel_path("main.rs")),
-                Some(pane.downgrade()),
-                true,
-                window,
-                cx,
-            )
+            workspace.open_path((worktree_id, rel_path("main.rs")), true, window, cx)
         })
         .unwrap()
         .await
         .downcast::<Editor>()
         .unwrap();
+    let pane = workspace.update(cx, |workspace, _| workspace.active_pane().clone());
     pane.update(cx, |pane, cx| {
         let open_editor = pane.active_item().unwrap().downcast::<Editor>().unwrap();
         open_editor.update(cx, |editor, cx| {
@@ -40841,6 +40557,7 @@ async fn test_invisible_worktree_servers(cx: &mut TestAppContext) {
         .expect("opening external file")
         .downcast::<Editor>()
         .expect("downcasted external file's open element to editor");
+    let pane = workspace.update(cx, |workspace, _| workspace.active_pane().clone());
     pane.update(cx, |pane, cx| {
         let open_editor = pane.active_item().unwrap().downcast::<Editor>().unwrap();
         open_editor.update(cx, |editor, cx| {
@@ -40863,10 +40580,12 @@ async fn test_invisible_worktree_servers(cx: &mut TestAppContext) {
     })
     .await
     .unwrap();
-    pane.update_in(cx, |pane, window, cx| {
-        pane.navigate_backward(&Default::default(), window, cx);
-    });
+    workspace
+        .update_in(cx, |workspace, window, cx| workspace.go_back(window, cx))
+        .await
+        .unwrap();
     cx.run_until_parked();
+    let pane = workspace.update(cx, |workspace, _| workspace.active_pane().clone());
     pane.update(cx, |pane, cx| {
         let open_editor = pane.active_item().unwrap().downcast::<Editor>().unwrap();
         open_editor.update(cx, |editor, cx| {
@@ -43273,7 +42992,7 @@ async fn test_non_utf_8_opens(cx: &mut TestAppContext) {
     let handle = workspace
         .update_in(cx, |workspace, window, cx| {
             let project_path = (worktree_id, rel_path("one.pdf"));
-            workspace.open_path(project_path, None, true, window, cx)
+            workspace.open_path(project_path, true, window, cx)
         })
         .await
         .unwrap();
@@ -48824,7 +48543,6 @@ async fn test_in_preview_key_context(cx: &mut TestAppContext) {
         .update_in(cx, |workspace, window, cx| {
             workspace.open_path_preview(
                 (worktree_id, rel_path("test.txt")),
-                None,
                 true,
                 true,
                 true,

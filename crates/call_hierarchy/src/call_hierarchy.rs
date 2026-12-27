@@ -23,7 +23,7 @@ use ui::{
     KeyBinding, ListItem, ListItemSpacing, prelude::*, tooltip_container, utils::buffer_text_style,
 };
 use util::{ResultExt, paths::PathExt};
-use workspace::{DismissDecision, ModalView, Workspace};
+use workspace::{DismissDecision, ModalView, SplitDirection, WindowPlacement, Workspace};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum CallHierarchyMode {
@@ -763,21 +763,14 @@ impl PickerDelegate for CallHierarchyDelegate {
         self.workspace
             .update(cx, |workspace, cx| {
                 let position = target.to_point(&buffer.read(cx).snapshot());
-                let pane = if secondary {
-                    workspace.adjacent_pane(window, cx)
+                let placement = if secondary {
+                    WindowPlacement::Beside(SplitDirection::Right)
                 } else {
-                    workspace.active_pane().clone()
+                    WindowPlacement::default()
                 };
 
                 let editor = workspace.open_project_item::<Editor>(
-                    Some(pane),
-                    buffer,
-                    true,
-                    true,
-                    true,
-                    true,
-                    window,
-                    cx,
+                    buffer, placement, true, true, true, true, window, cx,
                 );
 
                 editor.update(cx, |editor, cx| {
@@ -3337,13 +3330,7 @@ mod tests {
 
         workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.open_path(
-                    (worktree_id, rel_path("src/main.rs")),
-                    None,
-                    true,
-                    window,
-                    cx,
-                )
+                workspace.open_path((worktree_id, rel_path("src/main.rs")), true, window, cx)
             })
             .await
             .unwrap()

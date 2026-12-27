@@ -51,6 +51,7 @@ pub enum IconName {
     BoltOutlined,
     Book,
     Box,
+    Canvas,
     CaseSensitive,
     Chat,
     Check,

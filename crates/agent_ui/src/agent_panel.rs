@@ -3645,12 +3645,11 @@ impl AgentPanel {
                     let buffer =
                         cx.new(|cx| MultiBuffer::singleton(buffer, cx).with_title(title.clone()));
 
-                    workspace.add_item_to_active_pane(
+                    workspace.open_item(
                         Box::new(cx.new(|cx| {
                             let mut editor =
                                 Editor::for_multibuffer(buffer, Some(project.clone()), window, cx);
                             editor.set_breadcrumb_header(title);
-                            editor.disable_mouse_wheel_zoom();
                             editor
                         })),
                         None,
@@ -8561,7 +8560,7 @@ mod tests {
                 project.create_local_buffer("first selection\nsecond selection\n", None, false, cx)
             });
             let editor = cx.new(|cx| Editor::for_buffer(buffer, Some(project.clone()), window, cx));
-            workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
             editor
         });
         editor.update_in(&mut cx, |editor, window, cx| {
@@ -8819,7 +8818,6 @@ mod tests {
                 workspace.open_paths(
                     vec![PathBuf::from("/project/file.rs")],
                     workspace::OpenOptions::default(),
-                    None,
                     window,
                     cx,
                 )
@@ -12954,7 +12952,6 @@ mod tests {
                 workspace.open_paths(
                     vec![PathBuf::from("/project/file.txt")],
                     workspace::OpenOptions::default(),
-                    None,
                     window,
                     cx,
                 )

@@ -2,7 +2,7 @@ use collections::{HashMap, HashSet, VecDeque};
 use editor::{Editor, EditorEvent, MultiBufferOffset, actions::MoveToEnd, scroll::Autoscroll};
 use gpui::{
     Anchor, App, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, ParentElement,
-    Render, Styled, Subscription, Task, WeakEntity, Window, actions, div,
+    Render, Styled, Subscription, WeakEntity, Window, actions, div,
 };
 use itertools::Itertools as _;
 use language::{LanguageServerId, language_settings::SoftWrap};
@@ -21,7 +21,7 @@ use settings::SeedQuerySetting;
 use std::{any::TypeId, borrow::Cow, sync::Arc};
 use ui::{Checkbox, ContextMenu, PopoverMenu, ToggleState, prelude::*};
 use workspace::{
-    SplitDirection, ToolbarItemEvent, ToolbarItemLocation, ToolbarItemView, Workspace, WorkspaceId,
+    ToolbarItemEvent, ToolbarItemLocation, ToolbarItemView, Workspace,
     item::{Item, ItemHandle},
     searchable::{Direction, SearchEvent, SearchToken, SearchableItem, SearchableItemHandle},
 };
@@ -47,13 +47,9 @@ pub fn open(
                     let project_is_local = project.read(cx).is_local();
                     let weak_lsp_store = project.read(cx).lsp_store().downgrade();
                     let tool_log_store = log_store.clone();
-                    let log_view = get_or_create_tool(
-                        workspace,
-                        SplitDirection::Right,
-                        window,
-                        cx,
-                        move |window, cx| LspLogView::new(project, tool_log_store, window, cx),
-                    );
+                    let log_view = get_or_create_tool(workspace, window, cx, move |window, cx| {
+                        LspLogView::new(project, tool_log_store, window, cx)
+                    });
                     log_view.update(cx, |log_view, cx| {
                         let key_priority = |key: &LanguageServerLogKey| match &key.kind {
                             LanguageServerKind::Local { .. } if project_is_local => 0,
@@ -152,13 +148,9 @@ pub fn init(on_headless_host: bool, cx: &mut App) {
         workspace.register_action(move |workspace, _: &OpenLanguageServerLogs, window, cx| {
             let log_store = log_store.clone();
             let project = workspace.project().clone();
-            get_or_create_tool(
-                workspace,
-                SplitDirection::Right,
-                window,
-                cx,
-                move |window, cx| LspLogView::new(project, log_store, window, cx),
-            );
+            get_or_create_tool(workspace, window, cx, move |window, cx| {
+                LspLogView::new(project, log_store, window, cx)
+            });
         });
     })
     .detach();
@@ -854,33 +846,6 @@ impl Item for LspLogView {
         } else {
             None
         }
-    }
-
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _workspace_id: Option<WorkspaceId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Self>>>
-    where
-        Self: Sized,
-    {
-        Task::ready(Some(cx.new(|cx| {
-            let mut new_view = Self::new(self.project.clone(), self.log_store.clone(), window, cx);
-            if let Some(server_key) = self.current_server_key.clone() {
-                match self.active_entry_kind {
-                    LogKind::Rpc => new_view.show_rpc_trace_for_server(server_key, window, cx),
-                    LogKind::Trace => new_view.show_trace_for_server(server_key, window, cx),
-                    LogKind::Logs => new_view.show_logs_for_server(server_key, window, cx),
-                    LogKind::ServerInfo => new_view.show_server_info(server_key, window, cx),
-                }
-            }
-            new_view
-        })))
     }
 }
 

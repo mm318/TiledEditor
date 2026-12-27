@@ -427,14 +427,15 @@ mod tests {
     };
 
     use futures::StreamExt;
+    use gpui::AppContext as _;
     use gpui::{Entity, Rgba, TestAppContext, VisualTestContext};
     use language::FakeLspAdapter;
     use languages::rust_lang;
     use project::{FakeFs, Project};
     use serde_json::json;
-    use util::{path, rel_path::rel_path};
+    use util::path;
     use workspace::{
-        CloseActiveItem, MoveItemToPaneInDirection, MultiWorkspace, OpenOptions,
+        CloseActiveItem, MultiWorkspace, OpenOptions,
         item::{Item as _, SaveOptions},
     };
 
@@ -584,50 +585,12 @@ mod tests {
         });
         assert_color_render_modes(&editor, &[expected_color], cx);
 
-        // opening another file in a split should not influence the LSP query counter
-        workspace.update_in(cx, |workspace, window, cx| {
-            assert_eq!(
-                workspace.panes().len(),
-                1,
-                "Should have one pane with one editor"
-            );
-            workspace.move_item_to_pane_in_direction(
-                &MoveItemToPaneInDirection {
-                    direction: workspace::SplitDirection::Right,
-                    focus: false,
-                    clone: true,
-                },
-                window,
-                cx,
-            );
+        // Another editor for the same file shouldn't influence the LSP query counter.
+        let buffer = editor.read_with(cx, |editor, _| editor.buffer().clone());
+        let _other_editor = cx.update(|window, cx| {
+            cx.new(|cx| Editor::for_multibuffer(buffer, Some(project.clone()), window, cx))
         });
         cx.run_until_parked();
-        workspace.update_in(cx, |workspace, _, cx| {
-            let panes = workspace.panes();
-            assert_eq!(panes.len(), 2, "Should have two panes after splitting");
-            for pane in panes {
-                let editor = pane
-                    .read(cx)
-                    .active_item()
-                    .and_then(|item| item.downcast::<Editor>())
-                    .expect("Should have opened an editor in each split");
-                let editor_file = editor
-                    .read(cx)
-                    .buffer()
-                    .read(cx)
-                    .as_singleton()
-                    .expect("test deals with singleton buffers")
-                    .read(cx)
-                    .file()
-                    .expect("test buffese should have a file")
-                    .path();
-                assert_eq!(
-                    editor_file.as_ref(),
-                    rel_path("first.rs"),
-                    "Both editors should be opened for the same file"
-                )
-            }
-        });
 
         cx.executor().advance_clock(Duration::from_millis(500));
         let save = editor.update_in(cx, |editor, window, cx| {

@@ -1669,7 +1669,7 @@ impl PickerDelegate for MarksViewDelegate {
             .workspace
             .upgrade()
             .map(|w| w.read(cx))
-            .and_then(|w| w.focused_pane(window, cx).read(cx).active_item())
+            .and_then(|w| w.active_item(cx))
             .and_then(|item| item.act_as::<Editor>(cx))
             .and_then(|editor| editor.read(cx).addon::<VimAddon>().cloned())
             .map(|addon| addon.entity)

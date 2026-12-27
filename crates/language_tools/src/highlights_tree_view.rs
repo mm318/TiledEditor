@@ -18,8 +18,7 @@ use ui::{
 };
 
 use workspace::{
-    Event as WorkspaceEvent, SplitDirection, ToolbarItemEvent, ToolbarItemLocation,
-    ToolbarItemView, Workspace,
+    Event as WorkspaceEvent, ToolbarItemEvent, ToolbarItemLocation, ToolbarItemView, Workspace,
     item::{Item, ItemHandle},
 };
 
@@ -50,12 +49,7 @@ pub fn init(cx: &mut App) {
             let workspace_handle = workspace.weak_handle();
             let highlights_tree_view =
                 cx.new(|cx| HighlightsTreeView::new(workspace_handle, active_item, window, cx));
-            workspace.split_item(
-                SplitDirection::Right,
-                Box::new(highlights_tree_view),
-                window,
-                cx,
-            )
+            workspace.open_item(Box::new(highlights_tree_view), None, true, window, cx);
         });
     })
     .detach();
@@ -134,7 +128,6 @@ enum DisplayItem {
 }
 
 pub struct HighlightsTreeView {
-    workspace_handle: WeakEntity<Workspace>,
     editor: Option<EditorState>,
     list_scroll_handle: UniformListScrollHandle,
     selected_item_ix: Option<usize>,
@@ -182,7 +175,6 @@ impl HighlightsTreeView {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut this = Self {
-            workspace_handle: workspace_handle.clone(),
             list_scroll_handle: UniformListScrollHandle::new(),
             editor: None,
             hovered_item_ix: None,
@@ -894,32 +886,6 @@ impl Item for HighlightsTreeView {
 
     fn tab_content_text(&self, _detail: usize, _cx: &App) -> SharedString {
         "Highlights".into()
-    }
-
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _: Option<workspace::WorkspaceId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Self>>>
-    where
-        Self: Sized,
-    {
-        Task::ready(Some(cx.new(|cx| {
-            let mut clone = Self::new(self.workspace_handle.clone(), None, window, cx);
-            clone.show_text_highlights = self.show_text_highlights;
-            clone.show_syntax_tokens = self.show_syntax_tokens;
-            clone.show_semantic_tokens = self.show_semantic_tokens;
-            clone.skip_next_scroll = false;
-            if let Some(editor) = &self.editor {
-                clone.set_editor(editor.editor.clone(), window, cx)
-            }
-            clone
-        })))
     }
 
     fn on_removed(&self, cx: &mut Context<Self>) {

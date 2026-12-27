@@ -2213,7 +2213,7 @@ async fn test_remote_code_action_resolve(cx: &mut TestAppContext, server_cx: &mu
         Editor::for_buffer(buffer.clone(), Some(project.clone()), window, cx)
     });
     workspace.update_in(cx, |workspace, window, cx| {
-        workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+        workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
     });
     cx.run_until_parked();
 
@@ -2963,7 +2963,7 @@ async fn test_remote_code_lens_resolve(cx: &mut TestAppContext, server_cx: &mut 
         Editor::for_buffer(buffer.clone(), Some(project.clone()), window, cx)
     });
     workspace.update_in(cx, |workspace, window, cx| {
-        workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+        workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
     });
 
     editor.update_in(cx, |editor, window, cx| {

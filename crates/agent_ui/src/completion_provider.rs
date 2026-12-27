@@ -2710,7 +2710,7 @@ mod tests {
         };
         workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.open_path(b_path, None, true, window, cx)
+                workspace.open_path(b_path, true, window, cx)
             })
             .await
             .unwrap();
@@ -2789,7 +2789,6 @@ mod tests {
                         visible: Some(OpenVisible::None),
                         ..Default::default()
                     },
-                    None,
                     window,
                     cx,
                 )

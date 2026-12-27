@@ -1007,7 +1007,7 @@ mod tests {
         });
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
             editor.update(cx, |editor, cx| window.focus(&editor.focus_handle(cx), cx))
         });
 
@@ -1441,7 +1441,7 @@ mod tests {
         });
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
             editor.update(cx, |editor, cx| window.focus(&editor.focus_handle(cx), cx))
         });
 

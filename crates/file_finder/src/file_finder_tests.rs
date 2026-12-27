@@ -12,8 +12,8 @@ use serde_json::json;
 use settings::{SettingsStore, SplicingVec};
 use util::{path, rel_path::rel_path};
 use workspace::{
-    AppState, CloseActiveItem, Item, MultiWorkspace, OpenOptions, OpenVisible, ToggleFileFinder,
-    Workspace, invalid_item_view::InvalidItemView, open_paths,
+    AppState, CloseActiveItem, Item, MultiWorkspace, OpenOptions, OpenVisible, SaveIntent,
+    ToggleFileFinder, Workspace, invalid_item_view::InvalidItemView, open_paths,
 };
 
 #[ctor::ctor(unsafe)]
@@ -703,10 +703,9 @@ async fn test_absolute_paths_outside_project(cx: &mut TestAppContext) {
             ]
         );
     }
-    cx.dispatch_action(pane::SplitRight::default());
+    cx.dispatch_action(OpenBeside(SplitDirection::Right));
     cx.read(|cx| {
         let workspace = workspace.read(cx);
-        assert_eq!(workspace.panes().len(), 2);
         assert_eq!(
             workspace
                 .active_item_as::<Editor>(cx)
@@ -716,10 +715,8 @@ async fn test_absolute_paths_outside_project(cx: &mut TestAppContext) {
             "文件.txt"
         );
         let mut titles = workspace
-            .active_pane()
-            .read(cx)
-            .items()
-            .map(|item| item.downcast::<Editor>().unwrap().read(cx).title(cx))
+            .items_of_type::<Editor>(cx)
+            .map(|editor| editor.read(cx).title(cx))
             .collect::<Vec<_>>();
         titles.sort();
         assert_eq!(titles, vec![".DS_Store", "文件.txt"]);
@@ -804,16 +801,16 @@ async fn test_binary_absolute_path_history(cx: &mut TestAppContext) {
     drop(picker);
     workspace
         .update_in(cx, |workspace, window, cx| {
-            workspace.active_pane().update(cx, |pane, cx| {
-                pane.activate_item(0, true, true, window, cx);
-            });
             workspace.clear_navigation_history(window, cx);
-            workspace.active_pane().update(cx, |pane, cx| {
-                pane.close_item_by_id(item.entity_id(), pane::SaveIntent::Close, window, cx)
+            let window_with_item = workspace.pane_for_item_id(item.entity_id()).unwrap();
+            window_with_item.update(cx, |pane, cx| {
+                pane.close_item_by_id(item.entity_id(), SaveIntent::Close, window, cx)
             })
         })
         .await
         .unwrap();
+    // Until the next frame, the last one keeps the worktree alive.
+    cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     cx.read(|cx| {
         assert!(item.upgrade().is_none());
@@ -835,11 +832,11 @@ async fn test_binary_absolute_path_history(cx: &mut TestAppContext) {
     picker.update_in(cx, |picker, window, cx| {
         picker.set_selected_index(1, None, false, window, cx);
     });
-    cx.dispatch_action(pane::SplitRight::default());
+    cx.dispatch_action(OpenBeside(SplitDirection::Right));
     cx.run_until_parked();
     cx.read(|cx| {
         let workspace = workspace.read(cx);
-        assert_eq!(workspace.panes().len(), 2);
+        assert_eq!(workspace.canvas().read(cx).windows().len(), 2);
         let reopened = workspace.active_item_as::<InvalidItemView>(cx).unwrap();
         assert_ne!(reopened.entity_id(), item.entity_id());
         assert_eq!(
@@ -2036,7 +2033,6 @@ async fn test_history_items_uniqueness_for_multiple_worktree(cx: &mut TestAppCon
                     worktree_id: worktree_id1,
                     path: rel_path("package.json").into(),
                 },
-                None,
                 true,
                 window,
                 cx,
@@ -2135,7 +2131,7 @@ async fn test_create_file_for_multiple_worktrees(cx: &mut TestAppContext) {
     };
     workspace
         .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(b_path, None, true, window, cx)
+            workspace.open_path(b_path, true, window, cx)
         })
         .await
         .unwrap();
@@ -2367,7 +2363,7 @@ async fn test_path_distance_ordering(cx: &mut TestAppContext) {
     };
     workspace
         .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(b_path, None, true, window, cx)
+            workspace.open_path(b_path, true, window, cx)
         })
         .await
         .unwrap();
@@ -3229,7 +3225,7 @@ async fn test_single_file_search_result_split_open(cx: &mut gpui::TestAppContext
         assert_eq!(matches.search.len(), 1);
     });
 
-    cx.dispatch_action(pane::SplitRight::default());
+    cx.dispatch_action(OpenBeside(SplitDirection::Right));
     cx.run_until_parked();
 
     cx.read(|cx| {
@@ -4928,7 +4924,6 @@ async fn test_history_items_uniqueness_for_multiple_worktree_open_all_files(
                     worktree_id: worktree_id1,
                     path: rel_path("package.json").into(),
                 },
-                None,
                 true,
                 window,
                 cx,
@@ -4948,7 +4943,6 @@ async fn test_history_items_uniqueness_for_multiple_worktree_open_all_files(
                     worktree_id: worktree_id2,
                     path: rel_path("package.json").into(),
                 },
-                None,
                 true,
                 window,
                 cx,
@@ -5493,9 +5487,8 @@ async fn test_open_without_dismiss_opens_multiple_files(cx: &mut TestAppContext)
         );
     });
     cx.read(|cx| {
-        let pane = workspace.read(cx).active_pane().read(cx);
         assert_eq!(
-            pane.items().count(),
+            workspace.read(cx).items(cx).count(),
             1,
             "One file open after first OpenWithoutDismiss"
         );
@@ -5513,15 +5506,17 @@ async fn test_open_without_dismiss_opens_multiple_files(cx: &mut TestAppContext)
         );
     });
     cx.read(|cx| {
-        let pane = workspace.read(cx).active_pane().read(cx);
+        let workspace = workspace.read(cx);
         assert_eq!(
-            pane.items().count(),
+            workspace.items(cx).count(),
             2,
             "Two files open after second OpenWithoutDismiss"
         );
-        // The second opened file should now be the active tab.
-        let active_index = pane.active_item_index();
-        assert_eq!(active_index, 1, "Second file should be the active tab");
+        assert_eq!(
+            Some(workspace.active_pane()),
+            workspace.canvas().read(cx).windows().last(),
+            "Second file should be in the active window"
+        );
     });
 }
 
@@ -5572,8 +5567,8 @@ async fn test_open_without_dismiss_then_confirm_closes_finder(cx: &mut TestAppCo
 
     // Two files were opened in total, with the confirmed one now active.
     cx.read(|cx| {
-        let pane = workspace.read(cx).active_pane().read(cx);
-        assert_eq!(pane.items().count(), 2, "Two files should be open total");
+        let open_file_count = workspace.read(cx).items(cx).count();
+        assert_eq!(open_file_count, 2, "Two files should be open total");
         let active_editor = workspace.read(cx).active_item_as::<Editor>(cx).unwrap();
         let title = active_editor.read(cx).title(cx);
         assert!(

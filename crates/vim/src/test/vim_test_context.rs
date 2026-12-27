@@ -124,15 +124,15 @@ impl VimTestContext {
 
         // Setup search toolbars and keypress hook
         cx.update_workspace(|workspace, window, cx| {
-            workspace.active_pane().update(cx, |pane, cx| {
-                pane.toolbar().update(cx, |toolbar, cx| {
-                    let buffer_search_bar = cx.new(|cx| BufferSearchBar::new(None, window, cx));
-                    toolbar.add_item(buffer_search_bar, window, cx);
-
-                    let project_search_bar = cx.new(|_| ProjectSearchBar::new());
-                    toolbar.add_item(project_search_bar, window, cx);
-                })
-            });
+            for pane in workspace.panes() {
+                Self::add_search_bars(pane, window, cx);
+            }
+            cx.subscribe_in(&cx.entity(), window, |_, _, event, window, cx| {
+                if let workspace::Event::PaneAdded(pane) = event {
+                    Self::add_search_bars(pane, window, cx);
+                }
+            })
+            .detach();
             workspace.status_bar().update(cx, |status_bar, cx| {
                 let vim_mode_indicator = cx.new(|cx| ModeIndicator::new(window, cx));
                 status_bar.add_right_item(vim_mode_indicator, window, cx);
@@ -140,6 +140,17 @@ impl VimTestContext {
         });
 
         Self { cx }
+    }
+
+    fn add_search_bars(pane: &Entity<workspace::Pane>, window: &mut Window, cx: &mut App) {
+        let toolbar = pane.read(cx).toolbar().clone();
+        toolbar.update(cx, |toolbar, cx| {
+            let buffer_search_bar = cx.new(|cx| BufferSearchBar::new(None, window, cx));
+            toolbar.add_item(buffer_search_bar, window, cx);
+
+            let project_search_bar = cx.new(|_| ProjectSearchBar::new());
+            toolbar.add_item(project_search_bar, window, cx);
+        });
     }
 
     pub fn update_entity<F, T, R>(&mut self, entity: Entity<T>, update: F) -> R

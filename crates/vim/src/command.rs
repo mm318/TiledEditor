@@ -43,7 +43,7 @@ use crate::{
     ToggleMarksView, ToggleRegistersView, Vim, VimSettings,
     motion::{EndOfDocument, Motion, MotionKind, StartOfDocument},
     normal::{
-        JoinLines,
+        GoToPreviousTab, GoToTab, JoinLines,
         search::{FindCommand, ReplaceCommand, Replacement},
     },
     object::Object,
@@ -541,6 +541,10 @@ pub fn register(editor: &mut Editor, cx: &mut Context<Vim>) {
     });
 
     Vim::action(editor, cx, |vim, action: &VimSplit, window, cx| {
+        // A file only has one window, so there's nothing to split off without another file.
+        if action.filename.is_empty() {
+            return;
+        }
         let Some(workspace) = vim.workspace(window, cx) else {
             return;
         };
@@ -560,13 +564,13 @@ pub fn register(editor: &mut Editor, cx: &mut Context<Vim>) {
             };
 
             let direction = if action.vertical {
-                SplitDirection::vertical(cx)
+                SplitDirection::Right
             } else {
-                SplitDirection::horizontal(cx)
+                SplitDirection::Down
             };
 
             workspace
-                .split_path_preview(project_path, false, Some(direction), window, cx)
+                .open_path_beside(project_path, direction, false, window, cx)
                 .detach_and_log_err(cx);
         })
     });
@@ -659,7 +663,7 @@ pub fn register(editor: &mut Editor, cx: &mut Context<Vim>) {
 
             workspace.update(cx, |workspace, cx| {
                 workspace
-                    .open_path(project_path, None, true, window, cx)
+                    .open_path(project_path, true, window, cx)
                     .detach_and_log_err(cx);
             });
         });
@@ -1483,28 +1487,38 @@ fn generate_commands(_: &App) -> Vec<VimCommand> {
             action.range.replace(range.clone());
             Some(Box::new(action))
         }),
-        VimCommand::new(("sp", "lit"), workspace::SplitHorizontal::default()).filename(
-            |_, filename| {
-                Some(
-                    VimSplit {
-                        vertical: false,
-                        filename,
-                    }
-                    .boxed_clone(),
-                )
+        VimCommand::new(
+            ("sp", "lit"),
+            VimSplit {
+                vertical: false,
+                filename: String::new(),
             },
-        ),
-        VimCommand::new(("vs", "plit"), workspace::SplitVertical::default()).filename(
-            |_, filename| {
-                Some(
-                    VimSplit {
-                        vertical: true,
-                        filename,
-                    }
-                    .boxed_clone(),
-                )
+        )
+        .filename(|_, filename| {
+            Some(
+                VimSplit {
+                    vertical: false,
+                    filename,
+                }
+                .boxed_clone(),
+            )
+        }),
+        VimCommand::new(
+            ("vs", "plit"),
+            VimSplit {
+                vertical: true,
+                filename: String::new(),
             },
-        ),
+        )
+        .filename(|_, filename| {
+            Some(
+                VimSplit {
+                    vertical: true,
+                    filename,
+                }
+                .boxed_clone(),
+            )
+        }),
         VimCommand::new(("tabe", "dit"), workspace::NewFile)
             .filename(|_action, filename| Some(VimEdit { filename }.boxed_clone())),
         VimCommand::new(("tabnew", ""), workspace::NewFile)
@@ -1607,12 +1621,12 @@ fn generate_commands(_: &App) -> Vec<VimCommand> {
         VimCommand::new(("cq", "uit"), codecraft_actions::Quit),
         VimCommand::new(
             ("bd", "elete"),
-            workspace::CloseItemInAllPanes {
+            workspace::CloseActiveItem {
                 save_intent: Some(SaveIntent::Close),
                 close_pinned: false,
             },
         )
-        .bang(workspace::CloseItemInAllPanes {
+        .bang(workspace::CloseActiveItem {
             save_intent: Some(SaveIntent::Skip),
             close_pinned: true,
         }),
@@ -1639,25 +1653,22 @@ fn generate_commands(_: &App) -> Vec<VimCommand> {
             action.range.replace(range.clone());
             Some(Box::new(action))
         }),
-        VimCommand::new(("bn", "ext"), workspace::ActivateNextItem::default()),
-        VimCommand::new(("bN", "ext"), workspace::ActivatePreviousItem::default()),
-        VimCommand::new(
-            ("bp", "revious"),
-            workspace::ActivatePreviousItem::default(),
-        ),
-        VimCommand::new(("bf", "irst"), workspace::ActivateItem(0)),
-        VimCommand::new(("br", "ewind"), workspace::ActivateItem(0)),
-        VimCommand::new(("bl", "ast"), workspace::ActivateLastItem),
+        VimCommand::new(("bn", "ext"), workspace::ActivateNextPane),
+        VimCommand::new(("bN", "ext"), workspace::ActivatePreviousPane),
+        VimCommand::new(("bp", "revious"), workspace::ActivatePreviousPane),
+        VimCommand::new(("bf", "irst"), workspace::ActivatePane(0)),
+        VimCommand::new(("br", "ewind"), workspace::ActivatePane(0)),
+        VimCommand::new(("bl", "ast"), workspace::ActivateLastPane),
         VimCommand::str(("buffers", ""), "tab_switcher::ToggleAll"),
         VimCommand::str(("ls", ""), "tab_switcher::ToggleAll"),
-        VimCommand::new(("new", ""), workspace::NewFileSplitHorizontal),
-        VimCommand::new(("vne", "w"), workspace::NewFileSplitVertical),
-        VimCommand::new(("tabn", "ext"), workspace::ActivateNextItem::default()),
+        VimCommand::new(("new", ""), workspace::NewFileBeside(SplitDirection::Down)),
         VimCommand::new(
-            ("tabp", "revious"),
-            workspace::ActivatePreviousItem::default(),
+            ("vne", "w"),
+            workspace::NewFileBeside(SplitDirection::Right),
         ),
-        VimCommand::new(("tabN", "ext"), workspace::ActivatePreviousItem::default()),
+        VimCommand::new(("tabn", "ext"), GoToTab),
+        VimCommand::new(("tabp", "revious"), GoToPreviousTab),
+        VimCommand::new(("tabN", "ext"), GoToPreviousTab),
         VimCommand::new(
             ("tabc", "lose"),
             workspace::CloseActiveItem {
@@ -2623,7 +2634,7 @@ async fn show_shell_output(
             editor.set_should_serialize(false, cx);
             editor
         });
-        workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
+        workspace.open_item(Box::new(editor), None, true, window, cx);
     })
 }
 
@@ -3249,13 +3260,7 @@ mod test {
                             cx,
                         )
                     });
-                    workspace.add_item_to_active_pane(
-                        Box::new(editor.clone()),
-                        None,
-                        true,
-                        window,
-                        cx,
-                    );
+                    workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
                     editor
                 });
                 cx.editor = editor;

@@ -2436,11 +2436,19 @@ mod test {
         );
     }
 
+    fn active_window_index(workspace: &workspace::Workspace, cx: &gpui::App) -> usize {
+        let windows = workspace.canvas().read(cx).windows_in_reading_order();
+        windows
+            .iter()
+            .position(|pane| pane == workspace.active_pane())
+            .expect("a window on the canvas should be active")
+    }
+
     #[gpui::test]
     async fn test_go_to_tab_with_count(cx: &mut gpui::TestAppContext) {
         let mut cx = VimTestContext::new(cx, true).await;
 
-        // Open 4 tabs.
+        // Open 4 windows.
         cx.simulate_keystrokes(": tabnew");
         cx.simulate_keystrokes("enter");
         cx.simulate_keystrokes(": tabnew");
@@ -2448,29 +2456,29 @@ mod test {
         cx.simulate_keystrokes(": tabnew");
         cx.simulate_keystrokes("enter");
         cx.workspace(|workspace, _, cx| {
-            assert_eq!(workspace.items(cx).count(), 4);
-            assert_eq!(workspace.active_pane().read(cx).active_item_index(), 3);
+            assert_eq!(workspace.canvas().read(cx).windows().len(), 4);
+            assert_eq!(active_window_index(workspace, cx), 3);
         });
 
         cx.simulate_keystrokes("1 g t");
         cx.workspace(|workspace, _, cx| {
-            assert_eq!(workspace.active_pane().read(cx).active_item_index(), 0);
+            assert_eq!(active_window_index(workspace, cx), 0);
         });
 
         cx.simulate_keystrokes("3 g t");
         cx.workspace(|workspace, _, cx| {
-            assert_eq!(workspace.active_pane().read(cx).active_item_index(), 2);
+            assert_eq!(active_window_index(workspace, cx), 2);
         });
 
         cx.simulate_keystrokes("4 g t");
         cx.workspace(|workspace, _, cx| {
-            assert_eq!(workspace.active_pane().read(cx).active_item_index(), 3);
+            assert_eq!(active_window_index(workspace, cx), 3);
         });
 
         cx.simulate_keystrokes("1 g t");
         cx.simulate_keystrokes("g t");
         cx.workspace(|workspace, _, cx| {
-            assert_eq!(workspace.active_pane().read(cx).active_item_index(), 1);
+            assert_eq!(active_window_index(workspace, cx), 1);
         });
     }
 
@@ -2478,7 +2486,7 @@ mod test {
     async fn test_go_to_previous_tab_with_count(cx: &mut gpui::TestAppContext) {
         let mut cx = VimTestContext::new(cx, true).await;
 
-        // Open 4 tabs.
+        // Open 4 windows.
         cx.simulate_keystrokes(": tabnew");
         cx.simulate_keystrokes("enter");
         cx.simulate_keystrokes(": tabnew");
@@ -2486,29 +2494,29 @@ mod test {
         cx.simulate_keystrokes(": tabnew");
         cx.simulate_keystrokes("enter");
         cx.workspace(|workspace, _, cx| {
-            assert_eq!(workspace.items(cx).count(), 4);
-            assert_eq!(workspace.active_pane().read(cx).active_item_index(), 3);
+            assert_eq!(workspace.canvas().read(cx).windows().len(), 4);
+            assert_eq!(active_window_index(workspace, cx), 3);
         });
 
         cx.simulate_keystrokes("2 g shift-t");
         cx.workspace(|workspace, _, cx| {
-            assert_eq!(workspace.active_pane().read(cx).active_item_index(), 1);
+            assert_eq!(active_window_index(workspace, cx), 1);
         });
 
         cx.simulate_keystrokes("g shift-t");
         cx.workspace(|workspace, _, cx| {
-            assert_eq!(workspace.active_pane().read(cx).active_item_index(), 0);
+            assert_eq!(active_window_index(workspace, cx), 0);
         });
 
         // Wraparound: gT from first tab should go to last.
         cx.simulate_keystrokes("g shift-t");
         cx.workspace(|workspace, _, cx| {
-            assert_eq!(workspace.active_pane().read(cx).active_item_index(), 3);
+            assert_eq!(active_window_index(workspace, cx), 3);
         });
 
         cx.simulate_keystrokes("6 g shift-t");
         cx.workspace(|workspace, _, cx| {
-            assert_eq!(workspace.active_pane().read(cx).active_item_index(), 1);
+            assert_eq!(active_window_index(workspace, cx), 1);
         });
     }
 

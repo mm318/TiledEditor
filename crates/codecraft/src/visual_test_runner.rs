@@ -338,7 +338,7 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
                 let rel_path: std::sync::Arc<util::rel_path::RelPath> =
                     util::rel_path::rel_path("src/main.rs").into();
                 let project_path: project::ProjectPath = (worktree_id, rel_path).into();
-                Some(workspace.open_path(project_path, None, true, window, cx))
+                Some(workspace.open_path(project_path, true, window, cx))
             } else {
                 None
             }

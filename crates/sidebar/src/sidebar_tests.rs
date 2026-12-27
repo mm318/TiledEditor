@@ -1617,7 +1617,15 @@ async fn test_import_threads_action_cancels_open_thread_switcher(cx: &mut TestAp
 #[gpui::test]
 async fn test_sidebar_action_hover_contrasts_with_row(cx: &mut TestAppContext) {
     let project = init_test_project_with_agent_panel("/my-project", cx).await;
-    cx.update(|cx| AgentRegistryStore::init_test_global(cx, Vec::new()));
+    cx.update(|cx| {
+        AgentRegistryStore::init_test_global(cx, Vec::new());
+        // The tab bar has a button with the same icon as the sidebar.
+        SettingsStore::update_global(cx, |store, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.tab_bar.get_or_insert_default().show = Some(false);
+            });
+        });
+    });
     let (multi_workspace, cx) =
         cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
     let (sidebar, _panel) = setup_sidebar_with_agent_panel(&multi_workspace, cx);
@@ -2989,7 +2997,7 @@ async fn test_header_alignment_with_title_bar_and_tabs(cx: &mut TestAppContext) 
     });
     workspace.update_in(cx, |workspace, window, cx| {
         let item = cx.new(TestItem::new);
-        workspace.add_item_to_active_pane(Box::new(item), None, false, window, cx);
+        workspace.open_item(Box::new(item), None, false, window, cx);
     });
     let window_handle = cx.update(|window, _| window.window_handle());
 
@@ -12790,13 +12798,7 @@ async fn test_removing_last_project_with_open_file_releases_workspace(cx: &mut T
     });
     workspace
         .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(
-                (worktree_id, rel_path("src/main.rs")),
-                None,
-                true,
-                window,
-                cx,
-            )
+            workspace.open_path((worktree_id, rel_path("src/main.rs")), true, window, cx)
         })
         .await
         .expect("open test file");
@@ -16998,13 +17000,13 @@ async fn test_archive_mixed_workspace_closes_only_archived_worktree_items(cx: &m
 
     workspace
         .update_in(cx, |ws, window, cx| {
-            ws.open_path(main_repo_path.clone(), None, true, window, cx)
+            ws.open_path(main_repo_path.clone(), true, window, cx)
         })
         .await
         .expect("should open main-repo file");
     workspace
         .update_in(cx, |ws, window, cx| {
-            ws.open_path(feature_b_path.clone(), None, true, window, cx)
+            ws.open_path(feature_b_path.clone(), true, window, cx)
         })
         .await
         .expect("should open feature-b file");
@@ -17222,13 +17224,13 @@ async fn test_discard_mixed_workspace_draft_closes_only_archived_worktree_items(
 
     workspace
         .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(main_repo_path.clone(), None, true, window, cx)
+            workspace.open_path(main_repo_path.clone(), true, window, cx)
         })
         .await
         .expect("should open main-repo file");
     workspace
         .update_in(cx, |workspace, window, cx| {
-            workspace.open_path(feature_b_path.clone(), None, true, window, cx)
+            workspace.open_path(feature_b_path.clone(), true, window, cx)
         })
         .await
         .expect("should open feature-b file");

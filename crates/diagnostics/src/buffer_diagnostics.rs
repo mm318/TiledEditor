@@ -248,7 +248,7 @@ impl BufferDiagnosticsEditor {
                     )
                 });
 
-                workspace.add_item_to_active_pane(Box::new(item), None, true, window, cx);
+                workspace.open_item(Box::new(item), None, true, window, cx);
             }
         }
     }
@@ -718,31 +718,6 @@ impl Item for BufferDiagnosticsEditor {
         true
     }
 
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _workspace_id: Option<workspace::WorkspaceId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Self>>>
-    where
-        Self: Sized,
-    {
-        Task::ready(Some(cx.new(|cx| {
-            BufferDiagnosticsEditor::new(
-                self.project_path.clone(),
-                self.project.clone(),
-                self.buffer.clone(),
-                self.include_warnings,
-                window,
-                cx,
-            )
-        })))
-    }
-
     fn deactivated(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.editor
             .update(cx, |editor, cx| editor.deactivated(window, cx));
@@ -922,7 +897,6 @@ impl Render for BufferDiagnosticsEditor {
                                             workspace
                                                 .open_path(
                                                     buffer_diagnostics.project_path.clone(),
-                                                    None,
                                                     true,
                                                     window,
                                                     cx,

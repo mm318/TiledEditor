@@ -130,7 +130,6 @@ pub fn new_journal_entry(workspace: &Workspace, window: &mut Window, cx: &mut Ap
                                     visible: Some(OpenVisible::All),
                                     ..Default::default()
                                 },
-                                None,
                                 window,
                                 cx,
                             )
@@ -146,7 +145,6 @@ pub fn new_journal_entry(workspace: &Workspace, window: &mut Window, cx: &mut Ap
                                 visible: Some(OpenVisible::All),
                                 ..Default::default()
                             },
-                            None,
                             window,
                             cx,
                         )

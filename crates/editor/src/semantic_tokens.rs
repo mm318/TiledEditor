@@ -1070,7 +1070,7 @@ mod tests {
         let toml_file = cx.read(|cx| workspace.file_project_paths(cx)[0].clone());
         let toml_item = workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.open_path(toml_file, None, true, window, cx)
+                workspace.open_path(toml_file, true, window, cx)
             })
             .await
             .expect("Could not open test file");
@@ -1313,7 +1313,7 @@ mod tests {
         let toml_file = cx.read(|cx| workspace.file_project_paths(cx)[0].clone());
         let toml_item = workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.open_path(toml_file, None, true, window, cx)
+                workspace.open_path(toml_file, true, window, cx)
             })
             .await
             .expect("Could not open test file");
@@ -1571,8 +1571,8 @@ mod tests {
         let rust_file = cx.read(|cx| workspace.file_project_paths(cx)[0].clone());
         let (toml_item, rust_item) = workspace.update_in(cx, |workspace, window, cx| {
             (
-                workspace.open_path(toml_file, None, true, window, cx),
-                workspace.open_path(rust_file, None, true, window, cx),
+                workspace.open_path(toml_file, true, window, cx),
+                workspace.open_path(rust_file, true, window, cx),
             )
         });
         let toml_item = toml_item.await.expect("Could not open test file");
@@ -1625,7 +1625,7 @@ mod tests {
 
         let editor = workspace.update_in(cx, |workspace, window, cx| {
             let editor = cx.new(|cx| build_editor_with_project(project, multibuffer, window, cx));
-            workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
             editor
         });
         editor.update_in(cx, |editor, window, cx| {
@@ -1808,7 +1808,7 @@ mod tests {
         let bar_file = cx.read(|cx| workspace.file_project_paths(cx)[0].clone());
         let bar_item = workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.open_path(bar_file, None, true, window, cx)
+                workspace.open_path(bar_file, true, window, cx)
             })
             .await
             .expect("Could not open bar.rs");
@@ -1872,7 +1872,7 @@ mod tests {
         let mb_editor = workspace.update_in(cx, |workspace, window, cx| {
             let editor =
                 cx.new(|cx| build_editor_with_project(project.clone(), multibuffer, window, cx));
-            workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
             editor
         });
         mb_editor.update_in(cx, |editor, window, cx| {

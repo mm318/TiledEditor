@@ -1,4 +1,7 @@
 pub mod active_file_name;
+pub mod canvas;
+mod canvas_layout;
+mod canvas_minimap;
 pub mod dock;
 pub mod history_manager;
 pub mod invalid_item_view;
@@ -9,7 +12,6 @@ mod multi_workspace;
 mod multi_workspace_tests;
 pub mod notifications;
 pub mod pane;
-pub mod pane_group;
 pub mod path_list {
     pub use util::path_list::{PathList, SerializedPathList};
 }
@@ -27,6 +29,9 @@ pub mod welcome;
 pub mod workspace_error;
 mod workspace_settings;
 
+pub use canvas::{Canvas, WindowPlacement};
+pub use canvas_layout::SplitDirection;
+use canvas_minimap::{CanvasMinimap, MINIMAP_ASPECT_RATIO};
 pub use dock::Panel;
 pub use multi_workspace::{
     CloseWorkspaceSidebar, DraggedSidebar, FocusWorkspaceSidebar, MoveProjectDown,
@@ -55,9 +60,9 @@ use futures::{
 use gpui::{
     Action, AnyEntity, AnyView, AnyWeakView, App, AppContext, AsyncApp, AsyncWindowContext, Bounds,
     ClipboardItem, Context, Corners, CursorStyle, Decorations, DragMoveEvent, Entity, EntityId,
-    EventEmitter, FocusHandle, Focusable, Global, HitboxBehavior, Hsla, KeyContext, Keystroke,
-    ManagedView, MouseButton, PathPromptOptions, Point, PromptLevel, Render, ResizeEdge, Size,
-    Stateful, Subscription, SystemWindowTabController, Task, TaskExt, Tiling, WeakEntity,
+    EventEmitter, ExternalPaths, FocusHandle, Focusable, Global, HitboxBehavior, Hsla, KeyContext,
+    Keystroke, ManagedView, MouseButton, PathPromptOptions, Point, PromptLevel, Render, ResizeEdge,
+    Size, Stateful, Subscription, SystemWindowTabController, Task, TaskExt, Tiling, WeakEntity,
     WindowBounds, WindowHandle, WindowId, WindowOptions, actions, canvas, point, relative, size,
     transparent_black,
 };
@@ -73,14 +78,10 @@ use managed_resources::ResourcePermission;
 use managed_resources::{ManagedResourceStore, ResourcePermissions, StateUpdated};
 pub use modal_layer::*;
 use notifications::{
-    DetachAndPromptErr, Notifications, dismiss_app_notification,
+    DetachAndPromptErr, Notifications, NotifyTaskExt as _, dismiss_app_notification,
     simple_message_notification::MessageNotification,
 };
 pub use pane::*;
-pub use pane_group::{
-    ActivePaneDecorator, HANDLE_HITBOX_SIZE, Member, PaneAxis, PaneGroup, PaneRenderContext,
-    SplitDirection,
-};
 pub use persistence::{
     RecentWorkspace, WorkspaceDb, dedupe_recent_workspaces, delete_unloaded_items,
     model::{
@@ -110,9 +111,7 @@ use rpc::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 use session::AppSession;
-use settings::{
-    CenteredPaddingSettings, DefaultOpenBehavior, Settings, SettingsLocation, SettingsStore,
-};
+use settings::{DefaultOpenBehavior, Settings, SettingsLocation, SettingsStore};
 
 use codecraft_actions::theme::ToggleMode;
 use sqlez::{
@@ -125,7 +124,6 @@ use std::{
     any::TypeId,
     borrow::Cow,
     cell::{Cell, RefCell},
-    cmp,
     collections::VecDeque,
     env,
     hash::Hash,
@@ -149,7 +147,6 @@ use util::{
     ResultExt, TryFutureExt,
     paths::{PathStyle, SanitizedPath},
     rel_path::RelPath,
-    serde::default_true,
 };
 use uuid::Uuid;
 pub use workspace_settings::{
@@ -158,18 +155,23 @@ pub use workspace_settings::{
     closing_last_window_quits_app, observe_accessible_mode,
 };
 
-use crate::{dock::PanelSizeState, item::ItemBufferKind, notifications::NotificationId};
 use crate::{
-    persistence::{
-        SerializedAxis,
-        model::{SerializedItem, SerializedPane, SerializedPaneGroup, add_saved_rows},
+    canvas::CanvasEvent,
+    canvas_layout::CELL_SIZE,
+    persistence::model::{
+        SerializedCanvasWindow, SerializedCenter, SerializedItem, SerializedPane, add_saved_rows,
     },
     security_modal::SecurityModal,
     workspace_error::{ErrorAction, ErrorSeverity, WorkspaceError},
 };
+use crate::{dock::PanelSizeState, item::ItemBufferKind, notifications::NotificationId};
 
 pub const SERIALIZATION_THROTTLE_TIME: Duration = Duration::from_millis(200);
 pub const MAX_RECENT_SELECTIONS: usize = 20;
+/// How long the canvas has to be at rest before its layout is saved.
+const CANVAS_SERIALIZATION_DELAY: Duration = Duration::from_millis(500);
+/// How much of the width the center takes up relative to docks that have a flexible size.
+const CENTER_FLEX: f32 = 1.;
 
 /// Which optional window-title variables are actually referenced by the active
 /// template. Used to skip expensive lookups when the template doesn't need them.
@@ -348,11 +350,11 @@ impl Default for Open {
 actions!(
     workspace,
     [
-        /// Activates the next pane in the workspace.
+        /// Activates the next window on the canvas.
         ActivateNextPane,
-        /// Activates the previous pane in the workspace.
+        /// Activates the previous window on the canvas.
         ActivatePreviousPane,
-        /// Activates the last pane in the workspace.
+        /// Activates the last window on the canvas.
         ActivateLastPane,
         /// Moves focus to the next major region of the window (editor, open
         /// panels, status bar), cycling and wrapping around. Intended as a
@@ -381,10 +383,6 @@ actions!(
         CloseProject,
         /// Creates a new file.
         NewFile,
-        /// Creates a new file in a vertical split.
-        NewFileSplitVertical,
-        /// Creates a new file in a horizontal split.
-        NewFileSplitHorizontal,
         /// Opens a new search.
         NewSearch,
         /// Opens a new window.
@@ -399,7 +397,7 @@ actions!(
         ResetActiveDockSize,
         /// Resets all open docks to their default sizes.
         ResetOpenDocksSize,
-        /// Resets all panes in the center group to equal sizes, preserving the split layout.
+        /// Resets the active window on the canvas to its default size.
         ResetPaneSizes,
         /// Reloads the application
         Reload,
@@ -411,15 +409,10 @@ actions!(
         SaveWithoutFormat,
         /// Suppresses the current notification.
         SuppressNotification,
-        /// Toggles centered layout mode.
-        ToggleCenteredLayout,
         /// Toggles the left dock.
         ToggleLeftDock,
         /// Toggles zoom on the active pane.
         ToggleZoom,
-        /// Toggles maximizing the active editor pane within the center area,
-        /// hiding other split panes but leaving docks/panels unaffected.
-        ToggleEditorZoom,
         /// Toggles read-only mode for the active item (if supported by that item).
         ToggleReadOnlyFile,
         /// Zooms in on the active pane.
@@ -438,50 +431,22 @@ actions!(
     ]
 );
 
-/// Activates a specific pane by its index.
+/// Activates a window on the canvas by its index, from left to right and top to bottom.
 #[derive(Clone, Deserialize, PartialEq, JsonSchema, Action)]
 #[action(namespace = workspace)]
 pub struct ActivatePane(pub usize);
 
-/// Moves an item to a specific pane by index.
+/// Creates a new file against a side of the active window on the canvas.
 #[derive(Clone, Deserialize, PartialEq, JsonSchema, Action)]
 #[action(namespace = workspace)]
 #[serde(deny_unknown_fields)]
-pub struct MoveItemToPane {
-    #[serde(default = "default_1")]
-    pub destination: usize,
-    #[serde(default = "default_true")]
-    pub focus: bool,
-    #[serde(default)]
-    pub clone: bool,
-}
+pub struct NewFileBeside(pub SplitDirection);
 
-fn default_1() -> usize {
-    1
-}
-
-/// Moves an item to a pane in the specified direction.
+/// Opens the selected file against a side of the active window on the canvas.
 #[derive(Clone, Deserialize, PartialEq, JsonSchema, Action)]
 #[action(namespace = workspace)]
 #[serde(deny_unknown_fields)]
-pub struct MoveItemToPaneInDirection {
-    #[serde(default = "default_right")]
-    pub direction: SplitDirection,
-    #[serde(default = "default_true")]
-    pub focus: bool,
-    #[serde(default)]
-    pub clone: bool,
-}
-
-/// Creates a new file in a split of the desired direction.
-#[derive(Clone, Deserialize, PartialEq, JsonSchema, Action)]
-#[action(namespace = workspace)]
-#[serde(deny_unknown_fields)]
-pub struct NewFileSplit(pub SplitDirection);
-
-fn default_right() -> SplitDirection {
-    SplitDirection::Right
-}
+pub struct OpenBeside(pub SplitDirection);
 
 /// Saves all open files in the workspace.
 #[derive(Clone, PartialEq, Debug, Deserialize, JsonSchema, Action)]
@@ -522,17 +487,6 @@ pub struct CloseAllItemsAndPanes {
 pub struct CloseInactiveTabsAndPanes {
     #[serde(default)]
     pub save_intent: Option<SaveIntent>,
-}
-
-/// Closes the active item across all panes.
-#[derive(Clone, PartialEq, Debug, Deserialize, Default, JsonSchema, Action)]
-#[action(namespace = workspace)]
-#[serde(deny_unknown_fields)]
-pub struct CloseItemInAllPanes {
-    #[serde(default)]
-    pub save_intent: Option<SaveIntent>,
-    #[serde(default)]
-    pub close_pinned: bool,
 }
 
 /// Sends a sequence of keystrokes to the active element.
@@ -603,31 +557,31 @@ pub struct DecreaseOpenDocksSize {
 actions!(
     workspace,
     [
-        /// Activates the pane to the left.
+        /// Activates the window or panel to the left.
         ActivatePaneLeft,
-        /// Activates the pane to the right.
+        /// Activates the window or panel to the right.
         ActivatePaneRight,
-        /// Activates the pane above.
+        /// Activates the window above.
         ActivatePaneUp,
-        /// Activates the pane below.
+        /// Activates the window below.
         ActivatePaneDown,
-        /// Swaps the current pane with the one to the left.
+        /// Swaps the active window with the one to the left.
         SwapPaneLeft,
-        /// Swaps the current pane with the one to the right.
+        /// Swaps the active window with the one to the right.
         SwapPaneRight,
-        /// Swaps the current pane with the one above.
+        /// Swaps the active window with the one above.
         SwapPaneUp,
-        /// Swaps the current pane with the one below.
+        /// Swaps the active window with the one below.
         SwapPaneDown,
-        // Swaps the current pane with the first available adjacent pane (searching in order: below, above, right, left) and activates that pane.
+        /// Swaps the active window with the first adjacent one, searching below, above, to the right and to the left.
         SwapPaneAdjacent,
-        /// Move the current pane to be at the far left.
+        /// Moves the active window to the far left of the canvas.
         MovePaneLeft,
-        /// Move the current pane to be at the far right.
+        /// Moves the active window to the far right of the canvas.
         MovePaneRight,
-        /// Move the current pane to be at the very top.
+        /// Moves the active window to the top of the canvas.
         MovePaneUp,
-        /// Move the current pane to be at the very bottom.
+        /// Moves the active window to the bottom of the canvas.
         MovePaneDown,
     ]
 );
@@ -905,7 +859,6 @@ pub fn prompt_for_open_path_and_open(
                             visible: Some(visible),
                             ..OpenOptions::default()
                         },
-                        None,
                         window,
                         cx,
                     )
@@ -1149,7 +1102,7 @@ struct SerializableItemDescriptor {
         WorkspaceId,
         ItemId,
         &mut Window,
-        &mut Context<Pane>,
+        &mut App,
     ) -> Task<Result<Box<dyn ItemHandle>>>,
     cleanup: fn(WorkspaceId, Vec<ItemId>, &mut Window, &mut App) -> Task<Result<()>>,
     view_to_serializable_item: fn(AnyView) -> Box<dyn SerializableItemHandle>,
@@ -1171,7 +1124,7 @@ impl SerializableItemRegistry {
         workspace_id: WorkspaceId,
         item_item: ItemId,
         window: &mut Window,
-        cx: &mut Context<Pane>,
+        cx: &mut App,
     ) -> Task<Result<Box<dyn ItemHandle>>> {
         let Some(descriptor) = Self::descriptor(item_kind, cx) else {
             return Task::ready(Err(anyhow!(
@@ -1512,7 +1465,8 @@ struct DispatchingKeystrokes {
 /// Collects everything project-related for a certain window opened.
 /// In some way, is a counterpart of a window, as the [`WindowHandle`] could be downcast into `Workspace`.
 ///
-/// A `Workspace` usually consists of 1 or more projects, a central pane group, 3 docks and a status bar.
+/// A `Workspace` usually consists of 1 or more projects, a pane with tabs, of which the first is the canvas with a window
+/// for each open file, 2 docks and a status bar.
 /// The `Workspace` owns everybody's state and serves as a default, "global context",
 /// that can be used to register a global action to be triggered from any place in the window.
 pub struct Workspace {
@@ -1521,14 +1475,18 @@ pub struct Workspace {
     zoomed: Option<AnyWeakView>,
     previous_dock_drag_coordinates: Option<Point<Pixels>>,
     zoomed_position: Option<DockPosition>,
-    maximized_pane: Option<WeakEntity<Pane>>,
-    center: PaneGroup,
     left_dock: Entity<Dock>,
     right_dock: Entity<Dock>,
+    /// Has the tabs: the canvas, and everything that's open besides files.
+    main_pane: Entity<Pane>,
+    canvas: Entity<Canvas>,
+    canvas_minimap: Entity<CanvasMinimap>,
+    /// The main pane, and the windows on the canvas.
     panes: Vec<Entity<Pane>>,
     panes_by_item: HashMap<EntityId, WeakEntity<Pane>>,
+    /// The main pane while it shows a tab other than the canvas or the canvas is empty, and else
+    /// the active window on the canvas.
     active_pane: Entity<Pane>,
-    last_active_center_pane: Option<WeakEntity<Pane>>,
     status_bar: Entity<StatusBar>,
     pub(crate) modal_layer: Entity<ModalLayer>,
     toast_layer: Entity<ToastLayer>,
@@ -1552,12 +1510,12 @@ pub struct Workspace {
     dispatching_keystrokes: Rc<RefCell<DispatchingKeystrokes>>,
     _subscriptions: Vec<Subscription>,
     _schedule_serialize_workspace: Option<Task<()>>,
+    _schedule_serialize_canvas: Option<Task<()>>,
     _serialize_workspace_task: Option<Task<()>>,
     worktree_trust_prompt_check: Option<Task<()>>,
     _schedule_serialize_ssh_paths: Option<Task<()>>,
     pane_history_timestamp: Arc<AtomicUsize>,
     bounds: Bounds<Pixels>,
-    pub centered_layout: bool,
     bounds_save_task_queued: Option<Task<()>>,
     on_prompt_for_new_path: Option<PromptForNewPath>,
     on_prompt_for_open_path: Option<PromptForOpenPath>,
@@ -1590,9 +1548,9 @@ pub struct Workspace {
 
 impl EventEmitter<Event> for Workspace {}
 
-/// The pane that shows the files the agent is working on while the user follows it.
+/// The views of the files that the agent has been working on since the user follows it.
+#[derive(Default)]
 struct AgentFollowing {
-    pane: Entity<Pane>,
     items_by_buffer: HashMap<EntityId, Box<dyn ItemHandle>>,
 }
 
@@ -1790,27 +1748,28 @@ impl Workspace {
         let weak_handle = cx.entity().downgrade();
         let pane_history_timestamp = Arc::new(AtomicUsize::new(0));
 
-        let center_pane = cx.new(|cx| {
-            let mut center_pane = Pane::new(
+        let main_pane = cx.new(|cx| {
+            Pane::new(
                 weak_handle.clone(),
                 project.clone(),
                 pane_history_timestamp.clone(),
-                None,
-                NewFile.boxed_clone(),
-                true,
+                PaneRole::Tabs { shows_canvas: true },
                 window,
                 cx,
-            );
-            center_pane.set_can_split(Some(Arc::new(|_, _, _, _| true)));
-            center_pane.set_should_display_welcome_page(true);
-            center_pane
+            )
         });
-        cx.subscribe_in(&center_pane, window, Self::handle_pane_event)
+        cx.subscribe_in(&main_pane, window, Self::handle_pane_event)
             .detach();
 
-        window.focus(&center_pane.focus_handle(cx), cx);
+        let canvas = cx.new(|_| Canvas::new(weak_handle.clone(), project.clone()));
+        cx.subscribe_in(&canvas, window, Self::handle_canvas_event)
+            .detach();
+        let canvas_minimap =
+            cx.new(|cx| CanvasMinimap::new(weak_handle.clone(), canvas.clone(), cx));
 
-        cx.emit(Event::PaneAdded(center_pane.clone()));
+        window.focus(&main_pane.focus_handle(cx), cx);
+
+        cx.emit(Event::PaneAdded(main_pane.clone()));
 
         let any_window_handle = window.window_handle();
         app_state.workspace_store.update(cx, |store, _| {
@@ -1838,7 +1797,7 @@ impl Workspace {
             .flatten()
             .map(|mw| mw.downgrade());
         let status_bar = cx.new(|cx| {
-            let mut status_bar = StatusBar::new(&center_pane, multi_workspace.clone(), window, cx);
+            let mut status_bar = StatusBar::new(&main_pane, multi_workspace.clone(), window, cx);
             status_bar.add_left_item(left_dock_buttons, window, cx);
             status_bar
         });
@@ -1924,19 +1883,17 @@ impl Workspace {
             this.show_initial_notifications(cx);
         });
 
-        let center = PaneGroup::new(center_pane.clone());
-
         Workspace {
             weak_self: weak_handle.clone(),
             zoomed: None,
             zoomed_position: None,
-            maximized_pane: None,
             previous_dock_drag_coordinates: None,
-            center,
-            panes: vec![center_pane.clone()],
+            canvas,
+            canvas_minimap,
+            panes: vec![main_pane.clone()],
             panes_by_item: Default::default(),
-            active_pane: center_pane.clone(),
-            last_active_center_pane: Some(center_pane.downgrade()),
+            active_pane: main_pane.clone(),
+            main_pane,
             status_bar,
             modal_layer,
             toast_layer,
@@ -1959,6 +1916,7 @@ impl Workspace {
             database_id: workspace_id,
             app_state,
             _schedule_serialize_workspace: None,
+            _schedule_serialize_canvas: None,
             _serialize_workspace_task: None,
             worktree_trust_prompt_check: None,
             _schedule_serialize_ssh_paths: None,
@@ -1967,7 +1925,6 @@ impl Workspace {
             workspace_actions: Default::default(),
             // This data will be incorrect, but it will be overwritten by the time it needs to be used.
             bounds: Default::default(),
-            centered_layout: false,
             bounds_save_task_queued: None,
             on_prompt_for_new_path: None,
             on_prompt_for_open_path: None,
@@ -2107,11 +2064,6 @@ impl Workspace {
             let all_paths_resolved = project_paths.iter().all(|(_, path)| path.is_some());
 
             let (window, workspace, opening_items) = if let Some(window) = window_to_replace {
-                let centered_layout = serialized_workspace
-                    .as_ref()
-                    .map(|w| w.centered_layout)
-                    .unwrap_or(false);
-
                 let (workspace, opening_items) =
                     window.update(cx, |multi_workspace, window, cx| {
                         let workspace = cx.new(|cx| {
@@ -2122,8 +2074,6 @@ impl Workspace {
                                 window,
                                 cx,
                             );
-
-                            workspace.centered_layout = centered_layout;
 
                             // Call init callback to add items before window renders
                             if let Some(init) = init {
@@ -2177,10 +2127,6 @@ impl Workspace {
                 // Use the serialized workspace to construct the new window
                 let mut options = cx.update(|cx| (app_state.build_window_options)(display, cx));
                 options.window_bounds = window_bounds;
-                let centered_layout = serialized_workspace
-                    .as_ref()
-                    .map(|w| w.centered_layout)
-                    .unwrap_or(false);
                 open_workspace_window(
                     options,
                     move |window, cx| {
@@ -2191,7 +2137,6 @@ impl Workspace {
                             window,
                             cx,
                         );
-                        workspace.centered_layout = centered_layout;
                         if let Some(init) = init {
                             init(&mut workspace, window, cx);
                         }
@@ -2523,19 +2468,16 @@ impl Workspace {
                 return None;
             }
             let flex = flex.max(0.001);
-            let center_column_count = self.center_full_height_column_count();
             let opposite = self.opposite_dock_panel_and_size_state(position, window, cx);
             if let Some(opposite_flex) = opposite.as_ref().and_then(|(_, s)| s.flex) {
-                let total_flex = flex + center_column_count + opposite_flex;
+                let total_flex = flex + CENTER_FLEX + opposite_flex;
                 return Some((flex / total_flex * workspace_width).max(RESIZE_HANDLE_SIZE));
             } else {
                 let opposite_fixed = opposite
                     .map(|(panel, s)| s.size.unwrap_or_else(|| panel.default_size(window, cx)))
                     .unwrap_or_default();
                 let available = (workspace_width - opposite_fixed).max(RESIZE_HANDLE_SIZE);
-                return Some(
-                    (flex / (flex + center_column_count) * available).max(RESIZE_HANDLE_SIZE),
-                );
+                return Some((flex / (flex + CENTER_FLEX) * available).max(RESIZE_HANDLE_SIZE));
             }
         }
 
@@ -2558,18 +2500,17 @@ impl Workspace {
             return None;
         }
 
-        let center_column_count = self.center_full_height_column_count();
         let opposite = self.opposite_dock_panel_and_size_state(position, window, cx);
         if let Some(opposite_flex) = opposite.as_ref().and_then(|(_, s)| s.flex) {
             let size = size.clamp(px(0.), workspace_width - px(1.));
-            Some((size * (center_column_count + opposite_flex) / (workspace_width - size)).max(0.0))
+            Some((size * (CENTER_FLEX + opposite_flex) / (workspace_width - size)).max(0.0))
         } else {
             let opposite_width = opposite
                 .map(|(panel, s)| s.size.unwrap_or_else(|| panel.default_size(window, cx)))
                 .unwrap_or_default();
             let available = (workspace_width - opposite_width).max(RESIZE_HANDLE_SIZE);
             let remaining = (available - size).max(px(1.));
-            Some((size * center_column_count / remaining).max(0.0))
+            Some((size * CENTER_FLEX / remaining).max(0.0))
         }
     }
 
@@ -2593,10 +2534,6 @@ impl Workspace {
             size_state.flex = Some(DEFAULT_PANEL_FLEX);
         }
         Some((panel.clone(), size_state))
-    }
-
-    fn center_full_height_column_count(&self) -> f32 {
-        self.center.full_height_column_count().max(1) as f32
     }
 
     pub fn is_edited(&self) -> bool {
@@ -2727,7 +2664,7 @@ impl Workspace {
             let item_map: HashMap<EntityId, &Box<dyn ItemHandle>> =
                 pane.items().map(|item| (item.item_id(), item)).collect();
             for entry in pane.activation_history() {
-                if entry.timestamp > recent_timestamp
+                if entry.timestamp >= recent_timestamp
                     && let Some(&item) = item_map.get(&entry.entity_id)
                     && let Some(typed_item) = item.act_as::<T>(cx)
                 {
@@ -2746,45 +2683,54 @@ impl Workspace {
         let mut abs_paths_opened: HashMap<PathBuf, HashSet<ProjectPath>> = HashMap::default();
         let mut history: HashMap<ProjectPath, (Option<PathBuf>, usize)> = HashMap::default();
 
-        for pane in &self.panes {
-            let pane = pane.read(cx);
-
-            pane.nav_history()
-                .for_each_entry(cx, &mut |entry, (project_path, fs_path)| {
-                    if let Some(fs_path) = &fs_path {
-                        abs_paths_opened
-                            .entry(fs_path.clone())
-                            .or_default()
-                            .insert(project_path.clone());
-                    }
-                    let timestamp = entry.timestamp;
-                    match history.entry(project_path) {
-                        hash_map::Entry::Occupied(mut entry) => {
-                            let (_, old_timestamp) = entry.get();
-                            if &timestamp > old_timestamp {
-                                entry.insert((fs_path, timestamp));
-                            }
-                        }
-                        hash_map::Entry::Vacant(entry) => {
-                            entry.insert((fs_path, timestamp));
-                        }
-                    }
-                });
-
-            if let Some(item) = pane.active_item()
-                && let Some(project_path) = item.project_path(cx)
-            {
-                let fs_path = self.project.read(cx).absolute_path(&project_path, cx);
-
+        self.main_pane.read(cx).nav_history().for_each_entry(
+            cx,
+            &mut |entry, (project_path, fs_path)| {
                 if let Some(fs_path) = &fs_path {
                     abs_paths_opened
                         .entry(fs_path.clone())
                         .or_default()
                         .insert(project_path.clone());
                 }
+                let timestamp = entry.timestamp;
+                match history.entry(project_path) {
+                    hash_map::Entry::Occupied(mut entry) => {
+                        let (_, old_timestamp) = entry.get();
+                        if &timestamp > old_timestamp {
+                            entry.insert((fs_path, timestamp));
+                        }
+                    }
+                    hash_map::Entry::Vacant(entry) => {
+                        entry.insert((fs_path, timestamp));
+                    }
+                }
+            },
+        );
 
-                history.insert(project_path, (fs_path, usize::MAX));
+        // The windows on the canvas count as recent too, by when they were last active.
+        for pane in &self.panes {
+            let Some(item) = pane.read(cx).active_item() else {
+                continue;
+            };
+            let Some(project_path) = item.project_path(cx) else {
+                continue;
+            };
+            let fs_path = self.project.read(cx).absolute_path(&project_path, cx);
+            if let Some(fs_path) = &fs_path {
+                abs_paths_opened
+                    .entry(fs_path.clone())
+                    .or_default()
+                    .insert(project_path.clone());
             }
+
+            let timestamp = if *pane == self.active_pane {
+                usize::MAX
+            } else {
+                let last_activation = pane.read(cx).activation_history().last();
+                last_activation.map_or(0, |entry| entry.timestamp)
+            };
+            let (_, latest_timestamp) = history.entry(project_path).or_insert((fs_path, timestamp));
+            *latest_timestamp = timestamp.max(*latest_timestamp);
         }
 
         let mut recent_history = history
@@ -2835,9 +2781,8 @@ impl Workspace {
     }
 
     pub fn clear_navigation_history(&mut self, window: &mut Window, cx: &mut Context<Workspace>) {
-        for pane in &self.panes {
-            pane.update(cx, |pane, cx| pane.nav_history_mut().clear(cx));
-        }
+        self.main_pane
+            .update(cx, |pane, cx| pane.nav_history_mut().clear(cx));
         self.persisted_recent_navigation_history.clear();
         self.last_active_project_path = None;
         self.serialize_workspace(window, cx);
@@ -2990,29 +2935,20 @@ impl Workspace {
 
     fn navigate_history(
         &mut self,
-        pane: WeakEntity<Pane>,
         mode: NavigationMode,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Task<Result<()>> {
-        self.navigate_history_impl(
-            pane,
-            mode,
-            window,
-            &mut |history, cx| history.pop(mode, cx),
-            cx,
-        )
+        self.navigate_history_impl(mode, window, &mut |history, cx| history.pop(mode, cx), cx)
     }
 
-    fn navigate_tag_history(
+    pub(crate) fn navigate_tag_history(
         &mut self,
-        pane: WeakEntity<Pane>,
         mode: TagNavigationMode,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Task<Result<()>> {
         self.navigate_history_impl(
-            pane,
             NavigationMode::Normal,
             window,
             &mut |history, _cx| history.pop_tag(mode),
@@ -3022,150 +2958,201 @@ impl Workspace {
 
     fn navigate_history_impl(
         &mut self,
-        pane: WeakEntity<Pane>,
         mode: NavigationMode,
         window: &mut Window,
-        cb: &mut dyn FnMut(&mut NavHistory, &mut App) -> Option<NavigationEntry>,
+        pop_entry: &mut dyn FnMut(&mut NavHistory, &mut App) -> Option<NavigationEntry>,
         cx: &mut Context<Workspace>,
     ) -> Task<Result<()>> {
-        let to_load = if let Some(pane) = pane.upgrade() {
-            pane.update(cx, |pane, cx| {
-                window.focus(&pane.focus_handle(cx), cx);
-                loop {
-                    // Retrieve the weak item handle from the history.
-                    let entry = cb(pane.nav_history_mut(), cx)?;
-
-                    // If the item is still present in this pane, then activate it.
-                    if let Some(index) = entry
-                        .item
-                        .upgrade()
-                        .and_then(|v| pane.index_for_item(v.as_ref()))
-                    {
-                        let prev_active_item_index = pane.active_item_index();
-                        pane.nav_history_mut().set_mode(mode);
-                        pane.activate_item(index, true, true, window, cx);
-                        pane.nav_history_mut().set_mode(NavigationMode::Normal);
-
-                        let mut navigated = prev_active_item_index != pane.active_item_index();
-                        if let Some(data) = entry.data {
-                            navigated |= pane.active_item()?.navigate(data, window, cx);
-                        }
-
-                        if navigated {
-                            break None;
-                        }
-                    } else {
-                        // If the item is no longer present in this pane, then retrieve its
-                        // path info in order to reopen it.
-                        if let Some((project_path, abs_path)) =
-                            pane.nav_history().path_for_item(entry.item.id())
-                        {
-                            break Some((project_path, abs_path, entry));
-                        }
-                    }
+        let (project_path, abs_path, entry) = loop {
+            let entry = self
+                .main_pane
+                .update(cx, |pane, cx| pop_entry(pane.nav_history_mut(), cx));
+            let Some(entry) = entry else {
+                if self.active_pane.read(cx).active_item().is_some() {
+                    window.focus(&self.active_pane.focus_handle(cx), cx);
                 }
-            })
-        } else {
-            None
+                return Task::ready(Ok(()));
+            };
+
+            // If the item is still open, then activate it.
+            let open_item = entry.item.upgrade().and_then(|item| {
+                self.panes.iter().find_map(|pane| {
+                    let index = pane.read(cx).index_for_item(item.as_ref())?;
+                    Some((pane.clone(), index, item.item_id()))
+                })
+            });
+            if let Some((pane, index, item_id)) = open_item {
+                let previous_item_id = self.active_item(cx).map(|item| item.item_id());
+                self.start_navigating_to(&pane, Some(item_id), mode, window, cx);
+                pane.update(cx, |pane, cx| {
+                    pane.activate_item(index, true, true, window, cx);
+                });
+                self.set_navigation_mode(NavigationMode::Normal, cx);
+
+                let active_item = self.active_item(cx);
+                let mut navigated =
+                    previous_item_id != active_item.as_ref().map(|item| item.item_id());
+                if let Some(data) = entry.data
+                    && let Some(active_item) = active_item
+                {
+                    navigated |= active_item.navigate(data, window, cx);
+                }
+                if navigated {
+                    return Task::ready(Ok(()));
+                }
+            } else {
+                // If the item is no longer open, then retrieve its path info in order to reopen it.
+                let path = self
+                    .main_pane
+                    .read(cx)
+                    .nav_history()
+                    .path_for_item(entry.item.id());
+                if let Some((project_path, abs_path)) = path {
+                    break (project_path, abs_path, entry);
+                }
+            }
         };
 
-        if let Some((project_path, abs_path, entry)) = to_load {
-            // If the item was no longer present, then load it again from its previous path, first try the local path
-            let open_by_project_path = self.load_path(project_path.clone(), window, cx);
-
-            cx.spawn_in(window, async move  |workspace, cx| {
-                let open_by_project_path = open_by_project_path.await;
-                let mut navigated = false;
-                match open_by_project_path
-                    .with_context(|| format!("Navigating to {project_path:?}"))
-                {
-                    Ok((project_entry_id, build_item)) => {
-                        let prev_active_item_id = pane.update(cx, |pane, _| {
-                            pane.nav_history_mut().set_mode(mode);
-                            pane.active_item().map(|p| p.item_id())
-                        })?;
-
-                        pane.update_in(cx, |pane, window, cx| {
-                            let item = pane.open_item(
+        // First try the path in the project.
+        let open_by_project_path = self.load_path(project_path.clone(), window, cx);
+        cx.spawn_in(window, async move |workspace, cx| {
+            let open_by_project_path = open_by_project_path.await;
+            let mut navigated = false;
+            match open_by_project_path.with_context(|| format!("Navigating to {project_path:?}")) {
+                Ok((project_entry_id, build_item)) => {
+                    workspace.update_in(cx, |workspace, window, cx| {
+                        let previous_item_id =
+                            workspace.active_item(cx).map(|item| item.item_id());
+                        let pane = workspace.pane_to_open_file_in(
+                            project_entry_id,
+                            &project_path,
+                            entry.is_preview,
+                            WindowPlacement::default(),
+                            window,
+                            cx,
+                        );
+                        workspace.start_navigating_to(&pane, None, mode, window, cx);
+                        let item = pane.update(cx, |pane, cx| {
+                            pane.open_item(
                                 project_entry_id,
                                 project_path,
                                 true,
                                 entry.is_preview,
                                 true,
                                 None,
-                                window, cx,
+                                window,
+                                cx,
                                 build_item,
-                            );
-                            navigated |= Some(item.item_id()) != prev_active_item_id;
-                            pane.nav_history_mut().set_mode(NavigationMode::Normal);
-                            if let Some(data) = entry.data {
-                                navigated |= item.navigate(data, window, cx);
+                            )
+                        });
+                        workspace.set_navigation_mode(NavigationMode::Normal, cx);
+                        navigated |= Some(item.item_id()) != previous_item_id;
+                        if let Some(data) = entry.data {
+                            navigated |= item.navigate(data, window, cx);
+                        }
+                    })?;
+                }
+                Err(open_by_project_path_error) => {
+                    // Fall back to opening by abs path, in case an external file was opened and closed,
+                    // and its worktree is now dropped
+                    if let Some(abs_path) = abs_path {
+                        let (previous_item_id, open_by_abs_path) =
+                            workspace.update_in(cx, |workspace, window, cx| {
+                                workspace.set_navigation_mode(mode, cx);
+                                let previous_item_id =
+                                    workspace.active_item(cx).map(|item| item.item_id());
+                                let options = OpenOptions {
+                                    visible: Some(OpenVisible::None),
+                                    ..Default::default()
+                                };
+                                let open_task =
+                                    workspace.open_abs_path(abs_path.clone(), options, window, cx);
+                                (previous_item_id, open_task)
+                            })?;
+                        let opened = open_by_abs_path
+                            .await
+                            .with_context(|| format!("Navigating to {abs_path:?}"));
+                        workspace.update_in(cx, |workspace, window, cx| {
+                            workspace.set_navigation_mode(NavigationMode::Normal, cx);
+                            match opened {
+                                Ok(item) => {
+                                    navigated |= Some(item.item_id()) != previous_item_id;
+                                    if let Some(data) = entry.data {
+                                        navigated |= item.navigate(data, window, cx);
+                                    }
+                                }
+                                Err(open_by_abs_path_error) => {
+                                    log::error!(
+                                        "Failed to navigate history: {open_by_project_path_error:#} and {open_by_abs_path_error:#}"
+                                    );
+                                }
                             }
                         })?;
                     }
-                    Err(open_by_project_path_e) => {
-                        // Fall back to opening by abs path, in case an external file was opened and closed,
-                        // and its worktree is now dropped
-                        if let Some(abs_path) = abs_path {
-                            let prev_active_item_id = pane.update(cx, |pane, _| {
-                                pane.nav_history_mut().set_mode(mode);
-                                pane.active_item().map(|p| p.item_id())
-                            })?;
-                            let open_by_abs_path = workspace.update_in(cx, |workspace, window, cx| {
-                                workspace.open_abs_path(abs_path.clone(), OpenOptions { visible: Some(OpenVisible::None), ..Default::default() }, window, cx)
-                            })?;
-                            match open_by_abs_path
-                                .await
-                                .with_context(|| format!("Navigating to {abs_path:?}"))
-                            {
-                                Ok(item) => {
-                                    pane.update_in(cx, |pane, window, cx| {
-                                        navigated |= Some(item.item_id()) != prev_active_item_id;
-                                        pane.nav_history_mut().set_mode(NavigationMode::Normal);
-                                        if let Some(data) = entry.data {
-                                            navigated |= item.navigate(data, window, cx);
-                                        }
-                                    })?;
-                                }
-                                Err(open_by_abs_path_e) => {
-                                    log::error!("Failed to navigate history: {open_by_project_path_e:#} and {open_by_abs_path_e:#}");
-                                }
-                            }
-                        }
-                    }
                 }
+            }
 
-                if !navigated {
-                    workspace
-                        .update_in(cx, |workspace, window, cx| {
-                            Self::navigate_history(workspace, pane, mode, window, cx)
-                        })?
-                        .await?;
-                }
+            if !navigated {
+                workspace
+                    .update_in(cx, |workspace, window, cx| {
+                        workspace.navigate_history(mode, window, cx)
+                    })?
+                    .await?;
+            }
 
-                Ok(())
-            })
-        } else {
-            Task::ready(Ok(()))
+            Ok(())
+        })
+    }
+
+    fn set_navigation_mode(&self, mode: NavigationMode, cx: &mut Context<Self>) {
+        self.main_pane
+            .update(cx, |pane, _| pane.nav_history_mut().set_mode(mode));
+    }
+
+    /// Records where the user is in the history that `mode` implies, before an item is activated
+    /// in a pane.
+    fn start_navigating_to(
+        &mut self,
+        pane: &Entity<Pane>,
+        item_id: Option<EntityId>,
+        mode: NavigationMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let previous_item = self.active_item(cx);
+        let leaves_item = previous_item
+            .as_ref()
+            .is_some_and(|previous_item| Some(previous_item.item_id()) != item_id);
+        self.set_navigation_mode(mode, cx);
+        if *pane != self.active_pane {
+            self.set_active_pane(pane, window, cx);
+        } else if leaves_item
+            && *pane != self.main_pane
+            && let Some(previous_item) = previous_item
+        {
+            previous_item.deactivated(window, cx);
+        }
+        // To a window it looks like its only item was active before, but what the user is leaving
+        // has been recorded already.
+        if leaves_item && *pane != self.main_pane {
+            self.set_navigation_mode(NavigationMode::Disabled, cx);
         }
     }
 
     pub fn go_back(
         &mut self,
-        pane: WeakEntity<Pane>,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Task<Result<()>> {
-        self.navigate_history(pane, NavigationMode::GoingBack, window, cx)
+        self.navigate_history(NavigationMode::GoingBack, window, cx)
     }
 
     pub fn go_forward(
         &mut self,
-        pane: WeakEntity<Pane>,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Task<Result<()>> {
-        self.navigate_history(pane, NavigationMode::GoingForward, window, cx)
+        self.navigate_history(NavigationMode::GoingForward, window, cx)
     }
 
     pub fn reopen_closed_item(
@@ -3173,12 +3160,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Task<Result<()>> {
-        self.navigate_history(
-            self.active_pane().downgrade(),
-            NavigationMode::ReopeningClosedItem,
-            window,
-            cx,
-        )
+        self.navigate_history(NavigationMode::ReopeningClosedItem, window, cx)
     }
 
     pub fn client(&self) -> &Arc<Client> {
@@ -3800,7 +3782,6 @@ impl Workspace {
         &mut self,
         mut abs_paths: Vec<PathBuf>,
         options: OpenOptions,
-        pane: Option<WeakEntity<Pane>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Vec<Option<anyhow::Result<Box<dyn ItemHandle>>>>> {
@@ -3859,7 +3840,6 @@ impl Workspace {
                 let workspace = workspace.clone();
                 let abs_path: Arc<Path> = SanitizedPath::new(&abs_path).as_path().into();
                 let fs = fs.clone();
-                let pane = pane.clone();
                 let task = cx.spawn(async move |cx| {
                     let (worktree, project_path) = project_path?;
                     let (entry_is_directory, worktree_is_local) =
@@ -3887,7 +3867,6 @@ impl Workspace {
                                 .update_in(cx, |workspace, window, cx| {
                                     workspace.open_path(
                                         project_path,
-                                        pane,
                                         options.focus.unwrap_or(true),
                                         window,
                                         cx,
@@ -4004,7 +3983,7 @@ impl Workspace {
     ) -> Task<anyhow::Result<Box<dyn ItemHandle>>> {
         match path {
             ResolvedPath::ProjectPath { project_path, .. } => {
-                self.open_path(project_path, None, true, window, cx)
+                self.open_path(project_path, true, window, cx)
             }
             ResolvedPath::AbsPath { path, .. } => self.open_abs_path(
                 PathBuf::from(path),
@@ -4046,7 +4025,6 @@ impl Workspace {
                                 visible: Some(OpenVisible::All),
                                 ..Default::default()
                             },
-                            None,
                             window,
                             cx,
                         )
@@ -4197,80 +4175,16 @@ impl Workspace {
         }
     }
 
-    /// Closes the active item, along with every other item for the same file,
-    /// across all panes.
-    ///
-    /// Items are matched across panes by `single_file_project_path`, so only
-    /// items that stand for a single file are closed together.
-    /// Any other item, such as a multibuffer, whose project path is just the
-    /// file under its cursor, is closed on its own in the active pane.
-    pub fn close_item_in_all_panes(
-        &mut self,
-        action: &CloseItemInAllPanes,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(active_item) = self.active_pane().read(cx).active_item() else {
-            return;
-        };
-
-        let save_intent = action.save_intent.unwrap_or(SaveIntent::Close);
-        let close_pinned = action.close_pinned;
-
-        if let Some(project_path) = active_item.single_file_project_path(cx) {
-            self.close_items_with_project_path(
-                &project_path,
-                save_intent,
-                close_pinned,
-                window,
-                cx,
-            );
-        } else if close_pinned || !self.active_pane().read(cx).is_active_item_pinned() {
-            let item_id = active_item.item_id();
-            self.active_pane().update(cx, |pane, cx| {
-                pane.close_item_by_id(item_id, save_intent, window, cx)
-                    .detach_and_log_err(cx);
-            });
-        }
-    }
-
-    /// Closes all items with the given project path across all panes.
-    pub fn close_items_with_project_path(
-        &mut self,
-        project_path: &ProjectPath,
-        save_intent: SaveIntent,
-        close_pinned: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let panes = self.panes().to_vec();
-        for pane in panes {
-            pane.update(cx, |pane, cx| {
-                pane.close_items_for_project_path(
-                    project_path,
-                    save_intent,
-                    close_pinned,
-                    window,
-                    cx,
-                )
-                .detach_and_log_err(cx);
-            });
-        }
-    }
-
     fn close_all_internal(
         &mut self,
-        retain_active_pane: bool,
+        retain_active_item: bool,
         save_intent: SaveIntent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Task<Result<()>>> {
-        let current_pane = self.active_pane();
-
-        let mut tasks = Vec::new();
-
-        if retain_active_pane {
-            let current_pane_close = current_pane.update(cx, |pane, cx| {
+        let main_pane_is_active = self.active_pane == self.main_pane;
+        let close_tabs = self.main_pane.update(cx, |pane, cx| {
+            if retain_active_item && main_pane_is_active {
                 pane.close_other_items(
                     &CloseOtherItems {
                         save_intent: None,
@@ -4280,17 +4194,7 @@ impl Workspace {
                     window,
                     cx,
                 )
-            });
-
-            tasks.push(current_pane_close);
-        }
-
-        for pane in self.panes() {
-            if retain_active_pane && pane.entity_id() == current_pane.entity_id() {
-                continue;
-            }
-
-            let close_pane_items = pane.update(cx, |pane: &mut Pane, cx| {
+            } else {
                 pane.close_all_items(
                     &CloseAllItems {
                         save_intent: Some(save_intent),
@@ -4299,21 +4203,70 @@ impl Workspace {
                     window,
                     cx,
                 )
-            });
+            }
+        });
+        let windows = self
+            .canvas
+            .read(cx)
+            .windows()
+            .iter()
+            .filter(|pane| !retain_active_item || **pane != self.active_pane)
+            .cloned()
+            .collect();
+        let close_windows = self.close_windows(windows, save_intent, window, cx);
+        Some(cx.spawn_in(window, async move |_, _| {
+            close_tabs.await?;
+            close_windows.await
+        }))
+    }
 
-            tasks.push(close_pane_items)
-        }
-
-        if tasks.is_empty() {
-            None
-        } else {
-            Some(cx.spawn_in(window, async move |_, _| {
-                for task in tasks {
-                    task.await?
+    /// Closes windows on the canvas, and asks at most once whether to save their files.
+    fn close_windows(
+        &mut self,
+        mut windows: Vec<Entity<Pane>>,
+        mut save_intent: SaveIntent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<()>> {
+        // Close the active window last, so that the others don't become active in between.
+        windows.sort_by_key(|pane| *pane == self.active_pane);
+        cx.spawn_in(window, async move |workspace, cx| {
+            if save_intent == SaveIntent::Close {
+                let dirty_items = workspace.read_with(cx, |workspace, cx| {
+                    windows
+                        .iter()
+                        .flat_map(|pane| pane.read(cx).items())
+                        .filter(|item| {
+                            item.is_dirty(cx)
+                                && !Pane::skip_save_on_close(item.as_ref(), workspace, cx)
+                        })
+                        .map(|item| item.boxed_clone())
+                        .collect::<Vec<_>>()
+                })?;
+                if dirty_items.len() > 1 {
+                    let answer =
+                        cx.update(|window, cx| Pane::prompt_to_save(&dirty_items, window, cx))?;
+                    match answer.await {
+                        Some(intent) => save_intent = intent,
+                        None => return Ok(()),
+                    }
                 }
-                Ok(())
-            }))
-        }
+            }
+            for pane in windows {
+                pane.update_in(cx, |pane, window, cx| {
+                    pane.close_all_items(
+                        &CloseAllItems {
+                            save_intent: Some(save_intent),
+                            close_pinned: true,
+                        },
+                        window,
+                        cx,
+                    )
+                })?
+                .await?;
+            }
+            Ok(())
+        })
     }
 
     pub fn is_dock_at_position_open(&self, position: DockPosition, cx: &mut Context<Self>) -> bool {
@@ -4424,11 +4377,15 @@ impl Workspace {
     }
 
     pub fn focus_center_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(item) = self.active_item(cx) {
-            item.item_focus_handle(cx).focus(window, cx);
-        } else {
-            log::error!("Could not find a focus target when switching focus to the center panes",);
-        }
+        let focus_handle = match self.active_item(cx) {
+            Some(item) => item.item_focus_handle(cx),
+            None => self
+                .canvas
+                .read(cx)
+                .welcome_focus_handle(cx)
+                .unwrap_or_else(|| self.active_pane.focus_handle(cx)),
+        };
+        window.focus(&focus_handle, cx);
     }
 
     /// Focus or unfocus the given panel type, depending on the given callback.
@@ -4578,80 +4535,88 @@ impl Workspace {
         cx.notify();
     }
 
-    fn add_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<Pane> {
+    fn add_window(
+        &mut self,
+        placement: WindowPlacement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<Pane> {
+        let pane = self.build_window(window, cx);
+        self.canvas.update(cx, |canvas, cx| {
+            canvas.add_window(pane.clone(), placement, cx);
+        });
+        pane
+    }
+
+    /// Creates a window that still has to be put on the canvas.
+    fn build_window(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<Pane> {
         let pane = cx.new(|cx| {
             let mut pane = Pane::new(
                 self.weak_handle(),
                 self.project.clone(),
                 self.pane_history_timestamp.clone(),
-                None,
-                NewFile.boxed_clone(),
-                true,
+                PaneRole::CanvasWindow,
                 window,
                 cx,
             );
-            pane.set_can_split(Some(Arc::new(|_, _, _, _| true)));
+            pane.share_history_with(self.main_pane.read(cx));
             pane
         });
         cx.subscribe_in(&pane, window, Self::handle_pane_event)
             .detach();
         self.panes.push(pane.clone());
-
-        window.focus(&pane.focus_handle(cx), cx);
-
         cx.emit(Event::PaneAdded(pane.clone()));
         pane
     }
 
-    pub fn add_item_to_center(
-        &mut self,
-        item: Box<dyn ItemHandle>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if let Some(center_pane) = self.last_active_center_pane.clone() {
-            if let Some(center_pane) = center_pane.upgrade() {
-                center_pane.update(cx, |pane, cx| {
-                    pane.add_item(item, true, true, None, window, cx)
-                });
-                true
-            } else {
-                false
-            }
-        } else {
-            false
-        }
-    }
-
-    pub fn add_item_to_active_pane(
+    /// Opens an item where it belongs: files in a window on the canvas, and anything else in a tab.
+    pub fn open_item(
         &mut self,
         item: Box<dyn ItemHandle>,
         destination_index: Option<usize>,
         focus_item: bool,
         window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.add_item(
-            self.active_pane.clone(),
+        cx: &mut Context<Self>,
+    ) -> Entity<Pane> {
+        self.place_item(
             item,
             destination_index,
-            false,
+            WindowPlacement::default(),
+            true,
             focus_item,
             window,
             cx,
         )
     }
 
-    pub fn add_item(
+    /// Opens an item in a window against a side of the active one if it's a file, and else in a tab.
+    pub fn open_item_beside(
         &mut self,
-        pane: Entity<Pane>,
+        item: Box<dyn ItemHandle>,
+        direction: SplitDirection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<Pane> {
+        let placement = WindowPlacement::Beside(direction);
+        self.place_item(item, None, placement, true, true, window, cx)
+    }
+
+    fn place_item(
+        &mut self,
         item: Box<dyn ItemHandle>,
         destination_index: Option<usize>,
+        placement: WindowPlacement,
         activate_pane: bool,
         focus_item: bool,
         window: &mut Window,
-        cx: &mut App,
-    ) {
+        cx: &mut Context<Self>,
+    ) -> Entity<Pane> {
+        let pane = if item.shows_on_canvas(cx) {
+            self.window_for_item(item.as_ref(), cx)
+                .unwrap_or_else(|| self.add_window(placement, window, cx))
+        } else {
+            self.main_pane.clone()
+        };
         pane.update(cx, |pane, cx| {
             pane.add_item(
                 item,
@@ -4662,17 +4627,87 @@ impl Workspace {
                 cx,
             )
         });
+        self.set_active_pane(&pane, window, cx);
+        pane
     }
 
-    pub fn split_item(
+    /// The window that shows the same file as an item.
+    fn window_for_item(&self, item: &dyn ItemHandle, cx: &App) -> Option<Entity<Pane>> {
+        let windows = self.canvas.read(cx).windows();
+        if let Some(pane) = windows
+            .iter()
+            .find(|pane| pane.read(cx).index_for_item(item).is_some())
+        {
+            return Some(pane.clone());
+        }
+        if item.buffer_kind(cx) != ItemBufferKind::Singleton {
+            return None;
+        }
+        let entry_id = item.project_entry_ids(cx).first().copied();
+        self.window_for_file(entry_id, item.project_path(cx).as_ref()?, cx)
+    }
+
+    fn window_for_file(
+        &self,
+        entry_id: Option<ProjectEntryId>,
+        project_path: &ProjectPath,
+        cx: &App,
+    ) -> Option<Entity<Pane>> {
+        let windows = self.canvas.read(cx).windows();
+        let shows_file = |item: &Box<dyn ItemHandle>| {
+            if item.downcast::<InvalidItemView>().is_some() {
+                return item.project_path(cx).as_ref() == Some(project_path);
+            }
+            item.buffer_kind(cx) == ItemBufferKind::Singleton
+                && match entry_id {
+                    Some(entry_id) => item.project_entry_ids(cx).as_slice() == [entry_id],
+                    None => item.project_path(cx).as_ref() == Some(project_path),
+                }
+        };
+        windows
+            .iter()
+            .find(|pane| pane.read(cx).items().any(shows_file))
+            .cloned()
+    }
+
+    /// The window whose file is replaced by the next one that's opened as a preview.
+    fn preview_window(&self, cx: &App) -> Option<Entity<Pane>> {
+        let windows = self.canvas.read(cx).windows();
+        windows
+            .iter()
+            .rev()
+            .find(|pane| pane.read(cx).preview_item().is_some())
+            .cloned()
+    }
+
+    fn pane_to_open_file_in(
         &mut self,
-        split_direction: SplitDirection,
-        item: Box<dyn ItemHandle>,
+        entry_id: Option<ProjectEntryId>,
+        project_path: &ProjectPath,
+        allow_preview: bool,
+        placement: WindowPlacement,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
-        let new_pane = self.split_pane(self.active_pane.clone(), split_direction, window, cx);
-        self.add_item(new_pane, item, None, true, true, window, cx);
+    ) -> Entity<Pane> {
+        self.window_for_file(entry_id, project_path, cx)
+            .unwrap_or_else(|| self.window_for_new_file(allow_preview, placement, window, cx))
+    }
+
+    fn window_for_new_file(
+        &mut self,
+        allow_preview: bool,
+        placement: WindowPlacement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<Pane> {
+        if allow_preview && let Some(preview_window) = self.preview_window(cx) {
+            if !matches!(placement, WindowPlacement::Beside(_)) {
+                return preview_window;
+            }
+            // Whoever opens a file beside another one wants to see both.
+            preview_window.update(cx, |pane, cx| pane.set_preview_item_id(None, cx));
+        }
+        self.add_window(placement, window, cx)
     }
 
     pub fn open_abs_path(
@@ -4685,7 +4720,7 @@ impl Workspace {
         cx.spawn_in(window, async move |workspace, cx| {
             let open_paths_task_result = workspace
                 .update_in(cx, |workspace, window, cx| {
-                    workspace.open_paths(vec![abs_path.clone()], options, None, window, cx)
+                    workspace.open_paths(vec![abs_path.clone()], options, window, cx)
                 })
                 .with_context(|| format!("open abs path {abs_path:?} task spawn"))?
                 .await;
@@ -4706,130 +4741,208 @@ impl Workspace {
         })
     }
 
-    pub fn split_abs_path(
-        &mut self,
-        abs_path: PathBuf,
-        visible: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<anyhow::Result<Box<dyn ItemHandle>>> {
-        let project_path_task =
-            Workspace::project_path_for_path(self.project.clone(), &abs_path, visible, cx);
-        cx.spawn_in(window, async move |this, cx| {
-            let (_, path) = project_path_task.await?;
-            this.update_in(cx, |this, window, cx| this.split_path(path, window, cx))?
-                .await
-        })
-    }
-
-    /// Passing `None` for `pane` uses the default destination and honors
-    /// `reveal_if_open`. Passing a pane explicitly limits reuse and opening to
-    /// that pane.
+    /// Opens a file in a window on the canvas, or activates the window that already has it.
     pub fn open_path(
         &mut self,
         path: impl Into<ProjectPath>,
-        pane: Option<WeakEntity<Pane>>,
         focus_item: bool,
         window: &mut Window,
         cx: &mut App,
     ) -> Task<anyhow::Result<Box<dyn ItemHandle>>> {
-        self.open_path_preview(path, pane, focus_item, false, true, window, cx)
+        self.open_path_preview(path, focus_item, false, true, window, cx)
     }
 
     pub fn open_path_preview(
         &mut self,
         path: impl Into<ProjectPath>,
-        pane: Option<WeakEntity<Pane>>,
         focus_item: bool,
         allow_preview: bool,
         activate: bool,
         window: &mut Window,
         cx: &mut App,
     ) -> Task<anyhow::Result<Box<dyn ItemHandle>>> {
-        let reveal_if_open = pane.is_none() && WorkspaceSettings::get_global(cx).reveal_if_open;
-        let requested_pane = pane.unwrap_or_else(|| {
-            self.last_active_center_pane.clone().unwrap_or_else(|| {
-                self.panes
-                    .first()
-                    .expect("There must be an active pane")
-                    .downgrade()
-            })
-        });
+        let placement = WindowPlacement::default();
+        self.open_path_at(
+            path,
+            placement,
+            focus_item,
+            allow_preview,
+            activate,
+            window,
+            cx,
+        )
+    }
 
+    /// Opens a file in a window against a side of the active one.
+    pub fn open_path_beside(
+        &mut self,
+        path: impl Into<ProjectPath>,
+        direction: SplitDirection,
+        allow_preview: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Task<anyhow::Result<Box<dyn ItemHandle>>> {
+        let placement = WindowPlacement::Beside(direction);
+        self.open_path_at(path, placement, true, allow_preview, true, window, cx)
+    }
+
+    fn open_path_at(
+        &mut self,
+        path: impl Into<ProjectPath>,
+        placement: WindowPlacement,
+        focus_item: bool,
+        allow_preview: bool,
+        activate: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Task<anyhow::Result<Box<dyn ItemHandle>>> {
         let workspace = self.weak_self.clone();
         let project_path = path.into();
         let task = self.load_path(project_path.clone(), window, cx);
         window.spawn(cx, async move |cx| {
             let (project_entry_id, build_item) = task.await?;
-            let pane = if reveal_if_open {
-                workspace
-                    .read_with(cx, |workspace, cx| {
-                        workspace.pane_containing_project_item(
-                            &requested_pane,
-                            project_entry_id,
-                            &project_path,
-                            cx,
-                        )
-                    })
-                    .ok()
-                    .flatten()
-                    .map(|pane| pane.downgrade())
-                    .unwrap_or(requested_pane)
-            } else {
-                requested_pane
-            };
-
-            pane.update_in(cx, |pane, window, cx| {
-                pane.open_item(
+            workspace.update_in(cx, |workspace, window, cx| {
+                workspace.open_loaded_path(
                     project_entry_id,
                     project_path,
+                    placement,
                     focus_item,
                     allow_preview,
                     activate,
-                    None,
+                    build_item,
                     window,
                     cx,
-                    build_item,
                 )
             })
         })
     }
 
-    fn pane_containing_project_item(
-        &self,
-        requested_pane: &WeakEntity<Pane>,
+    fn open_loaded_path(
+        &mut self,
         project_entry_id: Option<ProjectEntryId>,
-        project_path: &ProjectPath,
-        cx: &App,
-    ) -> Option<Entity<Pane>> {
-        let pane_contains_project_item = |pane: &Entity<Pane>| {
-            pane.read(cx).items().any(|item| {
-                if item.buffer_kind(cx) != ItemBufferKind::Singleton {
-                    return false;
-                }
+        project_path: ProjectPath,
+        placement: WindowPlacement,
+        focus_item: bool,
+        allow_preview: bool,
+        activate: bool,
+        build_item: WorkspaceItemBuilder,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Box<dyn ItemHandle> {
+        let pane = self.pane_to_open_file_in(
+            project_entry_id,
+            &project_path,
+            allow_preview,
+            placement,
+            window,
+            cx,
+        );
+        let item = pane.update(cx, |pane, cx| {
+            pane.open_item(
+                project_entry_id,
+                project_path,
+                focus_item,
+                allow_preview,
+                activate,
+                None,
+                window,
+                cx,
+                build_item,
+            )
+        });
+        if activate {
+            self.set_active_pane(&pane, window, cx);
+        }
+        item
+    }
 
-                if let Some(project_entry_id) = project_entry_id {
-                    item.project_entry_ids(cx).as_slice() == [project_entry_id]
-                } else {
-                    item.project_path(cx).as_ref() == Some(project_path)
-                }
-            })
+    /// Opens a file that was dragged from the project panel.
+    pub(crate) fn open_dropped_entry(
+        &mut self,
+        entry_id: ProjectEntryId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let project = self.project.read(cx);
+        let Some(project_path) = project.path_for_entry(entry_id, cx) else {
+            return;
         };
-
-        let requested_pane = requested_pane.upgrade();
-        if let Some(requested_pane) = requested_pane.as_ref()
-            && pane_contains_project_item(requested_pane)
+        if project
+            .entry_for_path(&project_path, cx)
+            .is_some_and(|entry| entry.is_dir())
         {
-            return Some(requested_pane.clone());
+            return;
+        }
+        self.open_path(project_path, true, window, cx)
+            .detach_and_notify_err(self.weak_handle(), window, cx);
+    }
+
+    /// Opens files that were dragged from another application, and adds folders to the project.
+    pub(crate) fn open_dropped_paths(
+        &mut self,
+        paths: &ExternalPaths,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let project = self.project.clone();
+        let needs_wsl_translation = project.read(cx).is_via_wsl(cx);
+        if project.read(cx).is_via_remote_server() && !needs_wsl_translation {
+            self.show_error("Cannot drop local files on a remote SSH/Docker project", cx);
+            return;
         }
 
-        self.panes.iter().find_map(|pane| {
-            if requested_pane.as_ref() == Some(pane) || !pane_contains_project_item(pane) {
-                None
+        let paths = paths.paths().to_vec();
+        cx.spawn_in(window, async move |workspace, cx| {
+            let paths = if needs_wsl_translation {
+                let mut translated = Vec::with_capacity(paths.len());
+                for path in &paths {
+                    log::debug!("dropped Windows path {}", path.display());
+                    let translation = project
+                        .read_with(cx, |project, cx| project.try_windows_path_to_wsl(path, cx));
+                    match translation.await {
+                        Ok(wsl_path) => {
+                            log::debug!("translated to WSL path {}", wsl_path.display());
+                            translated.push(wsl_path);
+                        }
+                        Err(error) => log::warn!(
+                            "wslpath failed for {}: {error:#}, dropping this path",
+                            path.display()
+                        ),
+                    }
+                }
+                if translated.is_empty() && !paths.is_empty() {
+                    return workspace.update(cx, |workspace, cx| {
+                        workspace
+                            .show_error("Could not translate the dropped paths into WSL paths", cx);
+                    });
+                }
+                translated
             } else {
-                Some(pane.clone())
-            }
+                paths
+            };
+
+            let opened_items = workspace
+                .update_in(cx, |workspace, window, cx| {
+                    workspace.open_paths(
+                        paths,
+                        OpenOptions {
+                            visible: Some(OpenVisible::OnlyDirectories),
+                            ..Default::default()
+                        },
+                        window,
+                        cx,
+                    )
+                })?
+                .await;
+            workspace.update(cx, |workspace, cx| {
+                for item in opened_items.into_iter().flatten() {
+                    if let Err(error) = item {
+                        workspace.show_error(format!("Error: {error}"), cx);
+                    }
+                }
+            })
         })
+        .detach_and_log_err(cx);
     }
 
     fn is_link_source_trusted(&self, worktree_id: WorktreeId, cx: &mut App) -> Option<bool> {
@@ -4973,7 +5086,7 @@ impl Workspace {
         });
         if let Some(project_path) = project_path {
             let url_or_path = url_or_path.to_owned();
-            let task = self.open_path(project_path, None, true, window, cx);
+            let task = self.open_path(project_path, true, window, cx);
             (**cx)
                 .spawn(async move |cx| {
                     if task.await.is_err() {
@@ -4987,66 +5100,6 @@ impl Workspace {
         // Couldn't resolve as a file path - try opening as URL anyway
         // (the OS might be able to handle it)
         cx.open_url(url_or_path);
-    }
-
-    pub fn split_path(
-        &mut self,
-        path: impl Into<ProjectPath>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<anyhow::Result<Box<dyn ItemHandle>>> {
-        self.split_path_preview(path, false, None, window, cx)
-    }
-
-    pub fn split_path_preview(
-        &mut self,
-        path: impl Into<ProjectPath>,
-        allow_preview: bool,
-        split_direction: Option<SplitDirection>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<anyhow::Result<Box<dyn ItemHandle>>> {
-        let pane = self.last_active_center_pane.clone().unwrap_or_else(|| {
-            self.panes
-                .first()
-                .expect("There must be an active pane")
-                .downgrade()
-        });
-
-        if let Member::Pane(center_pane) = &self.center.root
-            && center_pane.read(cx).items_len() == 0
-        {
-            return self.open_path(path, Some(pane), true, window, cx);
-        }
-
-        let project_path = path.into();
-        let task = self.load_path(project_path.clone(), window, cx);
-        cx.spawn_in(window, async move |this, cx| {
-            let (project_entry_id, build_item) = task.await?;
-            this.update_in(cx, move |this, window, cx| -> Option<_> {
-                let pane = pane.upgrade()?;
-                let new_pane = this.split_pane(
-                    pane,
-                    split_direction.unwrap_or(SplitDirection::Right),
-                    window,
-                    cx,
-                );
-                new_pane.update(cx, |new_pane, cx| {
-                    Some(new_pane.open_item(
-                        project_entry_id,
-                        project_path,
-                        true,
-                        allow_preview,
-                        true,
-                        None,
-                        window,
-                        cx,
-                        build_item,
-                    ))
-                })
-            })
-            .map(|option| option.context("pane was dropped"))?
-        })
     }
 
     fn open_readme(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
@@ -5084,7 +5137,6 @@ impl Workspace {
                 candidates.push((path, metadata));
             }
         }
-        let pane = self.active_pane().downgrade();
         cx.spawn_in(window, async move |workspace, cx| {
             for (path, metadata) in candidates {
                 if !metadata.await.is_some_and(|metadata| metadata.is_file()) {
@@ -5096,7 +5148,6 @@ impl Workspace {
                         != settings::OnNewWindow::Readme
                         || workspace.items(cx).next().is_some()
                         || project.read(cx).worktree_for_id(worktree_id, cx).is_none()
-                        || pane.upgrade().is_none()
                     {
                         return None;
                     }
@@ -5120,16 +5171,18 @@ impl Workspace {
                         {
                             return;
                         }
-                        let Some(pane) = pane.upgrade() else {
-                            return;
-                        };
                         let focus_item = workspace.owns_window_chrome();
-                        pane.update(cx, |pane, cx| {
-                            pane.open_item(
-                                entry_id, path, focus_item, true, true, None, window, cx,
-                                build_item,
-                            );
-                        });
+                        workspace.open_loaded_path(
+                            entry_id,
+                            path,
+                            WindowPlacement::default(),
+                            focus_item,
+                            true,
+                            true,
+                            build_item,
+                            window,
+                            cx,
+                        );
                     })
                     .ok();
                 return;
@@ -5149,7 +5202,6 @@ impl Workspace {
 
     pub fn find_project_item<T>(
         &self,
-        pane: &Entity<Pane>,
         project_item: &Entity<T::Item>,
         cx: &App,
     ) -> Option<Entity<T>>
@@ -5161,26 +5213,19 @@ impl Workspace {
         let entry_id = project_item.entry_id(cx);
         let project_path = project_item.project_path(cx);
 
-        let mut item = None;
-        if let Some(entry_id) = entry_id {
-            item = pane.read(cx).item_for_entry(entry_id, cx);
-        }
-        if item.is_none()
-            && let Some(project_path) = project_path
-        {
-            item = pane.read(cx).item_for_path(project_path, cx);
-        }
-
-        item.and_then(|item| item.downcast::<T>())
+        self.panes.iter().find_map(|pane| {
+            let pane = pane.read(cx);
+            entry_id
+                .and_then(|entry_id| pane.item_for_entry(entry_id, cx))
+                .or_else(|| pane.item_for_path(project_path.clone()?, cx))?
+                .downcast::<T>()
+        })
     }
 
-    /// Passing `None` for `pane` uses the active pane as the default destination
-    /// and honors `reveal_if_open`. Passing a pane explicitly limits reuse and
-    /// opening to that pane.
     pub fn open_project_item<T>(
         &mut self,
-        pane: Option<Entity<Pane>>,
         project_item: Entity<T::Item>,
+        placement: WindowPlacement,
         activate_pane: bool,
         focus_item: bool,
         keep_old_preview: bool,
@@ -5191,75 +5236,55 @@ impl Workspace {
     where
         T: ProjectItem,
     {
-        let reveal_if_open = pane.is_none() && WorkspaceSettings::get_global(cx).reveal_if_open;
-        let requested_pane = pane.unwrap_or_else(|| self.active_pane.clone());
-        let existing_item = self
-            .find_project_item(&requested_pane, &project_item, cx)
-            .map(|item| (requested_pane.clone(), item))
-            .or_else(|| {
-                if reveal_if_open {
-                    self.panes.iter().find_map(|pane| {
-                        if pane == &requested_pane {
-                            None
-                        } else {
-                            self.find_project_item(pane, &project_item, cx)
-                                .map(|item| (pane.clone(), item))
-                        }
-                    })
-                } else {
-                    None
-                }
+        let existing_item = self.find_project_item::<T>(&project_item, cx);
+        if !keep_old_preview
+            && let Some(old_item) = self.active_pane.read(cx).active_item()
+            && existing_item.as_ref().map(|item| item.item_id()) != Some(old_item.item_id())
+        {
+            // switching to a different item, so unpreview old active item
+            self.active_pane.update(cx, |pane, _| {
+                pane.unpreview_item_if_preview(old_item.item_id());
             });
-        let pane = existing_item
-            .as_ref()
-            .map(|(pane, _)| pane.clone())
-            .unwrap_or(requested_pane);
-        let old_item_id = pane.read(cx).active_item().map(|item| item.item_id());
+        }
 
-        if let Some((_, item)) = existing_item {
-            if !keep_old_preview
-                && let Some(old_id) = old_item_id
-                && old_id != item.item_id()
-            {
-                // switching to a different item, so unpreview old active item
-                pane.update(cx, |pane, _| {
-                    pane.unpreview_item_if_preview(old_id);
-                });
-            }
-
+        if let Some(item) = existing_item {
             self.activate_item(&item, activate_pane, focus_item, window, cx);
             if !allow_new_preview {
-                pane.update(cx, |pane, _| {
-                    pane.unpreview_item_if_preview(item.item_id());
-                });
+                for pane in &self.panes {
+                    pane.update(cx, |pane, _| {
+                        pane.unpreview_item_if_preview(item.item_id());
+                    });
+                }
             }
             return item;
         }
 
-        let item = pane.update(cx, |pane, cx| {
-            cx.new(|cx| {
-                T::for_project_item(self.project().clone(), Some(pane), project_item, window, cx)
-            })
+        let project = self.project.clone();
+        let main_pane = self.main_pane.clone();
+        let item = main_pane.update(cx, |pane, cx| {
+            cx.new(|cx| T::for_project_item(project, Some(pane), project_item, window, cx))
         });
-        let mut destination_index = None;
+        let pane = if item.shows_on_canvas(cx) {
+            self.window_for_new_file(allow_new_preview, placement, window, cx)
+        } else {
+            main_pane
+        };
         pane.update(cx, |pane, cx| {
-            if !keep_old_preview && let Some(old_id) = old_item_id {
-                pane.unpreview_item_if_preview(old_id);
-            }
-            if allow_new_preview {
-                destination_index = pane.replace_preview_item_id(item.item_id(), window, cx);
-            }
+            let destination_index = if allow_new_preview {
+                pane.replace_preview_item_id(item.item_id(), window, cx)
+            } else {
+                None
+            };
+            pane.add_item(
+                Box::new(item.clone()),
+                activate_pane,
+                focus_item,
+                destination_index,
+                window,
+                cx,
+            );
         });
-
-        self.add_item(
-            pane,
-            Box::new(item.clone()),
-            destination_index,
-            activate_pane,
-            focus_item,
-            window,
-            cx,
-        );
+        self.set_active_pane(&pane, window, cx);
         item
     }
 
@@ -5269,20 +5294,50 @@ impl Workspace {
         activate_pane: bool,
         focus_item: bool,
         window: &mut Window,
-        cx: &mut App,
+        cx: &mut Context<Self>,
     ) -> bool {
-        let result = self.panes.iter().find_map(|pane| {
-            pane.read(cx)
-                .index_for_item(item)
-                .map(|ix| (pane.clone(), ix))
+        let open_item = self
+            .panes
+            .iter()
+            .find_map(|pane| Some((pane.clone(), pane.read(cx).index_for_item(item)?)));
+        let Some((pane, index)) = open_item else {
+            return false;
+        };
+        pane.update(cx, |pane, cx| {
+            pane.activate_item(index, activate_pane, focus_item, window, cx)
         });
-        if let Some((pane, ix)) = result {
-            pane.update(cx, |pane, cx| {
-                pane.activate_item(ix, activate_pane, focus_item, window, cx)
-            });
-            true
-        } else {
-            false
+        self.set_active_pane(&pane, window, cx);
+        true
+    }
+
+    /// Focuses a pane, and brings it into view if it's a window on the canvas.
+    fn activate_pane(&mut self, pane: &Entity<Pane>, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_active_pane(pane, window, cx);
+        self.canvas
+            .update(cx, |canvas, cx| canvas.reveal_window(pane, cx));
+        window.focus(&pane.focus_handle(cx), cx);
+    }
+
+    fn activate_alternate_file(
+        &mut self,
+        _: &AlternateFile,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let active_item_id = self.active_item(cx).map(|item| item.item_id());
+        let previous_item_id = self
+            .panes
+            .iter()
+            .flat_map(|pane| pane.read(cx).activation_history())
+            .filter(|entry| Some(entry.entity_id) != active_item_id)
+            .max_by_key(|entry| entry.timestamp)
+            .map(|entry| entry.entity_id);
+        let previous_item = self
+            .items(cx)
+            .find(|item| Some(item.item_id()) == previous_item_id)
+            .map(|item| item.boxed_clone());
+        if let Some(item) = previous_item {
+            self.activate_item(item.as_ref(), true, true, window, cx);
         }
     }
 
@@ -5292,94 +5347,46 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let panes = self.center.panes();
-        if let Some(pane) = panes.get(action.0).map(|p| (*p).clone()) {
-            window.focus(&pane.focus_handle(cx), cx);
-        } else {
-            self.split_and_clone(self.active_pane.clone(), SplitDirection::Right, window, cx)
-                .detach();
+        let windows = self.canvas.read(cx).windows_in_reading_order();
+        if let Some(pane) = windows.get(action.0) {
+            self.activate_pane(pane, window, cx);
         }
     }
 
-    fn move_item_to_pane_at_index(
-        &mut self,
-        action: &MoveItemToPane,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let panes = self.center.panes();
-        let destination = match panes.get(action.destination) {
-            Some(&destination) => destination.clone(),
-            None => {
-                if !action.clone && self.active_pane.read(cx).items_len() < 2 {
-                    return;
-                }
-                let direction = SplitDirection::Right;
-                let split_off_pane = self
-                    .find_pane_in_direction(direction, cx)
-                    .unwrap_or_else(|| self.active_pane.clone());
-                let new_pane = self.add_pane(window, cx);
-                self.center.split(&split_off_pane, &new_pane, direction);
-                new_pane
+    pub fn activate_next_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cycle_windows(1, window, cx);
+    }
+
+    pub fn activate_previous_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cycle_windows(-1, window, cx);
+    }
+
+    fn cycle_windows(&mut self, offset: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let windows = self.canvas.read(cx).windows_in_reading_order();
+        let index = windows.iter().position(|pane| *pane == self.active_pane);
+        let pane = match index {
+            Some(index) => {
+                let index = (index as isize + offset).rem_euclid(windows.len() as isize);
+                windows.get(index as usize).cloned()
             }
+            None => self.canvas.read(cx).active_window().cloned(),
         };
-
-        if action.clone {
-            if self
-                .active_pane
-                .read(cx)
-                .active_item()
-                .is_some_and(|item| item.can_split(cx))
-            {
-                clone_active_item(
-                    self.database_id(),
-                    &self.active_pane,
-                    &destination,
-                    action.focus,
-                    window,
-                    cx,
-                );
-                return;
-            }
-        }
-        move_active_item(
-            &self.active_pane,
-            &destination,
-            action.focus,
-            true,
-            window,
-            cx,
-        )
-    }
-
-    pub fn activate_next_pane(&mut self, window: &mut Window, cx: &mut App) {
-        let panes = self.center.panes();
-        if let Some(ix) = panes.iter().position(|pane| **pane == self.active_pane) {
-            let next_ix = (ix + 1) % panes.len();
-            let next_pane = panes[next_ix].clone();
-            window.focus(&next_pane.focus_handle(cx), cx);
+        if let Some(pane) = pane {
+            self.activate_pane(&pane, window, cx);
         }
     }
 
-    pub fn activate_previous_pane(&mut self, window: &mut Window, cx: &mut App) {
-        let panes = self.center.panes();
-        if let Some(ix) = panes.iter().position(|pane| **pane == self.active_pane) {
-            let prev_ix = cmp::min(ix.wrapping_sub(1), panes.len() - 1);
-            let prev_pane = panes[prev_ix].clone();
-            window.focus(&prev_pane.focus_handle(cx), cx);
+    pub fn activate_last_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(pane) = self.canvas.read(cx).windows_in_reading_order().last() {
+            self.activate_pane(pane, window, cx);
         }
-    }
-
-    pub fn activate_last_pane(&mut self, window: &mut Window, cx: &mut App) {
-        let last_pane = self.center.last_pane();
-        window.focus(&last_pane.focus_handle(cx), cx);
     }
 
     pub fn activate_pane_in_direction(
         &mut self,
         direction: SplitDirection,
         window: &mut Window,
-        cx: &mut App,
+        cx: &mut Context<Self>,
     ) {
         use ActivateInDirectionTarget as Target;
         enum Origin {
@@ -5411,18 +5418,9 @@ impl Workspace {
             .unwrap_or(Origin::Center)
         };
 
-        let get_last_active_pane = || {
-            let pane = self
-                .last_active_center_pane
-                .clone()
-                .unwrap_or_else(|| {
-                    self.panes
-                        .first()
-                        .expect("There must be an active pane")
-                        .downgrade()
-                })
-                .upgrade()?;
-            (pane.read(cx).items_len() != 0).then_some(pane)
+        let get_active_pane = || {
+            let has_item = self.active_pane.read(cx).active_item().is_some();
+            has_item.then(|| self.active_pane.clone())
         };
 
         let try_dock =
@@ -5435,7 +5433,7 @@ impl Workspace {
 
         let target = match (origin, direction) {
             (Origin::Sidebar, SplitDirection::Right) => try_dock(&self.left_dock)
-                .or_else(|| get_last_active_pane().map(Target::Pane))
+                .or_else(|| get_active_pane().map(Target::Pane))
                 .or_else(|| try_dock(&self.right_dock)),
 
             // We're in the center, so we first try to go to a different pane,
@@ -5452,13 +5450,13 @@ impl Workspace {
                 }
             }
 
-            (Origin::LeftDock, SplitDirection::Right) => get_last_active_pane()
+            (Origin::LeftDock, SplitDirection::Right) => get_active_pane()
                 .map(Target::Pane)
                 .or_else(|| try_dock(&self.right_dock)),
 
             (Origin::LeftDock, SplitDirection::Left) => sidebar_target,
 
-            (Origin::RightDock, SplitDirection::Left) => get_last_active_pane()
+            (Origin::RightDock, SplitDirection::Left) => get_active_pane()
                 .map(Target::Pane)
                 .or_else(|| try_dock(&self.left_dock)),
 
@@ -5467,14 +5465,7 @@ impl Workspace {
 
         match target {
             Some(ActivateInDirectionTarget::Pane(pane)) => {
-                let pane = pane.read(cx);
-                if let Some(item) = pane.active_item() {
-                    item.item_focus_handle(cx).focus(window, cx);
-                } else {
-                    log::error!(
-                        "Could not find a focus target when in switching focus in {direction} direction for a pane",
-                    );
-                }
+                self.activate_pane(&pane, window, cx);
             }
             Some(ActivateInDirectionTarget::Dock(dock)) => {
                 // Defer this to avoid a panic when the dock's active panel is already on the stack.
@@ -5494,82 +5485,29 @@ impl Workspace {
         }
     }
 
-    pub fn move_item_to_pane_in_direction(
-        &mut self,
-        action: &MoveItemToPaneInDirection,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let destination = match self.find_pane_in_direction(action.direction, cx) {
-            Some(destination) => destination,
-            None => {
-                if !action.clone && self.active_pane.read(cx).items_len() < 2 {
-                    return;
-                }
-                let new_pane = self.add_pane(window, cx);
-                self.center
-                    .split(&self.active_pane, &new_pane, action.direction);
-                new_pane
-            }
-        };
-
-        if action.clone {
-            if self
-                .active_pane
-                .read(cx)
-                .active_item()
-                .is_some_and(|item| item.can_split(cx))
-            {
-                clone_active_item(
-                    self.database_id(),
-                    &self.active_pane,
-                    &destination,
-                    action.focus,
-                    window,
-                    cx,
-                );
-                return;
-            }
-        }
-        move_active_item(
-            &self.active_pane,
-            &destination,
-            action.focus,
-            true,
-            window,
-            cx,
-        );
-    }
-
-    pub fn bounding_box_for_pane(&self, pane: &Entity<Pane>) -> Option<Bounds<Pixels>> {
-        self.center.bounding_box_for_pane(pane)
-    }
-
     pub fn find_pane_in_direction(
-        &mut self,
+        &self,
         direction: SplitDirection,
         cx: &App,
     ) -> Option<Entity<Pane>> {
-        self.center
-            .find_pane_in_direction(&self.active_pane, direction, cx)
+        self.canvas
+            .read(cx)
+            .neighbor(&self.active_pane, direction)
             .cloned()
     }
 
     pub fn swap_pane_in_direction(&mut self, direction: SplitDirection, cx: &mut Context<Self>) {
         if let Some(to) = self.find_pane_in_direction(direction, cx) {
-            self.center.swap(&self.active_pane, &to);
-            cx.notify();
+            self.canvas.update(cx, |canvas, cx| {
+                canvas.swap_windows(&self.active_pane, &to, cx);
+            });
         }
     }
 
     pub fn move_pane_to_border(&mut self, direction: SplitDirection, cx: &mut Context<Self>) {
-        if self
-            .center
-            .move_to_border(&self.active_pane, direction)
-            .unwrap()
-        {
-            cx.notify();
-        }
+        self.canvas.update(cx, |canvas, cx| {
+            canvas.move_window_to_border(&self.active_pane, direction, cx);
+        });
     }
 
     pub fn resize_pane(
@@ -5594,15 +5532,24 @@ impl Workspace {
                 DockPosition::Right => self.resize_right_dock(panel_size + amount, window, cx),
             }
         } else {
-            self.center
-                .resize(&self.active_pane, axis, amount, &self.bounds);
+            // Windows only have whole cells as sizes, so each step has to be at least one.
+            let cells = (amount / CELL_SIZE).round();
+            let cells = if cells == 0. { amount.signum() } else { cells } as i32;
+            let change = match axis {
+                gpui::Axis::Horizontal => size(cells, 0),
+                gpui::Axis::Vertical => size(0, cells),
+            };
+            self.canvas.update(cx, |canvas, cx| {
+                canvas.resize_window(&self.active_pane, change, cx);
+            });
         }
         cx.notify();
     }
 
     pub fn reset_pane_sizes(&mut self, cx: &mut Context<Self>) {
-        self.center.reset_pane_sizes();
-        cx.notify();
+        self.canvas.update(cx, |canvas, cx| {
+            canvas.reset_window_size(&self.active_pane, cx);
+        });
     }
 
     fn handle_pane_focused(
@@ -5611,43 +5558,41 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // While the canvas is the active tab, what's on it has focus rather than the tabs. Menus of
+        // the tabs keep it though, as they would close otherwise.
+        if pane == self.main_pane && pane.read(cx).shows_canvas() {
+            if pane.focus_handle(cx).is_focused(window) {
+                self.focus_center_pane(window, cx);
+            }
+            if self.active_pane != self.main_pane {
+                return;
+            }
+        }
+
         self.flush_deferred_saves(window, cx);
 
-        // This is explicitly hoisted out of the following check for pane identity as
-        // terminal panel panes are not registered as a center panes.
+        // Panes in docks have items for the status bar too, but don't become the active pane.
         self.status_bar.update(cx, |status_bar, cx| {
             status_bar.set_active_pane(&pane, window, cx);
         });
-        if self.active_pane != pane {
+        if self.panes.contains(&pane) {
             self.set_active_pane(&pane, window, cx);
+            if self.canvas.read(cx).agent_window() != Some(&pane) {
+                self.unfollow_agent(window, cx);
+            }
         }
 
-        if self.last_active_center_pane.is_none() {
-            self.last_active_center_pane = Some(pane.downgrade());
-        }
-
-        // If this pane is in a dock, preserve that dock when dismissing zoomed items.
-        // This prevents the dock from closing when focus events fire during window activation.
-        // We also preserve any dock whose active panel itself has focus — this covers
-        // panels like AgentPanel that don't implement `pane()` but can still be zoomed.
+        // Preserve a dock whose active panel has focus when dismissing zoomed items, as focus events
+        // also fire during window activation.
         let dock_to_preserve = self.all_docks().iter().find_map(|dock| {
             let dock_read = dock.read(cx);
             if let Some(panel) = dock_read.active_panel() {
-                if panel.pane(cx).is_some_and(|dock_pane| dock_pane == pane)
-                    || panel.panel_focus_handle(cx).contains_focused(window, cx)
-                {
+                if panel.panel_focus_handle(cx).contains_focused(window, cx) {
                     return Some(dock_read.position());
                 }
             }
             None
         });
-
-        if let Some(maximized) = &self.maximized_pane {
-            let is_center_pane = self.panes.contains(&pane);
-            if is_center_pane && maximized.upgrade().as_ref() != Some(&pane) {
-                self.maximized_pane = None;
-            }
-        }
 
         self.dismiss_zoomed_items_to_reveal(dock_to_preserve, window, cx);
         if pane.read(cx).is_zoomed() {
@@ -5657,22 +5602,39 @@ impl Workspace {
         }
         self.zoomed_position = None;
         cx.emit(Event::ZoomChanged);
-        pane.update(cx, |pane, _| {
-            pane.track_alternate_file_items();
-        });
 
         cx.notify();
     }
 
+    /// Makes the main pane or a window on the canvas the active one, and shows it if it's in the
+    /// other tab, but doesn't focus it.
     fn set_active_pane(
         &mut self,
         pane: &Entity<Pane>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.active_pane = pane.clone();
+        if self.active_pane == *pane {
+            return;
+        }
+        let previous_pane = std::mem::replace(&mut self.active_pane, pane.clone());
+        if self.canvas.read(cx).contains(pane) {
+            self.canvas
+                .update(cx, |canvas, cx| canvas.activate_window(pane, cx));
+            self.main_pane
+                .update(cx, |pane, cx| pane.activate_canvas(window, cx));
+        }
+        // The main pane has taken care of its own item.
+        if previous_pane != self.main_pane
+            && let Some(item) = previous_pane.read(cx).active_item()
+        {
+            item.deactivated(window, cx);
+        }
+        self.status_bar.update(cx, |status_bar, cx| {
+            status_bar.set_active_pane(pane, window, cx);
+        });
         self.active_item_path_changed(true, window, cx);
-        self.last_active_center_pane = Some(pane.downgrade());
+        cx.notify();
     }
 
     fn handle_panel_focused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -5706,32 +5668,25 @@ impl Workspace {
         match event {
             pane::Event::AddItem { item } => {
                 item.added_to_pane(self, pane.clone(), window, cx);
+                self.update_window_details(window, cx);
+                self.update_agent_window(cx);
                 cx.emit(Event::ItemAdded {
                     item: item.boxed_clone(),
                 });
             }
-            pane::Event::Split { direction, mode } => {
-                match mode {
-                    SplitMode::ClonePane => {
-                        self.split_and_clone(pane.clone(), *direction, window, cx)
-                            .detach();
-                    }
-                    SplitMode::EmptyPane => {
-                        self.split_pane(pane.clone(), *direction, window, cx);
-                    }
-                    SplitMode::MovePane => {
-                        self.split_and_move(pane.clone(), *direction, window, cx);
-                    }
-                };
+            pane::Event::Remove => {
+                self.remove_window(pane, window, cx);
             }
-            pane::Event::JoinIntoNext => {
-                self.join_pane_into_next(pane.clone(), window, cx);
-            }
-            pane::Event::JoinAll => {
-                self.join_all_panes(window, cx);
-            }
-            pane::Event::Remove { focus_on_pane } => {
-                self.remove_pane(pane.clone(), focus_on_pane.clone(), window, cx);
+            pane::Event::CanvasActivated => {
+                let had_focus = pane.read(cx).has_focus(window, cx);
+                let active_window = self.canvas.read(cx).active_window().cloned();
+                match active_window {
+                    Some(active_window) => self.set_active_pane(&active_window, window, cx),
+                    None => self.active_item_path_changed(true, window, cx),
+                }
+                if had_focus {
+                    self.focus_center_pane(window, cx);
+                }
             }
             pane::Event::ActivateItem {
                 local,
@@ -5739,16 +5694,17 @@ impl Workspace {
             } => {
                 window.invalidate_character_coordinates();
 
-                pane.update(cx, |pane, _| {
-                    pane.track_alternate_file_items();
-                });
-                if *local {
-                    self.unfollow_agent_in_pane(pane, window, cx);
+                if *local && self.canvas.read(cx).agent_window() != Some(pane) {
+                    self.unfollow_agent(window, cx);
                 }
+                self.canvas
+                    .update(cx, |canvas, cx| canvas.reveal_window(pane, cx));
                 serialize_workspace = *focus_changed || pane != self.active_pane();
                 if pane == self.active_pane() {
                     self.active_item_path_changed(*focus_changed, window, cx);
-                } else if *local {
+                } else if (*local || *pane == self.main_pane)
+                    && self.has_latest_activation(pane, cx)
+                {
                     self.set_active_pane(pane, window, cx);
                 }
             }
@@ -5765,6 +5721,7 @@ impl Workspace {
                     self.active_item_path_changed(false, window, cx);
                     cx.notify();
                 }
+                self.update_window_details(window, cx);
                 serialize_workspace = false;
             }
             pane::Event::RemovedItem { item } => {
@@ -5796,7 +5753,6 @@ impl Workspace {
             }
             pane::Event::ZoomIn => {
                 if *pane == self.active_pane {
-                    self.maximized_pane = None;
                     pane.update(cx, |pane, cx| pane.set_zoomed(true, cx));
                     if pane.read(cx).has_focus(window, cx) {
                         self.zoomed = Some(pane.downgrade().into());
@@ -5822,133 +5778,85 @@ impl Workspace {
         }
     }
 
-    pub fn split_pane(
-        &mut self,
-        pane_to_split: Entity<Pane>,
-        split_direction: SplitDirection,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Entity<Pane> {
-        let new_pane = self.add_pane(window, cx);
-        self.center
-            .split(&pane_to_split, &new_pane, split_direction);
-        cx.notify();
-        new_pane
+    /// Whether nothing was activated in other panes since something last was in this one. Events
+    /// arrive late, so what a pane has activated may no longer be what should be active.
+    fn has_latest_activation(&self, pane: &Entity<Pane>, cx: &App) -> bool {
+        let latest_activation = |pane: &Entity<Pane>| {
+            let entry = pane.read(cx).activation_history().last()?;
+            Some(entry.timestamp)
+        };
+        self.panes.iter().map(latest_activation).max() == Some(latest_activation(pane))
     }
 
-    pub fn split_and_move(
-        &mut self,
-        pane: Entity<Pane>,
-        direction: SplitDirection,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(item) = pane.update(cx, |pane, cx| pane.take_active_item(window, cx)) else {
+    /// Takes an empty window off the canvas.
+    fn remove_window(&mut self, pane: &Entity<Pane>, window: &mut Window, cx: &mut Context<Self>) {
+        // The window may have got another file since.
+        if pane.read(cx).items_len() > 0 || !self.canvas.read(cx).contains(pane) {
             return;
-        };
-        let new_pane = self.add_pane(window, cx);
-        new_pane.update(cx, |pane, cx| {
-            pane.add_item(item, true, true, None, window, cx)
-        });
-        self.center.split(&pane, &new_pane, direction);
-        cx.notify();
-    }
-
-    pub fn split_and_clone(
-        &mut self,
-        pane: Entity<Pane>,
-        direction: SplitDirection,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Pane>>> {
-        let Some(item) = pane.read(cx).active_item() else {
-            return Task::ready(None);
-        };
-        if !item.can_split(cx) {
-            return Task::ready(None);
         }
-        let task = item.clone_on_split(self.database_id(), window, cx);
-        cx.spawn_in(window, async move |this, cx| {
-            if let Some(clone) = task.await {
-                this.update_in(cx, |this, window, cx| {
-                    let new_pane = this.add_pane(window, cx);
-                    let nav_history = pane.read(cx).fork_nav_history();
-                    new_pane.update(cx, |pane, cx| {
-                        pane.set_nav_history(nav_history, cx);
-                        pane.add_item(clone, true, true, None, window, cx)
-                    });
-                    this.center.split(&pane, &new_pane, direction);
-                    cx.notify();
-                    new_pane
-                })
-                .ok()
-            } else {
-                None
+        self.panes.retain(|open_pane| open_pane != pane);
+        self.canvas
+            .update(cx, |canvas, cx| canvas.remove_window(pane, cx));
+        if self.active_pane == *pane {
+            let next_pane = self.canvas.read(cx).active_window().cloned();
+            let next_pane = next_pane.unwrap_or_else(|| self.main_pane.clone());
+            self.set_active_pane(&next_pane, window, cx);
+            let had_focus = pane.focus_handle(cx).contains_focused(window, cx);
+            if (had_focus || window.focused(cx).is_none()) && !self.has_active_modal(window, cx) {
+                self.focus_center_pane(window, cx);
             }
-        })
-    }
-
-    pub fn join_all_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let active_item = self.active_pane.read(cx).active_item();
-        for pane in &self.panes {
-            join_pane_into_active(&self.active_pane, pane, window, cx);
         }
-        if let Some(active_item) = active_item {
-            self.activate_item(active_item.as_ref(), true, true, window, cx);
-        }
-        cx.notify();
-    }
-
-    pub fn join_pane_into_next(
-        &mut self,
-        pane: Entity<Pane>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let next_pane = self
-            .find_pane_in_direction(SplitDirection::Right, cx)
-            .or_else(|| self.find_pane_in_direction(SplitDirection::Down, cx))
-            .or_else(|| self.find_pane_in_direction(SplitDirection::Left, cx))
-            .or_else(|| self.find_pane_in_direction(SplitDirection::Up, cx));
-        let Some(next_pane) = next_pane else {
-            return;
-        };
-        move_all_items(&pane, &next_pane, window, cx);
-        cx.notify();
-    }
-
-    fn remove_pane(
-        &mut self,
-        pane: Entity<Pane>,
-        focus_on: Option<Entity<Pane>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.center.remove(&pane).unwrap() {
-            if self
-                .maximized_pane
-                .as_ref()
-                .and_then(|weak| weak.upgrade())
-                .as_ref()
-                == Some(&pane)
-            {
-                self.maximized_pane = None;
-            }
-            self.force_remove_pane(&pane, &focus_on, window, cx);
-            self.unfollow_agent_in_pane(&pane, window, cx);
-            for removed_item in pane.read(cx).items() {
-                self.panes_by_item.remove(&removed_item.item_id());
-            }
-
-            cx.notify();
-        } else {
-            self.active_item_path_changed(true, window, cx);
-        }
+        self.update_window_details(window, cx);
         cx.emit(Event::PaneRemoved);
+        cx.notify();
     }
 
-    pub fn panes_mut(&mut self) -> &mut [Entity<Pane>] {
-        &mut self.panes
+    /// Adds parent directories to the titles of windows whose files have the same name.
+    fn update_window_details(&self, window: &Window, cx: &mut Context<Self>) {
+        let windows = self.canvas.read(cx).windows().to_vec();
+        let (windows, items) = windows
+            .into_iter()
+            .filter_map(|pane| {
+                let item = pane.read(cx).active_item()?;
+                Some((pane, item))
+            })
+            .unzip::<_, _, Vec<_>, Vec<_>>();
+        let details = tab_details(&items, window, cx);
+        for (pane, detail) in windows.into_iter().zip(details) {
+            pane.update(cx, |pane, cx| pane.set_title_detail(detail, cx));
+        }
+    }
+
+    fn handle_canvas_event(
+        &mut self,
+        _: &Entity<Canvas>,
+        event: &CanvasEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            CanvasEvent::LayoutChanged => {
+                self._schedule_serialize_canvas =
+                    Some(cx.spawn_in(window, async move |this, cx| {
+                        cx.background_executor()
+                            .timer(CANVAS_SERIALIZATION_DELAY)
+                            .await;
+                        this.update_in(cx, |this, window, cx| {
+                            this.serialize_workspace(window, cx);
+                        })
+                        .log_err();
+                    }));
+            }
+        }
+    }
+
+    pub fn canvas(&self) -> &Entity<Canvas> {
+        &self.canvas
+    }
+
+    /// The pane with the tabs, of which the first is the canvas.
+    pub fn main_pane(&self) -> &Entity<Pane> {
+        &self.main_pane
     }
 
     pub fn panes(&self) -> &[Entity<Pane>] {
@@ -5957,35 +5865,6 @@ impl Workspace {
 
     pub fn active_pane(&self) -> &Entity<Pane> {
         &self.active_pane
-    }
-
-    pub fn focused_pane(&self, window: &Window, cx: &App) -> Entity<Pane> {
-        for dock in self.all_docks() {
-            // A zoomed panel renders outside its dock.
-            if let Some(panel) = dock.read(cx).active_panel()
-                && panel.panel_focus_handle(cx).contains_focused(window, cx)
-                && let Some(pane) = panel.pane(cx)
-            {
-                return pane;
-            }
-        }
-        self.active_pane().clone()
-    }
-
-    pub fn adjacent_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<Pane> {
-        self.adjacent_pane_of(&self.active_pane.clone(), window, cx)
-    }
-
-    pub fn adjacent_pane_of(
-        &mut self,
-        origin: &Entity<Pane>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Entity<Pane> {
-        self.center
-            .find_pane_in_direction(origin, SplitDirection::Right, cx)
-            .cloned()
-            .unwrap_or_else(|| self.split_pane(origin.clone(), SplitDirection::Right, window, cx))
     }
 
     pub fn pane_for(&self, handle: &dyn ItemHandle) -> Option<Entity<Pane>> {
@@ -6313,14 +6192,10 @@ impl Workspace {
 
     // RPC handlers
 
-    /// Shows the files the agent works on in the active pane until the user
-    /// takes over that pane.
+    /// Shows the files that the agent works on until the user turns to something else.
     pub fn follow_agent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.unfollow_agent(window, cx);
-        self.agent_following = Some(AgentFollowing {
-            pane: self.active_pane.clone(),
-            items_by_buffer: HashMap::default(),
-        });
+        self.agent_following = Some(AgentFollowing::default());
         self.handle_agent_location_changed(window, cx);
         cx.notify();
     }
@@ -6335,77 +6210,78 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn unfollow_agent_in_pane(
-        &mut self,
-        pane: &Entity<Pane>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.followed_agent_pane() == Some(pane) {
-            self.unfollow_agent(window, cx);
-        }
-    }
-
     pub fn is_following_agent(&self) -> bool {
         self.agent_following.is_some()
     }
 
-    fn followed_agent_pane(&self) -> Option<&Entity<Pane>> {
-        self.agent_following
-            .as_ref()
-            .map(|following| &following.pane)
-    }
-
     fn handle_agent_location_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(following) = &mut self.agent_following else {
+        self.update_agent_window(cx);
+        if self.agent_following.is_none() {
             return;
-        };
+        }
         let Some(agent_location) = self.project.read(cx).agent_location() else {
             return;
         };
 
-        let pane = following.pane.clone();
-        let buffer_id = agent_location.buffer.entity_id();
-        let item = match following.items_by_buffer.entry(buffer_id) {
-            hash_map::Entry::Occupied(entry) => entry.get().boxed_clone(),
-            hash_map::Entry::Vacant(entry) => {
-                let existing_item = pane
-                    .read(cx)
-                    .items()
-                    .find(|item| {
-                        item.buffer_kind(cx) == ItemBufferKind::Singleton
-                            && item.project_item_model_ids(cx).as_slice() == [buffer_id]
-                    })
-                    .map(|item| item.boxed_clone());
-                let item = existing_item.or_else(|| {
-                    let buffer = agent_location.buffer.upgrade()?;
-                    cx.update_default_global(|registry: &mut ProjectItemRegistry, cx| {
-                        registry.build_item(buffer, self.project.clone(), None, window, cx)
-                    })
-                });
-                let Some(item) = item else {
-                    return;
-                };
-                entry.insert(item).boxed_clone()
-            }
+        let open_item = self.item_for_buffer(agent_location.buffer.entity_id(), cx);
+        let is_new = open_item.is_none();
+        let item = open_item.or_else(|| {
+            let buffer = agent_location.buffer.upgrade()?;
+            cx.update_default_global(|registry: &mut ProjectItemRegistry, cx| {
+                registry.build_item(buffer, self.project.clone(), None, window, cx)
+            })
+        });
+        let Some(item) = item else {
+            return;
         };
+        if let Some(following) = &mut self.agent_following {
+            following
+                .items_by_buffer
+                .insert(agent_location.buffer.entity_id(), item.boxed_clone());
+        }
 
         item.set_follows_agent(true, window, cx);
         item.update_agent_location(agent_location.position, window, cx);
 
-        pane.update(cx, |pane, cx| {
-            let focus_active_item = pane.has_focus(window, cx);
-            if let Some(index) = pane.index_for_item(item.as_ref()) {
-                pane.activate_item(index, false, false, window, cx);
-            } else {
-                pane.add_item(item, false, false, None, window, cx)
-            }
-
-            if focus_active_item {
-                pane.focus_active_item(window, cx)
-            }
-        });
+        let center_has_focus = self.active_pane.read(cx).has_focus(window, cx);
+        if is_new {
+            self.place_item(
+                item,
+                None,
+                WindowPlacement::default(),
+                false,
+                false,
+                window,
+                cx,
+            );
+        } else {
+            self.activate_item(item.as_ref(), false, false, window, cx);
+        }
+        self.update_agent_window(cx);
+        if center_has_focus {
+            self.focus_center_pane(window, cx);
+        }
         cx.notify();
+    }
+
+    fn item_for_buffer(&self, buffer_id: EntityId, cx: &App) -> Option<Box<dyn ItemHandle>> {
+        self.items(cx)
+            .find(|item| {
+                item.buffer_kind(cx) == ItemBufferKind::Singleton
+                    && item.project_item_model_ids(cx).as_slice() == [buffer_id]
+            })
+            .map(|item| item.boxed_clone())
+    }
+
+    /// Marks the window with the file that the agent is working on.
+    fn update_agent_window(&self, cx: &mut Context<Self>) {
+        let agent_location = self.project.read(cx).agent_location();
+        let agent_window = agent_location
+            .and_then(|location| self.item_for_buffer(location.buffer.entity_id(), cx))
+            .and_then(|item| self.window_for_item(item.as_ref(), cx));
+        self.canvas.update(cx, |canvas, cx| {
+            canvas.set_agent_window(agent_window.as_ref(), cx);
+        });
     }
 
     pub fn on_window_activation_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -6563,49 +6439,9 @@ impl Workspace {
         });
     }
 
-    fn remove_panes(&mut self, member: Member, window: &mut Window, cx: &mut Context<Workspace>) {
-        match member {
-            Member::Axis(PaneAxis { members, .. }) => {
-                for child in members.iter() {
-                    self.remove_panes(child.clone(), window, cx)
-                }
-            }
-            Member::Pane(pane) => {
-                self.force_remove_pane(&pane, &None, window, cx);
-            }
-        }
-    }
-
     fn remove_from_session(&mut self, window: &mut Window, cx: &mut App) -> Task<()> {
         self.session_id.take();
         self.serialize_workspace_internal(window, cx)
-    }
-
-    fn force_remove_pane(
-        &mut self,
-        pane: &Entity<Pane>,
-        focus_on: &Option<Entity<Pane>>,
-        window: &mut Window,
-        cx: &mut Context<Workspace>,
-    ) {
-        let removing_active_pane = self.active_pane() == pane;
-        self.panes.retain(|p| p != pane);
-        if let Some(focus_on) = focus_on {
-            if removing_active_pane {
-                self.set_active_pane(focus_on, window, cx);
-            }
-            focus_on.update(cx, |pane, cx| window.focus(&pane.focus_handle(cx), cx));
-        } else if removing_active_pane {
-            let fallback_pane = self.panes.last().unwrap().clone();
-            self.set_active_pane(&fallback_pane, window, cx);
-            if !self.has_active_modal(window, cx) {
-                fallback_pane.update(cx, |pane, cx| window.focus(&pane.focus_handle(cx), cx));
-            }
-        }
-        if self.last_active_center_pane == Some(pane.downgrade()) {
-            self.last_active_center_pane = None;
-        }
-        cx.notify();
     }
 
     fn serialize_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -6629,31 +6465,6 @@ impl Workspace {
         let Some(database_id) = self.database_id() else {
             return Task::ready(());
         };
-        fn build_serialized_pane_group(
-            pane_group: &Member,
-            window: &mut Window,
-            cx: &mut App,
-        ) -> SerializedPaneGroup {
-            match pane_group {
-                Member::Axis(PaneAxis {
-                    axis,
-                    members,
-                    flexes,
-                    bounding_boxes: _,
-                }) => SerializedPaneGroup::Group {
-                    axis: SerializedAxis(*axis),
-                    children: members
-                        .iter()
-                        .map(|member| build_serialized_pane_group(member, window, cx))
-                        .collect::<Vec<_>>(),
-                    flexes: Some(flexes.lock().clone()),
-                },
-                Member::Pane(pane_handle) => {
-                    SerializedPaneGroup::Pane(serialize_pane_handle(pane_handle, window, cx))
-                }
-            }
-        }
-
         fn build_serialized_docks(
             this: &Workspace,
             window: &mut Window,
@@ -6677,13 +6488,13 @@ impl Workspace {
                     .user_toolchains(cx)
                     .unwrap_or_default();
 
-                let mut center_group = build_serialized_pane_group(&self.center.root, window, cx);
+                let mut center = self.serialize_center(window, cx);
                 let mut docks = build_serialized_docks(self, window, cx);
                 if let Some(restoring_from) = self.restoring_from.borrow().clone() {
                     if self.restoring_workspace.get() {
-                        center_group = restoring_from
-                            .center_group
-                            .with_panes_opened_while_restoring(center_group);
+                        center = restoring_from
+                            .center
+                            .with_items_opened_while_restoring(center);
                         docks = restoring_from.docks;
                         add_saved_rows(&mut bookmarks, restoring_from.bookmarks, |bookmark| {
                             bookmark.row
@@ -6703,11 +6514,10 @@ impl Workspace {
                     location,
                     paths,
                     identity_paths: Some(identity_paths_hint),
-                    center_group,
+                    center,
                     window_bounds,
                     display: Default::default(),
                     docks,
-                    centered_layout: self.centered_layout,
                     session_id: self.session_id.clone(),
                     bookmarks,
                     window_id: Some(window.window_handle().window_id().as_u64()),
@@ -6737,6 +6547,30 @@ impl Workspace {
                         .log_err();
                 })
             }
+        }
+    }
+
+    fn serialize_center(&self, window: &mut Window, cx: &mut App) -> SerializedCenter {
+        let tabs = serialize_pane_handle(&self.main_pane, window, cx);
+        let canvas = self.canvas.read(cx);
+        let camera = canvas.camera();
+        let windows = canvas
+            .windows()
+            .iter()
+            .filter_map(|pane| Some((pane.clone(), canvas.window_bounds(pane)?)))
+            .collect::<Vec<_>>();
+        let windows = windows
+            .into_iter()
+            .map(|(pane, bounds)| SerializedCanvasWindow {
+                bounds,
+                pane: serialize_pane_handle(&pane, window, cx),
+            })
+            .filter(|window| !window.pane.children.is_empty())
+            .collect();
+        SerializedCenter {
+            tabs,
+            windows,
+            camera,
         }
     }
 
@@ -6826,35 +6660,17 @@ impl Workspace {
             })?;
             let project = workspace.read_with(cx, |workspace, _| workspace.project().clone())?;
 
-            let mut center_group = None;
-            let mut center_items = None;
-
-            // Traverse the splits tree and add to things
-            if let Some((group, active_pane, items)) = serialized_workspace
-                .center_group
-                .deserialize(&project, serialized_workspace.id, workspace.clone(), cx)
-                .await
-            {
-                center_items = Some(items);
-                center_group = Some((group, active_pane))
-            }
+            let center = serialized_workspace.center;
+            let restored_items = center
+                .deserialize_items(&project, serialized_workspace.id, workspace.clone(), cx)
+                .await?;
 
             let mut items_by_project_path = HashMap::default();
-            let mut item_ids_by_kind = HashMap::default();
-            let mut all_deserialized_items = Vec::default();
             cx.update(|_, cx| {
-                for item in center_items.unwrap_or_default().into_iter().flatten() {
-                    if let Some(serializable_item_handle) = item.to_serializable_item_handle(cx) {
-                        item_ids_by_kind
-                            .entry(serializable_item_handle.serialized_item_kind())
-                            .or_insert(Vec::new())
-                            .push(item.item_id().as_u64() as ItemId);
-                    }
-
+                for item in restored_items.iter().flatten().flatten() {
                     if let Some(project_path) = item.project_path(cx) {
-                        items_by_project_path.insert(project_path, item.clone());
+                        items_by_project_path.insert(project_path, item.boxed_clone());
                     }
-                    all_deserialized_items.push(item);
                 }
             })?;
 
@@ -6866,91 +6682,8 @@ impl Workspace {
                 })
                 .collect::<Vec<_>>();
 
-            // Remove old panes from workspace panes list
             workspace.update_in(cx, |workspace, window, cx| {
-                if let Some((center_group, active_pane)) = center_group {
-                    let item_in_use = workspace.active_item(cx);
-                    let panes_used_while_restoring = if workspace.restoring_from.borrow().is_some()
-                    {
-                        workspace
-                            .center
-                            .panes()
-                            .into_iter()
-                            .cloned()
-                            .collect::<Vec<_>>()
-                    } else {
-                        Vec::new()
-                    };
-                    let mut items_opened_while_restoring = Vec::new();
-                    for pane in panes_used_while_restoring {
-                        let items = pane
-                            .read(cx)
-                            .items()
-                            .map(|item| item.boxed_clone())
-                            .collect::<Vec<_>>();
-                        pane.update(cx, |pane, cx| {
-                            for item in &items {
-                                pane.remove_item(item.item_id(), false, false, window, cx);
-                            }
-                        });
-                        items_opened_while_restoring.extend(items);
-                    }
-                    workspace.remove_panes(workspace.center.root.clone(), window, cx);
-
-                    // Swap workspace center group
-                    workspace.center = PaneGroup::with_root(center_group);
-
-                    if let Some(active_pane) = active_pane {
-                        workspace.set_active_pane(&active_pane, window, cx);
-                        cx.focus_self(window);
-                    } else {
-                        workspace.set_active_pane(&workspace.center.first_pane(), window, cx);
-                    }
-
-                    let restored_pane = workspace.active_pane.clone();
-                    let mut kept_item_in_use = None;
-                    for item in items_opened_while_restoring {
-                        let was_in_use = item_in_use
-                            .as_ref()
-                            .is_some_and(|item_in_use| item_in_use.item_id() == item.item_id());
-                        let restored_item = item.project_path(cx).and_then(|project_path| {
-                            workspace.panes.iter().find_map(|pane| {
-                                pane.read(cx).item_for_path(project_path.clone(), cx)
-                            })
-                        });
-                        let kept_item = match restored_item {
-                            Some(restored_item) => restored_item,
-                            None => {
-                                if let Some(serializable_item) =
-                                    item.to_serializable_item_handle(cx)
-                                    && let Some(item_ids) = item_ids_by_kind
-                                        .get_mut(&serializable_item.serialized_item_kind())
-                                {
-                                    item_ids.push(item.item_id().as_u64() as ItemId);
-                                }
-                                restored_pane.update(cx, |pane, cx| {
-                                    let end = pane.items_len();
-                                    pane.add_item_inner(
-                                        item.boxed_clone(),
-                                        false,
-                                        false,
-                                        false,
-                                        Some(end),
-                                        window,
-                                        cx,
-                                    );
-                                });
-                                item
-                            }
-                        };
-                        if was_in_use {
-                            kept_item_in_use = Some(kept_item);
-                        }
-                    }
-                    if let Some(item) = kept_item_in_use {
-                        workspace.activate_item(item.as_ref(), true, true, window, cx);
-                    }
-                }
+                workspace.restore_center(center, restored_items, window, cx);
 
                 let docks = serialized_workspace.docks;
 
@@ -6987,7 +6720,16 @@ impl Workspace {
             // the database filling up, we delete items that haven't been loaded now.
             //
             // The items that have been loaded, have been saved after they've been added to the workspace.
-            let clean_up_tasks = workspace.update_in(cx, |_, window, cx| {
+            let clean_up_tasks = workspace.update_in(cx, |workspace, window, cx| {
+                let mut item_ids_by_kind = HashMap::<_, Vec<_>>::default();
+                for item in workspace.items(cx) {
+                    if let Some(item) = item.to_serializable_item_handle(cx) {
+                        item_ids_by_kind
+                            .entry(item.serialized_item_kind())
+                            .or_default()
+                            .push(item.item_id().as_u64() as ItemId);
+                    }
+                }
                 item_ids_by_kind
                     .into_iter()
                     .map(|(item_kind, loaded_items)| {
@@ -7017,6 +6759,69 @@ impl Workspace {
 
             Ok(opened_items)
         })
+    }
+
+    /// Adds what was open the last time to what the user has opened since.
+    fn restore_center(
+        &mut self,
+        center: SerializedCenter,
+        items: Vec<Vec<Option<Box<dyn ItemHandle>>>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let item_in_use = self.active_item(cx);
+        let canvas_was_empty = self.canvas.read(cx).is_empty();
+        let mut items = items.into_iter();
+        let mut had_focus = center.tabs.active;
+
+        if let Some(tabs) = items.next() {
+            self.main_pane.update(cx, |pane, cx| {
+                center.tabs.restore(&tabs, pane, window, cx);
+            });
+        }
+        for (serialized_window, items) in center.windows.into_iter().zip(items) {
+            let Some(item) = items.iter().flatten().next() else {
+                continue;
+            };
+            let pane = match self.window_for_item(item.as_ref(), cx) {
+                Some(pane) => {
+                    self.canvas.update(cx, |canvas, cx| {
+                        canvas.set_window_bounds(&pane, serialized_window.bounds, cx);
+                    });
+                    pane
+                }
+                None => {
+                    let pane = self.build_window(window, cx);
+                    self.canvas.update(cx, |canvas, cx| {
+                        canvas.place_window(pane.clone(), serialized_window.bounds, cx);
+                    });
+                    pane.update(cx, |pane, cx| {
+                        serialized_window.pane.restore(&items, pane, window, cx);
+                    });
+                    pane
+                }
+            };
+            self.canvas
+                .update(cx, |canvas, cx| canvas.activate_window(&pane, cx));
+            had_focus |= serialized_window.pane.active;
+        }
+        if canvas_was_empty {
+            self.canvas
+                .update(cx, |canvas, cx| canvas.restore_camera(center.camera, cx));
+        }
+
+        if let Some(item) = item_in_use {
+            self.activate_item(item.as_ref(), true, true, window, cx);
+        } else {
+            let active_window = self.canvas.read(cx).active_window().cloned();
+            let active_pane = active_window
+                .filter(|_| self.main_pane.read(cx).shows_canvas())
+                .unwrap_or_else(|| self.main_pane.clone());
+            self.set_active_pane(&active_pane, window, cx);
+            if had_focus {
+                cx.focus_self(window);
+            }
+        }
     }
 
     pub fn key_context(&self, cx: &App) -> KeyContext {
@@ -7054,12 +6859,11 @@ impl Workspace {
             ))
             .on_action(cx.listener(Self::close_inactive_items_and_panes))
             .on_action(cx.listener(Self::close_all_items_and_panes))
-            .on_action(cx.listener(Self::close_item_in_all_panes))
             .on_action(cx.listener(Self::save_all))
             .on_action(cx.listener(Self::send_keystrokes))
             .on_action(cx.listener(Self::add_folder_to_project))
             .on_action(cx.listener(Self::activate_pane_at_index))
-            .on_action(cx.listener(Self::move_item_to_pane_at_index))
+            .on_action(cx.listener(Self::activate_alternate_file))
             .on_action(cx.listener(Self::reopen_last_picker))
             .on_action(cx.listener(Self::toggle_theme_mode))
             .on_action(cx.listener(|workspace, _: &Unfollow, window, cx| {
@@ -7132,11 +6936,6 @@ impl Workspace {
             .on_action(cx.listener(|workspace, _: &ActivatePaneDown, window, cx| {
                 workspace.activate_pane_in_direction(SplitDirection::Down, window, cx)
             }))
-            .on_action(cx.listener(
-                |workspace, action: &MoveItemToPaneInDirection, window, cx| {
-                    workspace.move_item_to_pane_in_direction(action, window, cx)
-                },
-            ))
             .on_action(cx.listener(|workspace, _: &SwapPaneLeft, _, cx| {
                 workspace.swap_pane_in_direction(SplitDirection::Left, cx)
             }))
@@ -7295,112 +7094,90 @@ impl Workspace {
                     );
                 },
             ))
-            .on_action(cx.listener(Workspace::toggle_centered_layout))
-            .on_action(cx.listener(Workspace::toggle_editor_zoom))
+            // Windows on the canvas and panels leave these to the tabs.
             .on_action(cx.listener(
                 |workspace: &mut Workspace, action: &pane::ActivateNextItem, window, cx| {
-                    if let Some(active_dock) = workspace.active_dock(window, cx) {
-                        let dock = active_dock.read(cx);
-                        if let Some(active_panel) = dock.active_panel() {
-                            if active_panel.pane(cx).is_none() {
-                                let mut recent_pane: Option<Entity<Pane>> = None;
-                                let mut recent_timestamp = 0;
-                                for pane_handle in workspace.panes() {
-                                    let pane = pane_handle.read(cx);
-                                    for entry in pane.activation_history() {
-                                        if entry.timestamp > recent_timestamp {
-                                            recent_timestamp = entry.timestamp;
-                                            recent_pane = Some(pane_handle.clone());
-                                        }
-                                    }
-                                }
-
-                                if let Some(pane) = recent_pane {
-                                    let wrap_around = action.wrap_around;
-                                    pane.update(cx, |pane, cx| {
-                                        let current_index = pane.active_item_index();
-                                        let items_len = pane.items_len();
-                                        if items_len > 0 {
-                                            let next_index = if current_index + 1 < items_len {
-                                                current_index + 1
-                                            } else if wrap_around {
-                                                0
-                                            } else {
-                                                return;
-                                            };
-                                            pane.activate_item(
-                                                next_index, false, false, window, cx,
-                                            );
-                                        }
-                                    });
-                                    return;
-                                }
-                            }
-                        }
-                    }
-                    cx.propagate();
+                    workspace.activate_adjacent_tab(true, action.wrap_around, window, cx);
                 },
             ))
             .on_action(cx.listener(
                 |workspace: &mut Workspace, action: &pane::ActivatePreviousItem, window, cx| {
-                    if let Some(active_dock) = workspace.active_dock(window, cx) {
-                        let dock = active_dock.read(cx);
-                        if let Some(active_panel) = dock.active_panel() {
-                            if active_panel.pane(cx).is_none() {
-                                let mut recent_pane: Option<Entity<Pane>> = None;
-                                let mut recent_timestamp = 0;
-                                for pane_handle in workspace.panes() {
-                                    let pane = pane_handle.read(cx);
-                                    for entry in pane.activation_history() {
-                                        if entry.timestamp > recent_timestamp {
-                                            recent_timestamp = entry.timestamp;
-                                            recent_pane = Some(pane_handle.clone());
-                                        }
-                                    }
-                                }
-
-                                if let Some(pane) = recent_pane {
-                                    let wrap_around = action.wrap_around;
-                                    pane.update(cx, |pane, cx| {
-                                        let current_index = pane.active_item_index();
-                                        let items_len = pane.items_len();
-                                        if items_len > 0 {
-                                            let prev_index = if current_index > 0 {
-                                                current_index - 1
-                                            } else if wrap_around {
-                                                items_len.saturating_sub(1)
-                                            } else {
-                                                return;
-                                            };
-                                            pane.activate_item(
-                                                prev_index, false, false, window, cx,
-                                            );
-                                        }
-                                    });
-                                    return;
-                                }
-                            }
-                        }
-                    }
-                    cx.propagate();
+                    workspace.activate_adjacent_tab(false, action.wrap_around, window, cx);
                 },
             ))
             .on_action(cx.listener(
+                |workspace: &mut Workspace, action: &pane::ActivateItem, window, cx| {
+                    workspace.main_pane.update(cx, |pane, cx| {
+                        let last_index = pane.items_len().saturating_sub(1);
+                        pane.activate_item(action.0.min(last_index), true, true, window, cx);
+                    });
+                },
+            ))
+            .on_action(cx.listener(
+                |workspace: &mut Workspace, action: &pane::ActivateLastItem, window, cx| {
+                    workspace.main_pane.update(cx, |pane, cx| {
+                        pane.activate_last_item(action, window, cx);
+                    });
+                },
+            ))
+            // Windows on the canvas leave these to the workspace, since they're about the others.
+            .on_action(cx.listener(
+                |workspace: &mut Workspace, action: &pane::CloseOtherItems, window, cx| {
+                    let active_window = workspace.canvas.read(cx).active_window().cloned();
+                    let save_intent = action.save_intent.unwrap_or(SaveIntent::Close);
+                    workspace.close_windows_where(
+                        |pane, _| Some(pane) != active_window.as_ref(),
+                        save_intent,
+                        window,
+                        cx,
+                    );
+                },
+            ))
+            .on_action(cx.listener(
+                |workspace: &mut Workspace, _: &pane::CloseCleanItems, window, cx| {
+                    workspace.close_windows_where(
+                        |pane, cx| !pane.read(cx).items().any(|item| item.is_dirty(cx)),
+                        SaveIntent::Close,
+                        window,
+                        cx,
+                    );
+                },
+            ))
+            .on_action(cx.listener(
+                |workspace: &mut Workspace, action: &pane::CloseAllItems, window, cx| {
+                    let save_intent = action.save_intent.unwrap_or(SaveIntent::Close);
+                    workspace.close_windows_where(|_, _| true, save_intent, window, cx);
+                },
+            ))
+            .on_action(cx.listener(|workspace, _: &canvas::ZoomIn, _, cx| {
+                workspace.canvas.update(cx, |canvas, cx| canvas.zoom_in(cx));
+            }))
+            .on_action(cx.listener(|workspace, _: &canvas::ZoomOut, _, cx| {
+                workspace
+                    .canvas
+                    .update(cx, |canvas, cx| canvas.zoom_out(cx));
+            }))
+            .on_action(cx.listener(|workspace, _: &canvas::ResetZoom, _, cx| {
+                workspace
+                    .canvas
+                    .update(cx, |canvas, cx| canvas.reset_zoom(cx));
+            }))
+            .on_action(cx.listener(|workspace, _: &canvas::ZoomToFit, _, cx| {
+                workspace
+                    .canvas
+                    .update(cx, |canvas, cx| canvas.zoom_to_fit(cx));
+            }))
+            .on_action(cx.listener(
                 |workspace: &mut Workspace, action: &pane::CloseActiveItem, window, cx| {
-                    if let Some(active_dock) = workspace.active_dock(window, cx) {
-                        let dock = active_dock.read(cx);
-                        if let Some(active_panel) = dock.active_panel() {
-                            if active_panel.pane(cx).is_none() {
-                                let active_pane = workspace.active_pane().clone();
-                                active_pane.update(cx, |pane, cx| {
-                                    pane.close_active_item(action, window, cx)
-                                        .detach_and_log_err(cx);
-                                });
-                                return;
-                            }
-                        }
+                    if workspace.active_dock(window, cx).is_none() {
+                        cx.propagate();
+                        return;
                     }
-                    cx.propagate();
+                    let active_pane = workspace.active_pane().clone();
+                    active_pane.update(cx, |pane, cx| {
+                        pane.close_active_item(action, window, cx)
+                            .detach_and_log_err(cx);
+                    });
                 },
             ))
             .on_action(
@@ -7416,6 +7193,36 @@ impl Workspace {
             }))
             .on_action(cx.listener(Workspace::clear_bookmarks))
             .on_action(cx.listener(Workspace::cancel))
+    }
+
+    /// Goes through the tabs from outside of them. Focus stays in the panel that has it.
+    fn activate_adjacent_tab(
+        &mut self,
+        forward: bool,
+        wrap_around: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let focus = self.active_dock(window, cx).is_none();
+        self.main_pane.update(cx, |pane, cx| {
+            pane.activate_adjacent_tab(forward, wrap_around, focus, window, cx);
+        });
+    }
+
+    fn close_windows_where(
+        &mut self,
+        should_close: impl Fn(&Entity<Pane>, &App) -> bool,
+        save_intent: SaveIntent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let windows = self.canvas.read(cx).windows().iter();
+        let windows = windows
+            .filter(|pane| should_close(pane, cx))
+            .cloned()
+            .collect();
+        self.close_windows(windows, save_intent, window, cx)
+            .detach_and_log_err(cx);
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -7534,24 +7341,6 @@ impl Workspace {
             .update(cx, |toast_layer, cx| toast_layer.toggle_toast(cx, entity))
     }
 
-    pub fn toggle_centered_layout(
-        &mut self,
-        _: &ToggleCenteredLayout,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.centered_layout = !self.centered_layout;
-        if let Some(database_id) = self.database_id() {
-            let db = WorkspaceDb::global(cx);
-            let centered_layout = self.centered_layout;
-            cx.background_spawn(async move {
-                db.set_centered_layout(database_id, centered_layout).await
-            })
-            .detach_and_log_err(cx);
-        }
-        cx.notify();
-    }
-
     pub fn clear_bookmarks(&mut self, _: &ClearBookmarks, _: &mut Window, cx: &mut Context<Self>) {
         self.project()
             .read(cx)
@@ -7559,46 +7348,6 @@ impl Workspace {
             .update(cx, |bookmark_store, cx| {
                 bookmark_store.clear_bookmarks(cx);
             });
-    }
-
-    pub fn toggle_editor_zoom(
-        &mut self,
-        _: &ToggleEditorZoom,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.zoomed.is_some() {
-            self.active_pane.update(cx, |pane, cx| {
-                pane.set_zoomed(false, cx);
-            });
-            self.zoomed = None;
-            self.zoomed_position = None;
-            cx.emit(Event::ZoomChanged);
-        }
-
-        if let Some(maximized) = self.maximized_pane.take() {
-            if maximized.upgrade().as_ref() == Some(&self.active_pane) {
-                cx.notify();
-                return;
-            }
-        }
-
-        self.maximized_pane = Some(self.active_pane.downgrade());
-        window.focus(&self.active_pane.focus_handle(cx), cx);
-        cx.notify();
-    }
-
-    pub fn is_pane_maximized(&self) -> bool {
-        self.maximized_pane.is_some()
-    }
-
-    fn adjust_padding(padding: Option<f32>) -> f32 {
-        padding
-            .unwrap_or(CenteredPaddingSettings::default().0)
-            .clamp(
-                CenteredPaddingSettings::MIN_PADDING,
-                CenteredPaddingSettings::MAX_PADDING,
-            )
     }
 
     fn render_dock(
@@ -7636,9 +7385,18 @@ impl Workspace {
                     })
             })
             .flex()
+            .flex_col()
             .overflow_hidden()
             .flex_none()
-            .child(dock.clone());
+            .child(div().flex_1().min_h_0().w_full().child(dock.clone()))
+            .when(dock_is_open && position == DockPosition::Right, |this| {
+                let style = gpui::StyleRefinement::default()
+                    .flex_none()
+                    .w_full()
+                    .aspect_ratio(MINIMAP_ASPECT_RATIO)
+                    .max_h(relative(0.4));
+                this.child(self.canvas_minimap.clone().cached(style))
+            });
 
         // Apply sizing only when the dock is open. When closed the dock is still
         // included in the element tree so its focus handle remains mounted — without
@@ -7651,7 +7409,7 @@ impl Workspace {
                 let flex = size_state
                     .and_then(|state| state.flex)
                     .unwrap_or(DEFAULT_PANEL_FLEX);
-                let grow = (flex / self.center_full_height_column_count()).max(0.001);
+                let grow = (flex / CENTER_FLEX).max(0.001);
                 let style = container.style();
                 style.flex_grow = Some(grow);
                 style.flex_shrink = Some(1.0);
@@ -7709,14 +7467,9 @@ impl Workspace {
             &self.region_focus_handles.left_dock,
         ));
 
-        let center_pane = self
-            .last_active_center_pane
-            .as_ref()
-            .and_then(|pane| pane.upgrade())
-            .unwrap_or_else(|| self.center.first_pane());
         parts.push(FocusablePart::landmark(
             self.region_focus_handles.editor.clone(),
-            center_pane.read(cx).focus_handle(cx),
+            self.active_pane.focus_handle(cx),
         ));
 
         parts.extend(dock_part(
@@ -7807,20 +7560,16 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Renders the center pane group wrapped in a `Main` landmark so assistive
+    /// Renders the tabs and what the active one shows, wrapped in a `Main` landmark so assistive
     /// technology recognizes the editor as the main region and can navigate to
     /// it. While a screen reader is active the wrapper is also the focus target
     /// for region navigation (it carries the landmark role and label), so
     /// focusing it announces "Editor" instead of falling back to the whole
     /// window. We only make it focusable in that case so it never adds a hitbox
     /// or intercepts mouse focus for other users.
-    fn render_center(
-        &self,
-        render_cx: &PaneRenderContext,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> impl IntoElement {
-        div()
+    fn render_center(&self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let main_pane = self.main_pane.read(cx);
+        v_flex()
             .id("editor-region")
             .role(gpui::Role::Main)
             .aria_label("Editor")
@@ -7828,13 +7577,13 @@ impl Workspace {
                 this.track_focus(&self.region_focus_handles.editor)
             })
             .size_full()
-            .child(self.center.render(
-                self.zoomed.as_ref(),
-                self.maximized_pane.as_ref(),
-                render_cx,
-                window,
-                cx,
-            ))
+            // While it's zoomed, it's drawn on top of the docks instead.
+            .when(!main_pane.is_zoomed(), |this| {
+                this.child(self.main_pane.clone())
+            })
+            .when(main_pane.shows_canvas(), |this| {
+                this.child(div().flex_1().min_h_0().w_full().child(self.canvas.clone()))
+            })
     }
 
     pub fn for_window(window: &Window, cx: &App) -> Option<Entity<Workspace>> {
@@ -8381,13 +8130,7 @@ fn finish_opening_items(
                                 ix,
                                 workspace
                                     .update_in(cx, |workspace, window, cx| {
-                                        workspace.open_path(
-                                            file_project_path,
-                                            None,
-                                            true,
-                                            window,
-                                            cx,
-                                        )
+                                        workspace.open_path(file_project_path, true, window, cx)
                                     })
                                     .log_err()?
                                     .await,
@@ -8614,37 +8357,6 @@ impl Render for Workspace {
             log::info!("Rendered first frame");
         }
 
-        let pad_center_pane = self.centered_layout
-            && self.center.panes().len() == 1
-            && self.active_item(cx).is_some();
-        let pad_zoomed_pane =
-            self.centered_layout && self.zoomed.is_some() && self.zoomed_position.is_none();
-        let render_padding = |size| {
-            (size > 0.0).then(|| {
-                div()
-                    .h_full()
-                    .w(relative(size))
-                    .bg(cx.theme().colors().editor_background)
-                    .border_color(cx.theme().colors().pane_group_border)
-            })
-        };
-        let render_centered_paddings = |enabled: bool| {
-            if !enabled {
-                return (None, None);
-            }
-
-            let settings = WorkspaceSettings::get_global(cx).centered_layout;
-            (
-                render_padding(Self::adjust_padding(
-                    settings.left_padding.map(|padding| padding.0),
-                )),
-                render_padding(Self::adjust_padding(
-                    settings.right_padding.map(|padding| padding.0),
-                )),
-            )
-        };
-        let centered_paddings = render_centered_paddings(pad_center_pane);
-        let zoomed_paddings = render_centered_paddings(pad_zoomed_pane);
         let ui_font = theme_settings::setup_ui_font(window, cx);
 
         let theme = cx.theme().clone();
@@ -8654,14 +8366,6 @@ impl Render for Workspace {
             .iter()
             .map(|(_, notification)| notification.entity_id())
             .collect::<Vec<_>>();
-
-        let pane_render_context = PaneRenderContext {
-            followed_agent_pane: self.followed_agent_pane(),
-            active_pane: &self.active_pane,
-            app_state: &self.app_state,
-            project: &self.project,
-            workspace: &self.weak_self,
-        };
 
         div()
             .relative()
@@ -8812,21 +8516,12 @@ impl Render for Workspace {
                                         cx,
                                     ))
                                     .child(
-                                        div().flex().flex_col().flex_1().overflow_hidden().child(
-                                            h_flex()
-                                                .flex_1()
-                                                .when_some(centered_paddings.0, |this, p| {
-                                                    this.child(p.border_r_1())
-                                                })
-                                                .child(self.render_center(
-                                                    &pane_render_context,
-                                                    window,
-                                                    cx,
-                                                ))
-                                                .when_some(centered_paddings.1, |this, p| {
-                                                    this.child(p.border_l_1())
-                                                }),
-                                        ),
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .flex_1()
+                                            .overflow_hidden()
+                                            .child(self.render_center(window, cx)),
                                     )
                                     .children(self.render_dock(
                                         DockPosition::Right,
@@ -8837,37 +8532,13 @@ impl Render for Workspace {
                             )
                             .children(self.zoomed.as_ref().and_then(|view| {
                                 let zoomed_view = view.upgrade()?;
-                                let zoomed_element = match zoomed_paddings {
-                                    (None, None) => zoomed_view.into_any_element(),
-                                    (left, right) => h_flex()
-                                        .size_full()
-                                        .when_some(left, |this, padding| {
-                                            this.child(padding.border_r_1().debug_selector(|| {
-                                                "zoomed_centered_layout_left_padding".into()
-                                            }))
-                                        })
-                                        .child(
-                                            div()
-                                                .size_full()
-                                                .debug_selector(|| {
-                                                    "zoomed_centered_layout_content".into()
-                                                })
-                                                .child(zoomed_view),
-                                        )
-                                        .when_some(right, |this, padding| {
-                                            this.child(padding.border_l_1().debug_selector(|| {
-                                                "zoomed_centered_layout_right_padding".into()
-                                            }))
-                                        })
-                                        .into_any_element(),
-                                };
                                 let overlay = div()
                                     .occlude()
                                     .absolute()
                                     .overflow_hidden()
                                     .border_color(colors.border)
                                     .bg(colors.background)
-                                    .child(zoomed_element)
+                                    .child(zoomed_view)
                                     .inset_0()
                                     .shadow_lg();
 
@@ -9597,8 +9268,6 @@ pub fn open_workspace_by_id(
             .workspace_for_id(workspace_id)
             .with_context(|| format!("Workspace {workspace_id:?} not found"))?;
 
-        let centered_layout = serialized_workspace.centered_layout;
-
         let (window, workspace, opening_items) = if let Some(window) = requesting_window {
             let (workspace, opening_items) = window.update(cx, |multi_workspace, window, cx| {
                 let workspace = cx.new(|cx| {
@@ -9609,7 +9278,6 @@ pub fn open_workspace_by_id(
                         window,
                         cx,
                     );
-                    workspace.centered_layout = centered_layout;
                     workspace.keeps_saved_state_while_restoring = keeps_saved_state_while_restoring;
                     workspace
                 });
@@ -9646,7 +9314,6 @@ pub fn open_workspace_by_id(
                 move |window, cx| {
                     let mut workspace =
                         Workspace::new(Some(workspace_id), project_handle, app_state, window, cx);
-                    workspace.centered_layout = centered_layout;
                     workspace.keeps_saved_state_while_restoring = keeps_saved_state_while_restoring;
                     workspace
                 },
@@ -9773,7 +9440,6 @@ pub fn open_paths(
                                 visible: Some(open_visible),
                                 ..Default::default()
                             },
-                            None,
                             window,
                             cx,
                         )
@@ -9900,7 +9566,6 @@ pub fn create_and_open_local_file(
                                         visible: Some(OpenVisible::None),
                                         ..Default::default()
                                     },
-                                    None,
                                     window,
                                     cx,
                                 )
@@ -10039,7 +9704,7 @@ async fn open_remote_project_inner(
 
     let workspace = window.update(cx, |multi_workspace, window, cx| {
         let new_workspace = cx.new(|cx| {
-            let mut workspace = Workspace::new(
+            let workspace = Workspace::new(
                 Some(workspace_id),
                 project.clone(),
                 app_state.clone(),
@@ -10047,10 +9712,6 @@ async fn open_remote_project_inner(
                 cx,
             );
             workspace.update_history(cx);
-
-            if let Some(ref serialized) = serialized_workspace {
-                workspace.centered_layout = serialized.centered_layout;
-            }
 
             workspace
         });
@@ -10608,175 +10269,10 @@ fn resize_edge_bounds(
     }
 }
 
-fn join_pane_into_active(
-    active_pane: &Entity<Pane>,
-    pane: &Entity<Pane>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    if pane == active_pane {
-    } else if pane.read(cx).items_len() == 0 {
-        pane.update(cx, |_, cx| {
-            cx.emit(pane::Event::Remove {
-                focus_on_pane: None,
-            });
-        })
-    } else {
-        move_all_items(pane, active_pane, window, cx);
-    }
-}
-
-fn move_all_items(
-    from_pane: &Entity<Pane>,
-    to_pane: &Entity<Pane>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let destination_is_different = from_pane != to_pane;
-    let mut moved_items = 0;
-    for (item_ix, item_handle) in from_pane
-        .read(cx)
-        .items()
-        .enumerate()
-        .map(|(ix, item)| (ix, item.clone()))
-        .collect::<Vec<_>>()
-    {
-        let ix = item_ix - moved_items;
-        if destination_is_different {
-            // Close item from previous pane
-            from_pane.update(cx, |source, cx| {
-                source.remove_item_and_focus_on_pane(ix, false, to_pane.clone(), window, cx);
-            });
-            moved_items += 1;
-        }
-
-        // This automatically removes duplicate items in the pane
-        to_pane.update(cx, |destination, cx| {
-            destination.add_item(item_handle, true, true, None, window, cx);
-            window.focus(&destination.focus_handle(cx), cx)
-        });
-    }
-}
-
-pub fn move_item(
-    source: &Entity<Pane>,
-    destination: &Entity<Pane>,
-    item_id_to_move: EntityId,
-    destination_index: usize,
-    activate: bool,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let Some((item_ix, item_handle)) = source
-        .read(cx)
-        .items()
-        .enumerate()
-        .find(|(_, item_handle)| item_handle.item_id() == item_id_to_move)
-        .map(|(ix, item)| (ix, item.clone()))
-    else {
-        // Tab was closed during drag
-        return;
-    };
-
-    if source != destination {
-        // Close item from previous pane
-        source.update(cx, |source, cx| {
-            source.remove_item_and_focus_on_pane(item_ix, false, destination.clone(), window, cx);
-        });
-    }
-
-    // This automatically removes duplicate items in the pane
-    destination.update(cx, |destination, cx| {
-        destination.add_item_inner(
-            item_handle,
-            activate,
-            activate,
-            activate,
-            Some(destination_index),
-            window,
-            cx,
-        );
-        if activate {
-            window.focus(&destination.focus_handle(cx), cx)
-        }
-    });
-}
-
-pub fn move_active_item(
-    source: &Entity<Pane>,
-    destination: &Entity<Pane>,
-    focus_destination: bool,
-    close_if_empty: bool,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    if source == destination {
-        return;
-    }
-    let Some(active_item) = source.read(cx).active_item() else {
-        return;
-    };
-    source.update(cx, |source_pane, cx| {
-        let item_id = active_item.item_id();
-        source_pane.remove_item(item_id, false, close_if_empty, window, cx);
-        destination.update(cx, |target_pane, cx| {
-            target_pane.add_item(
-                active_item,
-                focus_destination,
-                focus_destination,
-                Some(target_pane.items_len()),
-                window,
-                cx,
-            );
-        });
-    });
-}
-
-pub fn clone_active_item(
-    workspace_id: Option<WorkspaceId>,
-    source: &Entity<Pane>,
-    destination: &Entity<Pane>,
-    focus_destination: bool,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    if source == destination {
-        return;
-    }
-    let Some(active_item) = source.read(cx).active_item() else {
-        return;
-    };
-    if !active_item.can_split(cx) {
-        return;
-    }
-    let destination = destination.downgrade();
-    let task = active_item.clone_on_split(workspace_id, window, cx);
-    window
-        .spawn(cx, async move |cx| {
-            let Some(clone) = task.await else {
-                return;
-            };
-            destination
-                .update_in(cx, |target_pane, window, cx| {
-                    target_pane.add_item(
-                        clone,
-                        focus_destination,
-                        focus_destination,
-                        Some(target_pane.items_len()),
-                        window,
-                        cx,
-                    );
-                })
-                .log_err();
-        })
-        .detach();
-}
-
 #[derive(Debug)]
 pub struct WorkspacePosition {
     pub window_bounds: Option<WindowBounds>,
     pub display: Option<Uuid>,
-    pub centered_layout: bool,
 }
 
 pub fn remote_workspace_position_from_db(
@@ -10812,15 +10308,9 @@ pub fn remote_workspace_position_from_db(
             }
         };
 
-        let centered_layout = serialized_workspace
-            .as_ref()
-            .map(|w| w.centered_layout)
-            .unwrap_or(false);
-
         Ok(WorkspacePosition {
             window_bounds,
             display,
-            centered_layout,
         })
     })
 }
@@ -11689,7 +11179,7 @@ mod tests {
             item
         });
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item1.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item1.clone()), None, true, window, cx);
         });
         item1.read_with(cx, |item, _| assert_eq!(item.tab_detail.get(), Some(0)));
 
@@ -11701,7 +11191,7 @@ mod tests {
             item
         });
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item2.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item2.clone()), None, true, window, cx);
         });
         item1.read_with(cx, |item, _| assert_eq!(item.tab_detail.get(), Some(1)));
         item2.read_with(cx, |item, _| assert_eq!(item.tab_detail.get(), Some(1)));
@@ -11715,7 +11205,7 @@ mod tests {
             item
         });
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item3.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item3.clone()), None, true, window, cx);
         });
         item1.read_with(cx, |item, _| assert_eq!(item.tab_detail.get(), Some(1)));
         item2.read_with(cx, |item, _| assert_eq!(item.tab_detail.get(), Some(3)));
@@ -11760,7 +11250,7 @@ mod tests {
 
         // Add an item to an empty pane
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item1), None, true, window, cx)
+            workspace.open_item(Box::new(item1), None, true, window, cx)
         });
         project.update(cx, |project, cx| {
             assert_eq!(
@@ -11774,7 +11264,7 @@ mod tests {
 
         // Add a second item to a non-empty pane
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item2), None, true, window, cx)
+            workspace.open_item(Box::new(item2), None, true, window, cx)
         });
         assert_eq!(cx.window_title().as_deref(), Some("root1 — two.txt"));
         project.update(cx, |project, cx| {
@@ -11860,7 +11350,7 @@ mod tests {
 
         // Add an item - document path should be set
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item1), None, true, window, cx)
+            workspace.open_item(Box::new(item1), None, true, window, cx)
         });
         assert_eq!(
             cx.document_path(),
@@ -11869,7 +11359,7 @@ mod tests {
 
         // Add a second item - document path should update
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item2), None, true, window, cx)
+            workspace.open_item(Box::new(item2), None, true, window, cx)
         });
         assert_eq!(
             cx.document_path(),
@@ -11910,7 +11400,7 @@ mod tests {
         });
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item), None, true, window, cx)
+            workspace.open_item(Box::new(item), None, true, window, cx)
         });
         assert_eq!(cx.window_title().as_deref(), Some("root1 — one.txt"));
 
@@ -12047,7 +11537,7 @@ mod tests {
             )])
         });
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item), None, true, window, cx)
+            workspace.open_item(Box::new(item), None, true, window, cx)
         });
         cx.executor().run_until_parked();
         let expected_file_path = path!("/root1/src/one.txt");
@@ -12105,7 +11595,7 @@ mod tests {
             TestItem::new(cx).with_project_items(&[TestProjectItem::new(1, "a.txt", cx)])
         });
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item), None, true, window, cx)
+            workspace.open_item(Box::new(item), None, true, window, cx)
         });
         cx.executor().run_until_parked();
         assert_eq!(cx.window_title().as_deref(), Some("root1 — main — a.txt"));
@@ -12147,7 +11637,7 @@ mod tests {
         // When there are no dirty items, there's nothing to do.
         let item1 = cx.new(TestItem::new);
         workspace.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item1.clone()), None, true, window, cx)
+            w.open_item(Box::new(item1.clone()), None, true, window, cx)
         });
         let task = workspace.update_in(cx, |w, window, cx| {
             w.prepare_to_close(CloseIntent::CloseWindow, window, cx)
@@ -12163,8 +11653,8 @@ mod tests {
                 .with_project_items(&[TestProjectItem::new(1, "1.txt", cx)])
         });
         workspace.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item2.clone()), None, true, window, cx);
-            w.add_item_to_active_pane(Box::new(item3.clone()), None, true, window, cx);
+            w.open_item(Box::new(item2.clone()), None, true, window, cx);
+            w.open_item(Box::new(item3.clone()), None, true, window, cx);
         });
         let task = workspace.update_in(cx, |w, window, cx| {
             w.prepare_to_close(CloseIntent::CloseWindow, window, cx)
@@ -12217,13 +11707,13 @@ mod tests {
         // Workspace A has a clean item
         let item_a = cx.new(TestItem::new);
         workspace_a.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item_a.clone()), None, true, window, cx)
+            w.open_item(Box::new(item_a.clone()), None, true, window, cx)
         });
 
         // Workspace B has a dirty item
         let item_b = cx.new(|cx| TestItem::new(cx).with_dirty(true));
         workspace_b.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item_b.clone()), None, true, window, cx)
+            w.open_item(Box::new(item_b.clone()), None, true, window, cx)
         });
 
         // Verify workspace A is active
@@ -12302,7 +11792,7 @@ mod tests {
         // Workspace B has a dirty item.
         let item_b = cx.new(|cx| TestItem::new(cx).with_dirty(true));
         workspace_b.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item_b.clone()), None, true, window, cx)
+            w.open_item(Box::new(item_b.clone()), None, true, window, cx)
         });
 
         // Try to remove workspace B. It should prompt because of the dirty item.
@@ -12409,8 +11899,8 @@ mod tests {
                 .with_serialize(|| Some(Task::ready(Ok(()))))
         });
         workspace.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item1.clone()), None, true, window, cx);
-            w.add_item_to_active_pane(Box::new(item2.clone()), None, true, window, cx);
+            w.open_item(Box::new(item1.clone()), None, true, window, cx);
+            w.open_item(Box::new(item2.clone()), None, true, window, cx);
         });
         let task = workspace.update_in(cx, |w, window, cx| {
             w.prepare_to_close(CloseIntent::CloseWindow, window, cx)
@@ -12443,7 +11933,7 @@ mod tests {
                 .with_serialize(|| Some(Task::ready(Ok(()))))
         });
         workspace.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            w.open_item(Box::new(item.clone()), None, true, window, cx);
         });
 
         let task = workspace.update_in(cx, |w, window, cx| {
@@ -12483,7 +11973,7 @@ mod tests {
                 .with_serialize(|| Some(Task::ready(Ok(()))))
         });
         workspace.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            w.open_item(Box::new(item.clone()), None, true, window, cx);
         });
 
         multi_workspace.update_in(cx, |mw, window, cx| {
@@ -12517,7 +12007,7 @@ mod tests {
                 .with_project_items(&[TestProjectItem::new(1, "1.txt", cx)])
         });
         workspace.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            w.open_item(Box::new(item.clone()), None, true, window, cx);
         });
 
         multi_workspace.update_in(cx, |mw, window, cx| {
@@ -12553,7 +12043,7 @@ mod tests {
                 .with_serialize(|| Some(Task::ready(Ok(()))))
         });
         workspace.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            w.open_item(Box::new(item.clone()), None, true, window, cx);
         });
 
         let task = workspace.update_in(cx, |w, window, cx| {
@@ -12589,7 +12079,7 @@ mod tests {
                 .with_serialize(|| Some(Task::ready(Ok(()))))
         });
         workspace.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            w.open_item(Box::new(item.clone()), None, true, window, cx);
         });
 
         let task = workspace.update_in(cx, |w, window, cx| {
@@ -12629,7 +12119,7 @@ mod tests {
                 .with_serialize(|| Some(Task::ready(Ok(()))))
         });
         workspace.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            w.open_item(Box::new(item.clone()), None, true, window, cx);
         });
 
         let task = workspace.update_in(cx, |w, window, cx| {
@@ -12666,7 +12156,7 @@ mod tests {
             })
         });
         workspace.update_in(cx, |w, window, cx| {
-            w.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            w.open_item(Box::new(item.clone()), None, true, window, cx);
         });
 
         let task = workspace.update_in(cx, |w, window, cx| {
@@ -12723,10 +12213,10 @@ mod tests {
             }])
         });
         let pane = workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item1.clone()), None, true, window, cx);
-            workspace.add_item_to_active_pane(Box::new(item2.clone()), None, true, window, cx);
-            workspace.add_item_to_active_pane(Box::new(item3.clone()), None, true, window, cx);
-            workspace.add_item_to_active_pane(Box::new(item4.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item1.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item2.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item3.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item4.clone()), None, true, window, cx);
             workspace.active_pane().clone()
         });
 
@@ -12793,12 +12283,11 @@ mod tests {
         let (workspace, cx) =
             cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
 
-        // Create several workspace items with single project entries, and two
-        // workspace items with multiple project entries.
-        let single_entry_items = (0..=4)
+        let files = (0..=4)
             .map(|project_entry_id| {
                 cx.new(|cx| {
                     TestItem::new(cx)
+                        .on_canvas()
                         .with_dirty(true)
                         .with_project_items(&[dirty_project_item(
                             project_entry_id,
@@ -12808,138 +12297,59 @@ mod tests {
                 })
             })
             .collect::<Vec<_>>();
-        let item_2_3 = cx.new(|cx| {
-            TestItem::new(cx)
-                .with_dirty(true)
-                .with_buffer_kind(ItemBufferKind::Multibuffer)
-                .with_project_items(&[
-                    single_entry_items[2].read(cx).project_items[0].clone(),
-                    single_entry_items[3].read(cx).project_items[0].clone(),
-                ])
-        });
-        let item_3_4 = cx.new(|cx| {
-            TestItem::new(cx)
-                .with_dirty(true)
-                .with_buffer_kind(ItemBufferKind::Multibuffer)
-                .with_project_items(&[
-                    single_entry_items[3].read(cx).project_items[0].clone(),
-                    single_entry_items[4].read(cx).project_items[0].clone(),
-                ])
+        let [search_2_3, search_3_4] = [[2, 3], [3, 4]].map(|indices| {
+            cx.new(|cx| {
+                TestItem::new(cx)
+                    .with_dirty(true)
+                    .with_buffer_kind(ItemBufferKind::Multibuffer)
+                    .with_project_items(
+                        &indices.map(|index| files[index].read(cx).project_items[0].clone()),
+                    )
+            })
         });
 
-        // Create two panes that contain the following project entries:
-        //   left pane:
-        //     multi-entry items:   (2, 3)
-        //     single-entry items:  0, 2, 3, 4
-        //   right pane:
-        //     single-entry items:  4, 1
-        //     multi-entry items:   (3, 4)
-        let (left_pane, right_pane) = workspace.update_in(cx, |workspace, window, cx| {
-            let left_pane = workspace.active_pane().clone();
-            workspace.add_item_to_active_pane(Box::new(item_2_3.clone()), None, true, window, cx);
-            workspace.add_item_to_active_pane(
-                single_entry_items[0].boxed_clone(),
-                None,
-                true,
-                window,
-                cx,
-            );
-            workspace.add_item_to_active_pane(
-                single_entry_items[2].boxed_clone(),
-                None,
-                true,
-                window,
-                cx,
-            );
-            workspace.add_item_to_active_pane(
-                single_entry_items[3].boxed_clone(),
-                None,
-                true,
-                window,
-                cx,
-            );
-            workspace.add_item_to_active_pane(
-                single_entry_items[4].boxed_clone(),
-                None,
-                true,
-                window,
-                cx,
-            );
-
-            let right_pane =
-                workspace.split_and_clone(left_pane.clone(), SplitDirection::Right, window, cx);
-
-            let boxed_clone = single_entry_items[1].boxed_clone();
-            let right_pane = window.spawn(cx, async move |cx| {
-                right_pane.await.inspect(|right_pane| {
-                    right_pane
-                        .update_in(cx, |pane, window, cx| {
-                            pane.add_item(boxed_clone, true, true, None, window, cx);
-                            pane.add_item(Box::new(item_3_4.clone()), true, true, None, window, cx);
-                        })
-                        .unwrap();
-                })
-            });
-
-            (left_pane, right_pane)
+        // Files 1, 3 and 4 have windows, and two tabs show excerpts of files 2, 3 and 4.
+        let main_pane = workspace.update_in(cx, |workspace, window, cx| {
+            for index in [1, 3, 4] {
+                workspace.open_item(files[index].boxed_clone(), None, true, window, cx);
+            }
+            workspace.open_item(Box::new(search_2_3.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(search_3_4), None, true, window, cx);
+            workspace.main_pane().clone()
         });
-        let right_pane = right_pane.await.unwrap();
-        cx.focus(&right_pane);
 
-        let close = right_pane.update_in(cx, |pane, window, cx| {
+        // Files 3 and 4 stay open in their windows, so only the excerpts of file 2 can get lost.
+        let close = main_pane.update_in(cx, |pane, window, cx| {
             pane.close_all_items(&CloseAllItems::default(), window, cx)
-                .unwrap()
         });
         cx.executor().run_until_parked();
-
-        let msg = cx.pending_prompt().unwrap().0;
-        assert!(msg.contains("1.txt"));
-        assert!(!msg.contains("2.txt"));
-        assert!(!msg.contains("3.txt"));
-        assert!(!msg.contains("4.txt"));
-
-        // With best-effort close, cancelling item 1 keeps it open but items 4
-        // and (3,4) still close since their entries exist in left pane.
+        assert!(cx.has_pending_prompt());
         cx.simulate_prompt_answer("Cancel");
-        close.await;
-
-        right_pane.read_with(cx, |pane, _| {
-            assert_eq!(pane.items_len(), 1);
+        close.await.unwrap();
+        main_pane.read_with(cx, |pane, _| {
+            let open_items = pane.items().map(|item| item.item_id()).collect::<Vec<_>>();
+            assert_eq!(open_items, [search_2_3.entity_id()]);
         });
 
-        // Remove item 3 from left pane, making (2,3) the only item with entry 3.
-        left_pane
-            .update_in(cx, |left_pane, window, cx| {
-                left_pane.close_item_by_id(
-                    single_entry_items[3].entity_id(),
-                    SaveIntent::Skip,
-                    window,
-                    cx,
-                )
-            })
-            .await
-            .unwrap();
-
-        let close = left_pane.update_in(cx, |pane, window, cx| {
-            pane.close_all_items(&CloseAllItems::default(), window, cx)
-                .unwrap()
+        // Showing excerpts of a file isn't enough to keep it open.
+        let close = workspace.update_in(cx, |workspace, window, cx| {
+            let windows = workspace.canvas().read(cx).windows().to_vec();
+            assert_eq!(windows.len(), 3);
+            workspace.close_windows(windows, SaveIntent::Close, window, cx)
         });
         cx.executor().run_until_parked();
 
         let details = cx.pending_prompt().unwrap().1;
-        assert!(details.contains("0.txt"));
-        assert!(details.contains("3.txt"));
-        assert!(details.contains("4.txt"));
-        // Ideally 2.txt wouldn't appear since entry 2 still exists in item 2.
-        // But we can only save whole items, so saving (2,3) for entry 3 includes 2.
-        // assert!(!details.contains("2.txt"));
-
+        assert_eq!(details, "1.txt\n3.txt\n4.txt");
         cx.simulate_prompt_answer("Save all");
         cx.executor().run_until_parked();
-        close.await;
-
-        left_pane.read_with(cx, |pane, _| {
-            assert_eq!(pane.items_len(), 0);
+        close.await.unwrap();
+        workspace.read_with(cx, |workspace, cx| {
+            assert!(workspace.canvas().read(cx).is_empty());
+            for (index, file) in files.iter().enumerate() {
+                let is_saved = [1, 3, 4].contains(&index);
+                assert_eq!(file.read(cx).save_count, usize::from(is_saved));
+            }
         });
     }
 
@@ -12958,7 +12368,7 @@ mod tests {
         });
         let item_id = item.entity_id();
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item.clone()), None, true, window, cx);
         });
 
         // Autosave on window change.
@@ -13046,7 +12456,7 @@ mod tests {
 
         // Add the item again, ensuring autosave is prevented if the underlying file has been deleted.
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item.clone()), None, true, window, cx);
         });
         item.update_in(cx, |item, _window, cx| {
             item.is_dirty = true;
@@ -13080,7 +12490,7 @@ mod tests {
 
         // Add the item again, ensuring autosave is prevented if the underlying file has been deleted.
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item.clone()), None, true, window, cx);
         });
         item.update_in(cx, |item, window, cx| {
             item.project_items[0].update(cx, |item, _| {
@@ -13118,7 +12528,7 @@ mod tests {
                 .with_child_focus_handles(2, cx)
         });
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item.clone()), None, true, window, cx);
         });
 
         // Set autosave to OnFocusChange and focus the first child handle,
@@ -13198,7 +12608,7 @@ mod tests {
         });
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item.clone()), None, true, window, cx);
         });
 
         item.update_in(cx, |item, window, cx| {
@@ -13281,8 +12691,8 @@ mod tests {
         });
 
         let pane = workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item1.clone()), None, false, window, cx);
-            workspace.add_item_to_active_pane(Box::new(item2.clone()), None, false, window, cx);
+            workspace.open_item(Box::new(item1.clone()), None, false, window, cx);
+            workspace.open_item(Box::new(item2.clone()), None, false, window, cx);
             workspace.active_pane().clone()
         });
         // Ensure added_to_pane is called for both items (sets up focus handlers)
@@ -13337,7 +12747,7 @@ mod tests {
         let toolbar_notify_count = Rc::new(RefCell::new(0));
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item.clone()), None, true, window, cx);
             let toolbar_notification_count = toolbar_notify_count.clone();
             cx.observe_in(&toolbar, window, move |_, _, _, _| {
                 *toolbar_notification_count.borrow_mut() += 1
@@ -13363,9 +12773,7 @@ mod tests {
         });
 
         workspace
-            .update_in(cx, |workspace, window, cx| {
-                workspace.go_back(pane.downgrade(), window, cx)
-            })
+            .update_in(cx, |workspace, window, cx| workspace.go_back(window, cx))
             .await
             .unwrap();
 
@@ -13408,9 +12816,9 @@ mod tests {
         let pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_a.clone()), None, true, window, cx);
-            workspace.add_item_to_active_pane(Box::new(item_b.clone()), None, true, window, cx);
-            workspace.add_item_to_active_pane(Box::new(item_c.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item_a.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item_b.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item_c.clone()), None, true, window, cx);
         });
 
         workspace.update_in(cx, |workspace, window, cx| {
@@ -13462,9 +12870,7 @@ mod tests {
         );
 
         workspace
-            .update_in(cx, |workspace, window, cx| {
-                workspace.go_back(pane.downgrade(), window, cx)
-            })
+            .update_in(cx, |workspace, window, cx| workspace.go_back(window, cx))
             .await
             .unwrap();
 
@@ -13478,9 +12884,7 @@ mod tests {
         );
 
         workspace
-            .update_in(cx, |workspace, window, cx| {
-                workspace.go_back(pane.downgrade(), window, cx)
-            })
+            .update_in(cx, |workspace, window, cx| workspace.go_back(window, cx))
             .await
             .unwrap();
 
@@ -13538,114 +12942,26 @@ mod tests {
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
         let workspace = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
 
-        workspace.update_in(cx, |workspace, window, cx| {
-            let first_item = cx.new(|cx| {
-                TestItem::new(cx).with_project_items(&[TestProjectItem::new(1, "1.txt", cx)])
-            });
-            workspace.add_item_to_active_pane(Box::new(first_item), None, true, window, cx);
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Right,
-                window,
-                cx,
-            );
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Right,
-                window,
-                cx,
-            );
+        let [first_window, _, last_window] = [1, 2, 3].map(|id| {
+            workspace.update_in(cx, |workspace, window, cx| {
+                let item = cx.new(|cx| {
+                    let project_item = TestProjectItem::new(id, &format!("{id}.txt"), cx);
+                    TestItem::new(cx)
+                        .on_canvas()
+                        .with_project_items(&[project_item])
+                });
+                workspace.open_item_beside(Box::new(item), SplitDirection::Right, window, cx)
+            })
         });
 
-        let (first_pane_id, target_last_pane_id) = workspace.update(cx, |workspace, _cx| {
-            let panes = workspace.center.panes();
-            assert!(panes.len() >= 2);
-            (
-                panes.first().expect("at least one pane").entity_id(),
-                panes.last().expect("at least one pane").entity_id(),
-            )
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.activate_pane_at_index(&ActivatePane(0), window, cx);
-        });
-        workspace.update(cx, |workspace, _| {
-            assert_eq!(workspace.active_pane().entity_id(), first_pane_id);
-            assert_ne!(workspace.active_pane().entity_id(), target_last_pane_id);
+        cx.dispatch_action(ActivatePane(0));
+        workspace.read_with(cx, |workspace, _| {
+            assert_eq!(workspace.active_pane(), &first_window);
         });
 
         cx.dispatch_action(ActivateLastPane);
-
-        workspace.update(cx, |workspace, _| {
-            assert_eq!(workspace.active_pane().entity_id(), target_last_pane_id);
-        });
-    }
-
-    #[gpui::test]
-    async fn test_reset_pane_sizes(cx: &mut gpui::TestAppContext) {
-        init_test(cx);
-        let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, [], cx).await;
-        let (multi_workspace, cx) =
-            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
-        let workspace = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
-
-        // A horizontal split of three panes whose last child is itself a vertical
-        // split, so equalizing has to recurse into the nested axis.
-        workspace.update_in(cx, |workspace, window, cx| {
-            let item = cx.new(|cx| {
-                TestItem::new(cx).with_project_items(&[TestProjectItem::new(1, "1.txt", cx)])
-            });
-            workspace.add_item_to_active_pane(Box::new(item), None, true, window, cx);
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Right,
-                window,
-                cx,
-            );
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Right,
-                window,
-                cx,
-            );
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Down,
-                window,
-                cx,
-            );
-        });
-
-        let nested_axis = |workspace: &Workspace| {
-            let Member::Axis(top) = &workspace.center.root else {
-                panic!("expected the center to be a split axis");
-            };
-            let nested = top
-                .members
-                .iter()
-                .find_map(|member| match member {
-                    Member::Axis(axis) => Some(axis.clone()),
-                    Member::Pane(_) => None,
-                })
-                .expect("expected a nested split axis");
-            (top.clone(), nested)
-        };
-
-        // Skew every axis away from uniform sizes.
-        workspace.update(cx, |workspace, _| {
-            let (top, nested) = nested_axis(workspace);
-            *top.flexes.lock() = vec![1.6, 0.7, 0.7];
-            *nested.flexes.lock() = vec![1.3, 0.7];
-        });
-
-        cx.run_until_parked();
-        cx.dispatch_action(ResetPaneSizes);
-
-        workspace.update(cx, |workspace, _| {
-            let (top, nested) = nested_axis(workspace);
-            assert_eq!(*top.flexes.lock(), vec![1.0; top.members.len()]);
-            assert_eq!(*nested.flexes.lock(), vec![1.0; nested.members.len()]);
+        workspace.read_with(cx, |workspace, _| {
+            assert_eq!(workspace.active_pane(), &last_window);
         });
     }
 
@@ -13970,9 +13286,11 @@ mod tests {
         });
 
         // Add an item to the pane so it can be zoomed
-        workspace.update_in(cx, |workspace, window, cx| {
+        workspace.update_in(cx, |_, window, cx| {
             let item = cx.new(TestItem::new);
-            workspace.add_item(pane.clone(), Box::new(item), None, true, true, window, cx);
+            pane.update(cx, |pane, cx| {
+                pane.add_item(Box::new(item), true, true, None, window, cx);
+            });
         });
 
         // Initially not zoomed
@@ -14056,541 +13374,6 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_toggle_editor_zoom(cx: &mut TestAppContext) {
-        init_test(cx);
-        let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, [], cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
-
-        let pane_a = workspace.update_in(cx, |workspace, _window, _cx| {
-            workspace.active_pane().clone()
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            let item = cx.new(TestItem::new);
-            workspace.add_item(pane_a.clone(), Box::new(item), None, true, true, window, cx);
-        });
-
-        let pane_b = split_pane(cx, &workspace);
-        workspace.update_in(cx, |workspace, window, cx| {
-            let item = cx.new(TestItem::new);
-            workspace.add_item(pane_b.clone(), Box::new(item), None, true, true, window, cx);
-        });
-
-        // Toggle editor zoom maximizes the active pane
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_editor_zoom(&ToggleEditorZoom, window, cx);
-            assert!(workspace.is_pane_maximized());
-            assert_eq!(
-                workspace.maximized_pane.as_ref().and_then(|w| w.upgrade()),
-                Some(pane_b.clone()),
-            );
-        });
-
-        // Toggle again un-maximizes
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_editor_zoom(&ToggleEditorZoom, window, cx);
-            assert!(!workspace.is_pane_maximized());
-        });
-
-        // Toggle editor zoom while zoomed: should unzoom then maximize
-        pane_b.update_in(cx, |pane, window, cx| {
-            pane.zoom_in(&ZoomIn, window, cx);
-        });
-        workspace.update_in(cx, |_workspace, _window, cx| {
-            assert!(pane_b.read(cx).is_zoomed());
-        });
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_editor_zoom(&ToggleEditorZoom, window, cx);
-            assert!(!pane_b.read(cx).is_zoomed());
-            assert!(workspace.zoomed.is_none());
-            assert!(workspace.is_pane_maximized());
-        });
-
-        // Un-maximize for next test
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_editor_zoom(&ToggleEditorZoom, window, cx);
-        });
-
-        // Maximized pane cleared when it is removed
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_editor_zoom(&ToggleEditorZoom, window, cx);
-            assert!(workspace.is_pane_maximized());
-        });
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.remove_pane(pane_b.clone(), None, window, cx);
-            assert!(!workspace.is_pane_maximized());
-        });
-    }
-
-    #[gpui::test]
-    async fn test_join_pane_into_next(cx: &mut gpui::TestAppContext) {
-        init_test(cx);
-
-        let fs = FakeFs::new(cx.executor());
-
-        let project = Project::test(fs, None, cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
-
-        // Let's arrange the panes like this:
-        //
-        // +-----------------------+
-        // |         top           |
-        // +------+--------+-------+
-        // | left | center | right |
-        // +------+--------+-------+
-        // |        bottom         |
-        // +-----------------------+
-
-        let top_item = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(1, "top.txt", cx)])
-        });
-        let bottom_item = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(2, "bottom.txt", cx)])
-        });
-        let left_item = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(3, "left.txt", cx)])
-        });
-        let right_item = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(4, "right.txt", cx)])
-        });
-        let center_item = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(5, "center.txt", cx)])
-        });
-
-        let top_pane_id = workspace.update_in(cx, |workspace, window, cx| {
-            let top_pane_id = workspace.active_pane().entity_id();
-            workspace.add_item_to_active_pane(Box::new(top_item.clone()), None, false, window, cx);
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Down,
-                window,
-                cx,
-            );
-            top_pane_id
-        });
-        let bottom_pane_id = workspace.update_in(cx, |workspace, window, cx| {
-            let bottom_pane_id = workspace.active_pane().entity_id();
-            workspace.add_item_to_active_pane(
-                Box::new(bottom_item.clone()),
-                None,
-                false,
-                window,
-                cx,
-            );
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Up,
-                window,
-                cx,
-            );
-            bottom_pane_id
-        });
-        let left_pane_id = workspace.update_in(cx, |workspace, window, cx| {
-            let left_pane_id = workspace.active_pane().entity_id();
-            workspace.add_item_to_active_pane(Box::new(left_item.clone()), None, false, window, cx);
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Right,
-                window,
-                cx,
-            );
-            left_pane_id
-        });
-        let right_pane_id = workspace.update_in(cx, |workspace, window, cx| {
-            let right_pane_id = workspace.active_pane().entity_id();
-            workspace.add_item_to_active_pane(
-                Box::new(right_item.clone()),
-                None,
-                false,
-                window,
-                cx,
-            );
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Left,
-                window,
-                cx,
-            );
-            right_pane_id
-        });
-        let center_pane_id = workspace.update_in(cx, |workspace, window, cx| {
-            let center_pane_id = workspace.active_pane().entity_id();
-            workspace.add_item_to_active_pane(
-                Box::new(center_item.clone()),
-                None,
-                false,
-                window,
-                cx,
-            );
-            center_pane_id
-        });
-        cx.executor().run_until_parked();
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            assert_eq!(center_pane_id, workspace.active_pane().entity_id());
-
-            // Join into next from center pane into right
-            workspace.join_pane_into_next(workspace.active_pane().clone(), window, cx);
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            let active_pane = workspace.active_pane();
-            assert_eq!(right_pane_id, active_pane.entity_id());
-            assert_eq!(2, active_pane.read(cx).items_len());
-            let item_ids_in_pane =
-                HashSet::from_iter(active_pane.read(cx).items().map(|item| item.item_id()));
-            assert!(item_ids_in_pane.contains(&center_item.item_id()));
-            assert!(item_ids_in_pane.contains(&right_item.item_id()));
-
-            // Join into next from right pane into bottom
-            workspace.join_pane_into_next(workspace.active_pane().clone(), window, cx);
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            let active_pane = workspace.active_pane();
-            assert_eq!(bottom_pane_id, active_pane.entity_id());
-            assert_eq!(3, active_pane.read(cx).items_len());
-            let item_ids_in_pane =
-                HashSet::from_iter(active_pane.read(cx).items().map(|item| item.item_id()));
-            assert!(item_ids_in_pane.contains(&center_item.item_id()));
-            assert!(item_ids_in_pane.contains(&right_item.item_id()));
-            assert!(item_ids_in_pane.contains(&bottom_item.item_id()));
-
-            // Join into next from bottom pane into left
-            workspace.join_pane_into_next(workspace.active_pane().clone(), window, cx);
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            let active_pane = workspace.active_pane();
-            assert_eq!(left_pane_id, active_pane.entity_id());
-            assert_eq!(4, active_pane.read(cx).items_len());
-            let item_ids_in_pane =
-                HashSet::from_iter(active_pane.read(cx).items().map(|item| item.item_id()));
-            assert!(item_ids_in_pane.contains(&center_item.item_id()));
-            assert!(item_ids_in_pane.contains(&right_item.item_id()));
-            assert!(item_ids_in_pane.contains(&bottom_item.item_id()));
-            assert!(item_ids_in_pane.contains(&left_item.item_id()));
-
-            // Join into next from left pane into top
-            workspace.join_pane_into_next(workspace.active_pane().clone(), window, cx);
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            let active_pane = workspace.active_pane();
-            assert_eq!(top_pane_id, active_pane.entity_id());
-            assert_eq!(5, active_pane.read(cx).items_len());
-            let item_ids_in_pane =
-                HashSet::from_iter(active_pane.read(cx).items().map(|item| item.item_id()));
-            assert!(item_ids_in_pane.contains(&center_item.item_id()));
-            assert!(item_ids_in_pane.contains(&right_item.item_id()));
-            assert!(item_ids_in_pane.contains(&bottom_item.item_id()));
-            assert!(item_ids_in_pane.contains(&left_item.item_id()));
-            assert!(item_ids_in_pane.contains(&top_item.item_id()));
-
-            // Single pane left: no-op
-            workspace.join_pane_into_next(workspace.active_pane().clone(), window, cx)
-        });
-
-        workspace.update(cx, |workspace, _cx| {
-            let active_pane = workspace.active_pane();
-            assert_eq!(top_pane_id, active_pane.entity_id());
-        });
-    }
-
-    fn add_an_item_to_active_pane(
-        cx: &mut VisualTestContext,
-        workspace: &Entity<Workspace>,
-        item_id: u64,
-    ) -> Entity<TestItem> {
-        let item = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(
-                item_id,
-                "item{item_id}.txt",
-                cx,
-            )])
-        });
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item.clone()), None, false, window, cx);
-        });
-        item
-    }
-
-    fn split_pane(cx: &mut VisualTestContext, workspace: &Entity<Workspace>) -> Entity<Pane> {
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Right,
-                window,
-                cx,
-            )
-        })
-    }
-
-    fn render_center_group(
-        workspace: &Workspace,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> pane_group::PaneRenderResult {
-        workspace.center.root.render(
-            0,
-            None,
-            None,
-            &PaneRenderContext {
-                followed_agent_pane: workspace.followed_agent_pane(),
-                active_pane: &workspace.active_pane,
-                app_state: &workspace.app_state,
-                project: &workspace.project,
-                workspace: &workspace.weak_self,
-            },
-            window,
-            cx,
-        )
-    }
-
-    #[gpui::test]
-    async fn test_active_pane_decorations_follow_window_focus(cx: &mut gpui::TestAppContext) {
-        init_test(cx);
-        let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, None, cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
-
-        // Decorations are only painted for splits, so a second pane is needed.
-        add_an_item_to_active_pane(cx, &workspace, 1);
-        let second_pane = split_pane(cx, &workspace);
-        add_an_item_to_active_pane(cx, &workspace, 2);
-
-        let panel = workspace.update_in(cx, |workspace, window, cx| {
-            let panel = cx.new(|cx| TestPanel::new(DockPosition::Left, 0, cx));
-            workspace.add_panel(panel.clone(), window, cx);
-            panel
-        });
-        cx.run_until_parked();
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            assert_eq!(workspace.active_pane(), &second_pane);
-            let result = render_center_group(workspace, window, cx);
-            assert!(result.contains_active_pane);
-            assert_eq!(
-                result.decorated_pane_ix,
-                Some(1),
-                "the active pane should be decorated while it has focus"
-            );
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_panel_focus::<TestPanel>(window, cx);
-        });
-        cx.run_until_parked();
-        workspace.update_in(cx, |_, window, cx| {
-            assert!(panel.focus_handle(cx).is_focused(window));
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            assert_eq!(workspace.active_pane(), &second_pane);
-            let result = render_center_group(workspace, window, cx);
-            assert!(result.contains_active_pane);
-            assert_eq!(
-                result.decorated_pane_ix, None,
-                "an unfocused group should not decorate its active pane"
-            );
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            let focus_handle = workspace.active_pane().read(cx).focus_handle(cx);
-            window.focus(&focus_handle, cx);
-        });
-        cx.run_until_parked();
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            let result = render_center_group(workspace, window, cx);
-            assert_eq!(result.decorated_pane_ix, Some(1));
-        });
-    }
-
-    #[gpui::test]
-    async fn test_centered_layout_with_zoomed_pane(cx: &mut TestAppContext) {
-        init_test(cx);
-        let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, None, cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
-
-        add_an_item_to_active_pane(cx, &workspace, 1);
-        let second_pane = split_pane(cx, &workspace);
-        add_an_item_to_active_pane(cx, &workspace, 2);
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_centered_layout(&ToggleCenteredLayout, window, cx);
-        });
-        cx.run_until_parked();
-
-        assert_eq!(
-            zoomed_padding_bounds(cx),
-            (None, None),
-            "nothing is zoomed, so the zoom overlay should not be padded"
-        );
-
-        second_pane.update_in(cx, |pane, window, cx| pane.zoom_in(&ZoomIn, window, cx));
-        cx.run_until_parked();
-
-        workspace.read_with(cx, |workspace, _| {
-            assert_eq!(
-                workspace.zoomed,
-                Some(second_pane.downgrade().into()),
-                "the pane should be zoomed"
-            );
-            assert_eq!(
-                workspace.center.panes().len(),
-                2,
-                "the split should survive the zoom"
-            );
-        });
-
-        assert_zoomed_pane_is_padded(cx);
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_centered_layout(&ToggleCenteredLayout, window, cx);
-        });
-        cx.run_until_parked();
-
-        assert_eq!(
-            zoomed_padding_bounds(cx),
-            (None, None),
-            "turning the centered layout off should remove the padding"
-        );
-
-        workspace.read_with(cx, |workspace, _| {
-            assert_eq!(
-                workspace.zoomed,
-                Some(second_pane.downgrade().into()),
-                "the pane should stay zoomed while toggling the centered layout"
-            );
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_centered_layout(&ToggleCenteredLayout, window, cx);
-        });
-        cx.run_until_parked();
-
-        assert_zoomed_pane_is_padded(cx);
-    }
-
-    #[gpui::test]
-    async fn test_centered_layout_with_zoomed_dock(cx: &mut TestAppContext) {
-        init_test(cx);
-        let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, None, cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
-
-        add_an_item_to_active_pane(cx, &workspace, 1);
-        let panel = workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_centered_layout(&ToggleCenteredLayout, window, cx);
-            let panel = cx.new(|cx| TestPanel::new(DockPosition::Right, 100, cx));
-            workspace.add_panel(panel.clone(), window, cx);
-            workspace.toggle_dock(DockPosition::Right, window, cx);
-            panel
-        });
-        cx.run_until_parked();
-
-        panel.update(cx, |_, cx| cx.emit(PanelEvent::ZoomIn));
-        cx.run_until_parked();
-
-        workspace.read_with(cx, |workspace, _| {
-            assert!(workspace.centered_layout);
-            assert_eq!(workspace.zoomed, Some(panel.to_any().downgrade()));
-            assert_eq!(workspace.zoomed_position, Some(DockPosition::Right));
-        });
-        assert_eq!(
-            zoomed_padding_bounds(cx),
-            (None, None),
-            "a zoomed dock should not receive centered layout padding"
-        );
-    }
-
-    fn zoomed_padding_bounds(
-        cx: &mut VisualTestContext,
-    ) -> (Option<Bounds<Pixels>>, Option<Bounds<Pixels>>) {
-        (
-            cx.debug_bounds("zoomed_centered_layout_left_padding"),
-            cx.debug_bounds("zoomed_centered_layout_right_padding"),
-        )
-    }
-
-    fn assert_zoomed_pane_is_padded(cx: &mut VisualTestContext) {
-        let (Some(left), Some(right)) = zoomed_padding_bounds(cx) else {
-            panic!("a centered zoomed pane should have padding on both sides");
-        };
-        let content = cx
-            .debug_bounds("zoomed_centered_layout_content")
-            .expect("a centered zoomed pane should render its content");
-        assert!(left.size.width > px(0.));
-        assert_eq!(
-            left.size.width, right.size.width,
-            "the zoomed pane should be horizontally centered"
-        );
-        assert!(content.size.width > px(0.));
-        assert!(
-            left.right() <= content.left() && content.right() <= right.left(),
-            "the zoomed pane should sit between the paddings: left {left:?}, content {content:?}, right {right:?}"
-        );
-    }
-
-    #[gpui::test]
-    async fn test_join_all_panes(cx: &mut gpui::TestAppContext) {
-        init_test(cx);
-        let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, None, cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
-
-        add_an_item_to_active_pane(cx, &workspace, 1);
-        split_pane(cx, &workspace);
-        add_an_item_to_active_pane(cx, &workspace, 2);
-        split_pane(cx, &workspace); // empty pane
-        split_pane(cx, &workspace);
-        let last_item = add_an_item_to_active_pane(cx, &workspace, 3);
-
-        cx.executor().run_until_parked();
-
-        workspace.update(cx, |workspace, cx| {
-            let num_panes = workspace.panes().len();
-            let num_items_in_current_pane = workspace.active_pane().read(cx).items().count();
-            let active_item = workspace
-                .active_pane()
-                .read(cx)
-                .active_item()
-                .expect("item is in focus");
-
-            assert_eq!(num_panes, 4);
-            assert_eq!(num_items_in_current_pane, 1);
-            assert_eq!(active_item.item_id(), last_item.item_id());
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.join_all_panes(window, cx);
-        });
-
-        workspace.update(cx, |workspace, cx| {
-            let num_panes = workspace.panes().len();
-            let num_items_in_current_pane = workspace.active_pane().read(cx).items().count();
-            let active_item = workspace
-                .active_pane()
-                .read(cx)
-                .active_item()
-                .expect("item is in focus");
-
-            assert_eq!(num_panes, 1);
-            assert_eq!(num_items_in_current_pane, 3);
-            assert_eq!(active_item.item_id(), last_item.item_id());
-        });
-    }
-
-    #[gpui::test]
     async fn test_flexible_dock_sizing(cx: &mut gpui::TestAppContext) {
         init_test(cx);
         let fs = FakeFs::new(cx.executor());
@@ -14626,7 +13409,7 @@ mod tests {
             let item = cx.new(|cx| {
                 TestItem::new(cx).with_project_items(&[TestProjectItem::new(1, "one.txt", cx)])
             });
-            workspace.add_item_to_active_pane(Box::new(item), None, true, window, cx);
+            workspace.open_item(Box::new(item), None, true, window, cx);
             workspace.bounds.size.width = px(1920.);
 
             let dock = workspace.right_dock().read(cx);
@@ -14638,23 +13421,10 @@ mod tests {
         });
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Right,
-                window,
-                cx,
-            );
-
-            let center_column_count = workspace.center.full_height_column_count();
-            assert_eq!(center_column_count, 2);
-
-            let dock = workspace.right_dock().read(cx);
-            assert_eq!(workspace.dock_size(&dock, window, cx).unwrap(), px(640.));
-
             workspace.bounds.size.width = px(2400.);
 
             let dock = workspace.right_dock().read(cx);
-            assert_eq!(workspace.dock_size(&dock, window, cx).unwrap(), px(800.));
+            assert_eq!(workspace.dock_size(&dock, window, cx).unwrap(), px(1200.));
         });
     }
 
@@ -14769,7 +13539,7 @@ mod tests {
                 let item = cx.new(|cx| {
                     TestItem::new(cx).with_project_items(&[TestProjectItem::new(1, "one.txt", cx)])
                 });
-                workspace.add_item_to_active_pane(Box::new(item), None, true, window, cx);
+                workspace.open_item(Box::new(item), None, true, window, cx);
 
                 let panel = cx.new(|cx| TestPanel::new_flexible(DockPosition::Right, 100, cx));
                 workspace.add_panel(panel.clone(), window, cx);
@@ -14947,13 +13717,13 @@ mod tests {
         });
 
         // Step 1: Add a tab to the center pane then open a flexible panel in the left
-        // dock. With one full-width center pane the default ratio is 0.5, so the panel
-        // and the center pane each take half the workspace width.
+        // dock. The default ratio is 0.5, so the panel and the center pane each take half
+        // the workspace width.
         workspace.update_in(cx, |workspace, window, cx| {
             let item = cx.new(|cx| {
                 TestItem::new(cx).with_project_items(&[TestProjectItem::new(1, "one.txt", cx)])
             });
-            workspace.add_item_to_active_pane(Box::new(item), None, true, window, cx);
+            workspace.open_item(Box::new(item), None, true, window, cx);
 
             let panel = cx.new(|cx| TestPanel::new_flexible(DockPosition::Left, 100, cx));
             workspace.add_panel(panel, window, cx);
@@ -14971,54 +13741,9 @@ mod tests {
             );
         });
 
-        // Step 2: Split the center pane left/right. The flexible panel is treated as one
-        // average center column, so with two center columns it should take one third of
-        // the workspace width.
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Right,
-                window,
-                cx,
-            );
-
-            let left_dock = workspace.left_dock().read(cx);
-            let left_width = workspace
-                .dock_size(&left_dock, window, cx)
-                .expect("left dock should still have an active panel after horizontal split");
-
-            assert_eq!(
-                left_width,
-                workspace.bounds.size.width / 3.,
-                "flexible left panel width should match the average center column width"
-            );
-        });
-
-        // Step 3: Split the active center pane vertically (top/bottom). Vertical splits do
-        // not change the number of center columns, so the flexible panel width stays the same.
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.split_pane(
-                workspace.active_pane().clone(),
-                SplitDirection::Down,
-                window,
-                cx,
-            );
-
-            let left_dock = workspace.left_dock().read(cx);
-            let left_width = workspace
-                .dock_size(&left_dock, window, cx)
-                .expect("left dock should still have an active panel after vertical split");
-
-            assert_eq!(
-                left_width,
-                workspace.bounds.size.width / 3.,
-                "flexible left panel width should still match the average center column width"
-            );
-        });
-
-        // Step 4: Open a fixed-width panel in the right dock. The right dock's default
-        // size reduces the available width, so the flexible left panel keeps matching one
-        // average center column within the remaining space.
+        // Step 2: Open a fixed-width panel in the right dock. The right dock's default
+        // size reduces the available width, and the flexible left panel keeps sharing what
+        // remains with the center pane.
         workspace.update_in(cx, |workspace, window, cx| {
             let panel = cx.new(|cx| TestPanel::new(DockPosition::Right, 200, cx));
             workspace.add_panel(panel, window, cx);
@@ -15037,14 +13762,13 @@ mod tests {
             let available_width = workspace.bounds.size.width - right_width;
             assert_eq!(
                 left_width,
-                available_width / 3.,
-                "flexible left panel should keep matching one average center column"
+                available_width / 2.,
+                "flexible left panel should split the remaining width with the center pane"
             );
         });
 
-        // Step 5: Toggle the right dock's panel to flexible. Now both docks use
-        // column-equivalent flex sizing and the workspace width is divided among
-        // left-flex, two center columns, and right-flex.
+        // Step 3: Toggle the right dock's panel to flexible. Now the workspace width is
+        // divided among left-flex, the center pane, and right-flex.
         workspace.update_in(cx, |workspace, window, cx| {
             let right_dock = workspace.right_dock().clone();
             let right_panel = right_dock
@@ -15084,9 +13808,8 @@ mod tests {
                 .expect("right dock should still have an active panel");
 
             let left_flex = DEFAULT_PANEL_FLEX;
-            let center_column_count = workspace.center.full_height_column_count() as f32;
 
-            let total_flex = left_flex + center_column_count + right_flex;
+            let total_flex = left_flex + CENTER_FLEX + right_flex;
             let expected_left = left_flex / total_flex * workspace.bounds.size.width;
             let expected_right = right_flex / total_flex * workspace.bounds.size.width;
             assert_eq!(
@@ -15734,34 +14457,37 @@ mod tests {
                 ])
         });
         let multi_buffer_with_both_files_id = dirty_multi_buffer_with_both.item_id();
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item(
-                pane.clone(),
-                Box::new(dirty_regular_buffer.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
-            workspace.add_item(
-                pane.clone(),
-                Box::new(dirty_regular_buffer_2.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
-            workspace.add_item(
-                pane.clone(),
-                Box::new(dirty_multi_buffer_with_both.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
+        workspace.update_in(cx, |_, window, cx| {
+            pane.update(cx, |pane, cx| {
+                pane.add_item(
+                    Box::new(dirty_regular_buffer.clone()),
+                    false,
+                    false,
+                    None,
+                    window,
+                    cx,
+                );
+            });
+            pane.update(cx, |pane, cx| {
+                pane.add_item(
+                    Box::new(dirty_regular_buffer_2.clone()),
+                    false,
+                    false,
+                    None,
+                    window,
+                    cx,
+                );
+            });
+            pane.update(cx, |pane, cx| {
+                pane.add_item(
+                    Box::new(dirty_multi_buffer_with_both.clone()),
+                    false,
+                    false,
+                    None,
+                    window,
+                    cx,
+                );
+            });
         });
 
         pane.update_in(cx, |pane, window, cx| {
@@ -15886,25 +14612,27 @@ mod tests {
                 ])
         });
         let multi_buffer_with_both_files_id = dirty_multi_buffer_with_both.item_id();
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item(
-                pane.clone(),
-                Box::new(dirty_regular_buffer.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
-            workspace.add_item(
-                pane.clone(),
-                Box::new(dirty_multi_buffer_with_both.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
+        workspace.update_in(cx, |_, window, cx| {
+            pane.update(cx, |pane, cx| {
+                pane.add_item(
+                    Box::new(dirty_regular_buffer.clone()),
+                    false,
+                    false,
+                    None,
+                    window,
+                    cx,
+                );
+            });
+            pane.update(cx, |pane, cx| {
+                pane.add_item(
+                    Box::new(dirty_multi_buffer_with_both.clone()),
+                    false,
+                    false,
+                    None,
+                    window,
+                    cx,
+                );
+            });
         });
 
         pane.update_in(cx, |pane, window, cx| {
@@ -15959,16 +14687,10 @@ mod tests {
         });
 
         // Add item to workspace
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item(
-                pane.clone(),
-                Box::new(item.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
+        workspace.update_in(cx, |_, window, cx| {
+            pane.update(cx, |pane, cx| {
+                pane.add_item(Box::new(item.clone()), false, false, None, window, cx);
+            });
         });
 
         // Verify the item is in the pane
@@ -16027,16 +14749,10 @@ mod tests {
         });
 
         // Add item to workspace
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item(
-                pane.clone(),
-                Box::new(item.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
+        workspace.update_in(cx, |_, window, cx| {
+            pane.update(cx, |pane, cx| {
+                pane.add_item(Box::new(item.clone()), false, false, None, window, cx);
+            });
         });
 
         // Verify the item is in the pane
@@ -16105,16 +14821,10 @@ mod tests {
         });
 
         // Add item to workspace
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item(
-                pane.clone(),
-                Box::new(item.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
+        workspace.update_in(cx, |_, window, cx| {
+            pane.update(cx, |pane, cx| {
+                pane.add_item(Box::new(item.clone()), false, false, None, window, cx);
+            });
         });
 
         // Simulate file deletion
@@ -16184,25 +14894,13 @@ mod tests {
         });
 
         // Add items to workspace
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item(
-                pane.clone(),
-                Box::new(item1.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
-            workspace.add_item(
-                pane.clone(),
-                Box::new(item2.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
+        workspace.update_in(cx, |_, window, cx| {
+            pane.update(cx, |pane, cx| {
+                pane.add_item(Box::new(item1.clone()), false, false, None, window, cx);
+            });
+            pane.update(cx, |pane, cx| {
+                pane.add_item(Box::new(item2.clone()), false, false, None, window, cx);
+            });
         });
 
         // Activate item1 to ensure it gets navigation entries
@@ -16276,20 +14974,8 @@ mod tests {
         let unreopenable_item = cx.new(TestItem::new);
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(
-                Box::new(reopenable_item.clone()),
-                None,
-                true,
-                window,
-                cx,
-            );
-            workspace.add_item_to_active_pane(
-                Box::new(active_item.clone()),
-                None,
-                true,
-                window,
-                cx,
-            );
+            workspace.open_item(Box::new(reopenable_item.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(active_item.clone()), None, true, window, cx);
         });
 
         pane.update(cx, |pane, _| {
@@ -16305,13 +14991,7 @@ mod tests {
         });
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(
-                Box::new(unreopenable_item.clone()),
-                None,
-                true,
-                window,
-                cx,
-            );
+            workspace.open_item(Box::new(unreopenable_item.clone()), None, true, window, cx);
         });
 
         pane.update_in(cx, |pane, window, cx| {
@@ -16377,34 +15057,37 @@ mod tests {
                     clear_regular_buffer.read(cx).project_items[0].clone(),
                 ])
         });
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item(
-                pane.clone(),
-                Box::new(dirty_regular_buffer.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
-            workspace.add_item(
-                pane.clone(),
-                Box::new(dirty_regular_buffer_2.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
-            workspace.add_item(
-                pane.clone(),
-                Box::new(dirty_multi_buffer.clone()),
-                None,
-                false,
-                false,
-                window,
-                cx,
-            );
+        workspace.update_in(cx, |_, window, cx| {
+            pane.update(cx, |pane, cx| {
+                pane.add_item(
+                    Box::new(dirty_regular_buffer.clone()),
+                    false,
+                    false,
+                    None,
+                    window,
+                    cx,
+                );
+            });
+            pane.update(cx, |pane, cx| {
+                pane.add_item(
+                    Box::new(dirty_regular_buffer_2.clone()),
+                    false,
+                    false,
+                    None,
+                    window,
+                    cx,
+                );
+            });
+            pane.update(cx, |pane, cx| {
+                pane.add_item(
+                    Box::new(dirty_multi_buffer.clone()),
+                    false,
+                    false,
+                    None,
+                    window,
+                    cx,
+                );
+            });
         });
 
         pane.update_in(cx, |pane, window, cx| {
@@ -16454,376 +15137,49 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_active_pane_updates_to_focus_target_on_removal(cx: &mut TestAppContext) {
-        assert_active_pane_is_replaced_after_removal(cx, true).await;
-    }
-
-    #[gpui::test]
-    async fn test_active_pane_updates_to_fallback_on_removal(cx: &mut TestAppContext) {
-        assert_active_pane_is_replaced_after_removal(cx, false).await;
-    }
-
-    async fn assert_active_pane_is_replaced_after_removal(
-        cx: &mut TestAppContext,
-        use_focus_target: bool,
-    ) {
+    async fn test_active_pane_is_replaced_after_removal(cx: &mut TestAppContext) {
         init_test(cx);
 
         let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, [], cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project.clone(), window, cx));
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            let first_pane = workspace.active_pane().clone();
-            let second_pane =
-                workspace.split_pane(first_pane.clone(), SplitDirection::Right, window, cx);
-            workspace.set_active_pane(&second_pane, window, cx);
-
-            let focus_target = use_focus_target.then(|| first_pane.clone());
-            workspace.remove_pane(second_pane, focus_target, window, cx);
-
-            assert_eq!(workspace.active_pane(), &first_pane);
-            assert!(
-                workspace
-                    .panes()
-                    .iter()
-                    .any(|pane| pane == workspace.active_pane()),
-                "active pane should be one of the remaining workspace panes"
-            );
-        });
-    }
-
-    #[gpui::test]
-    async fn test_moving_items_create_panes(cx: &mut TestAppContext) {
-        init_test(cx);
-
-        let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, [], cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project.clone(), window, cx));
-
-        let item_1 = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(1, "first.txt", cx)])
-        });
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_1), None, true, window, cx);
-            workspace.move_item_to_pane_in_direction(
-                &MoveItemToPaneInDirection {
-                    direction: SplitDirection::Right,
-                    focus: true,
-                    clone: false,
-                },
-                window,
-                cx,
-            );
-            workspace.move_item_to_pane_at_index(
-                &MoveItemToPane {
-                    destination: 3,
-                    focus: true,
-                    clone: false,
-                },
-                window,
-                cx,
-            );
-
-            assert_eq!(workspace.panes.len(), 1, "No new panes were created");
-            assert_eq!(
-                pane_items_paths(&workspace.active_pane, cx),
-                vec!["first.txt".to_string()],
-                "Single item was not moved anywhere"
-            );
-        });
-
-        let item_2 = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(2, "second.txt", cx)])
-        });
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_2), None, true, window, cx);
-            assert_eq!(
-                pane_items_paths(&workspace.panes[0], cx),
-                vec!["first.txt".to_string(), "second.txt".to_string()],
-            );
-            workspace.move_item_to_pane_in_direction(
-                &MoveItemToPaneInDirection {
-                    direction: SplitDirection::Right,
-                    focus: true,
-                    clone: false,
-                },
-                window,
-                cx,
-            );
-
-            assert_eq!(workspace.panes.len(), 2, "A new pane should be created");
-            assert_eq!(
-                pane_items_paths(&workspace.panes[0], cx),
-                vec!["first.txt".to_string()],
-                "After moving, one item should be left in the original pane"
-            );
-            assert_eq!(
-                pane_items_paths(&workspace.panes[1], cx),
-                vec!["second.txt".to_string()],
-                "New item should have been moved to the new pane"
-            );
-        });
-
-        let item_3 = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(3, "third.txt", cx)])
-        });
-        workspace.update_in(cx, |workspace, window, cx| {
-            let original_pane = workspace.panes[0].clone();
-            workspace.set_active_pane(&original_pane, window, cx);
-            workspace.add_item_to_active_pane(Box::new(item_3), None, true, window, cx);
-            assert_eq!(workspace.panes.len(), 2, "No new panes were created");
-            assert_eq!(
-                pane_items_paths(&workspace.active_pane, cx),
-                vec!["first.txt".to_string(), "third.txt".to_string()],
-                "New pane should be ready to move one item out"
-            );
-
-            workspace.move_item_to_pane_at_index(
-                &MoveItemToPane {
-                    destination: 3,
-                    focus: true,
-                    clone: false,
-                },
-                window,
-                cx,
-            );
-            assert_eq!(workspace.panes.len(), 3, "A new pane should be created");
-            assert_eq!(
-                pane_items_paths(&workspace.active_pane, cx),
-                vec!["first.txt".to_string()],
-                "After moving, one item should be left in the original pane"
-            );
-            assert_eq!(
-                pane_items_paths(&workspace.panes[1], cx),
-                vec!["second.txt".to_string()],
-                "Previously created pane should be unchanged"
-            );
-            assert_eq!(
-                pane_items_paths(&workspace.panes[2], cx),
-                vec!["third.txt".to_string()],
-                "New item should have been moved to the new pane"
-            );
-        });
-    }
-
-    #[gpui::test]
-    async fn test_moving_items_can_clone_panes(cx: &mut TestAppContext) {
-        init_test(cx);
-
-        let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, [], cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project.clone(), window, cx));
-
-        let item_1 = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(1, "first.txt", cx)])
-        });
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_1), None, true, window, cx);
-            workspace.move_item_to_pane_in_direction(
-                &MoveItemToPaneInDirection {
-                    direction: SplitDirection::Right,
-                    focus: true,
-                    clone: true,
-                },
-                window,
-                cx,
-            );
-        });
-        cx.run_until_parked();
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.move_item_to_pane_at_index(
-                &MoveItemToPane {
-                    destination: 3,
-                    focus: true,
-                    clone: true,
-                },
-                window,
-                cx,
-            );
-        });
-        cx.run_until_parked();
-
-        workspace.update(cx, |workspace, cx| {
-            assert_eq!(workspace.panes.len(), 3, "Two new panes were created");
-            for pane in workspace.panes() {
-                assert_eq!(
-                    pane_items_paths(pane, cx),
-                    vec!["first.txt".to_string()],
-                    "Single item exists in all panes"
-                );
-            }
-        });
-
-        // verify that the active pane has been updated after waiting for the
-        // pane focus event to fire and resolve
-        workspace.read_with(cx, |workspace, _app| {
-            assert_eq!(
-                workspace.active_pane(),
-                &workspace.panes[2],
-                "The third pane should be the active one: {:?}",
-                workspace.panes
-            );
-        })
-    }
-
-    #[gpui::test]
-    async fn test_close_item_in_all_panes(cx: &mut TestAppContext) {
-        init_test(cx);
-
-        let fs = FakeFs::new(cx.executor());
-        fs.insert_tree("/root", json!({ "test.txt": "" })).await;
-
-        let project = Project::test(fs, ["root".as_ref()], cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project.clone(), window, cx));
-
-        let pane_a = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
-        // Add item to pane A with project path
-        let item_a = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(1, "test.txt", cx)])
-        });
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_a.clone()), None, true, window, cx)
-        });
-
-        // Split to create pane B
-        let pane_b = workspace.update_in(cx, |workspace, window, cx| {
-            workspace.split_pane(pane_a.clone(), SplitDirection::Right, window, cx)
-        });
-
-        // Add item with SAME project path to pane B, and pin it
-        let item_b = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(1, "test.txt", cx)])
-        });
-        pane_b.update_in(cx, |pane, window, cx| {
-            pane.add_item(Box::new(item_b.clone()), true, true, None, window, cx);
-            pane.set_pinned_count(1);
-        });
-
-        assert_eq!(pane_a.read_with(cx, |pane, _| pane.items_len()), 1);
-        assert_eq!(pane_b.read_with(cx, |pane, _| pane.items_len()), 1);
-
-        // close_pinned: false should only close the unpinned copy
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.close_item_in_all_panes(
-                &CloseItemInAllPanes {
-                    save_intent: Some(SaveIntent::Close),
-                    close_pinned: false,
-                },
-                window,
-                cx,
-            )
-        });
-        cx.executor().run_until_parked();
-
-        let item_count_a = pane_a.read_with(cx, |pane, _| pane.items_len());
-        let item_count_b = pane_b.read_with(cx, |pane, _| pane.items_len());
-        assert_eq!(item_count_a, 0, "Unpinned item in pane A should be closed");
-        assert_eq!(item_count_b, 1, "Pinned item in pane B should remain");
-
-        // Split again, seeing as closing the previous item also closed its
-        // pane, so only pane remains, which does not allow us to properly test
-        // that both items close when `close_pinned: true`.
-        let pane_c = workspace.update_in(cx, |workspace, window, cx| {
-            workspace.split_pane(pane_b.clone(), SplitDirection::Right, window, cx)
-        });
-
-        // Add an item with the same project path to pane C so that
-        // close_item_in_all_panes can determine what to close across all panes
-        // (it reads the active item from the active pane, and split_pane
-        // creates an empty pane).
-        let item_c = cx.new(|cx| {
-            TestItem::new(cx).with_project_items(&[TestProjectItem::new(1, "test.txt", cx)])
-        });
-        pane_c.update_in(cx, |pane, window, cx| {
-            pane.add_item(Box::new(item_c.clone()), true, true, None, window, cx);
-        });
-
-        // close_pinned: true should close the pinned copy too
-        workspace.update_in(cx, |workspace, window, cx| {
-            let panes_count = workspace.panes().len();
-            assert_eq!(panes_count, 2, "Workspace should have two panes (B and C)");
-
-            workspace.close_item_in_all_panes(
-                &CloseItemInAllPanes {
-                    save_intent: Some(SaveIntent::Close),
-                    close_pinned: true,
-                },
-                window,
-                cx,
-            )
-        });
-        cx.executor().run_until_parked();
-
-        let item_count_b = pane_b.read_with(cx, |pane, _| pane.items_len());
-        let item_count_c = pane_c.read_with(cx, |pane, _| pane.items_len());
-        assert_eq!(item_count_b, 0, "Pinned item in pane B should be closed");
-        assert_eq!(item_count_c, 0, "Unpinned item in pane C should be closed");
-    }
-
-    #[gpui::test]
-    async fn test_close_item_in_all_panes_closes_invalid_items(cx: &mut TestAppContext) {
-        init_test(cx);
-
-        let fs = FakeFs::new(cx.executor());
-        fs.insert_tree(path!("/root"), json!({ "file.bin": "" }))
-            .await;
-
+        fs.insert_tree(path!("/root"), json!({})).await;
         let project = Project::test(fs, [path!("/root").as_ref()], cx).await;
         let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project.clone(), window, cx));
-
-        let pane_a = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
-        let pane_b =
-            workspace.update_in(cx, |workspace, window, cx| workspace.add_pane(window, cx));
-
-        assert_eq!(pane_a.read_with(cx, |pane, _| pane.items_len()), 0);
-        assert_eq!(pane_b.read_with(cx, |pane, _| pane.items_len()), 0);
-
-        let invalid_item_view = |cx: &mut VisualTestContext| {
-            cx.update(|window, cx| {
-                let absolute_path = path!("/root/file.bin").as_ref();
-                let (worktree, path) = project.read(cx).find_worktree(absolute_path, cx).unwrap();
-                let worktree_id = worktree.read(cx).id();
-                let project_path = ProjectPath { worktree_id, path };
-
-                cx.new(|cx| {
-                    InvalidItemView::new(
-                        absolute_path,
-                        true,
-                        &anyhow::anyhow!("binary file"),
-                        window,
-                        cx,
-                    )
-                    .with_project_path(worktree, project_path)
-                })
+            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
+        let [first_window, second_window] = [1, 2].map(|id| {
+            workspace.update_in(cx, |workspace, window, cx| {
+                let item = cx.new(|cx| {
+                    let project_item = TestProjectItem::new(id, &format!("{id}.txt"), cx);
+                    TestItem::new(cx)
+                        .on_canvas()
+                        .with_project_items(&[project_item])
+                });
+                workspace.open_item(Box::new(item), None, true, window, cx)
             })
-        };
-
-        let item = invalid_item_view(cx);
-        pane_a.update_in(cx, |pane, window, cx| {
-            pane.add_item(Box::new(item), true, true, None, window, cx)
         });
 
-        let item = invalid_item_view(cx);
-        pane_b.update_in(cx, |pane, window, cx| {
-            pane.add_item(Box::new(item), true, true, None, window, cx)
-        });
-
-        assert_eq!(pane_a.read_with(cx, |pane, _| pane.items_len()), 1);
-        assert_eq!(pane_b.read_with(cx, |pane, _| pane.items_len()), 1);
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.close_item_in_all_panes(&CloseItemInAllPanes::default(), window, cx)
-        });
-        cx.executor().run_until_parked();
-
-        assert_eq!(pane_a.read_with(cx, |pane, _| pane.items_len()), 0);
-        assert_eq!(pane_b.read_with(cx, |pane, _| pane.items_len()), 0);
+        for (window_to_close, expected_active_pane) in [
+            (second_window, first_window.clone()),
+            (
+                first_window,
+                workspace.read_with(cx, |workspace, _| workspace.main_pane().clone()),
+            ),
+        ] {
+            workspace.read_with(cx, |workspace, _| {
+                assert_eq!(workspace.active_pane(), &window_to_close);
+            });
+            window_to_close
+                .update_in(cx, |pane, window, cx| {
+                    pane.close_active_item(&CloseActiveItem::default(), window, cx)
+                })
+                .await
+                .unwrap();
+            cx.run_until_parked();
+            workspace.update_in(cx, |workspace, window, cx| {
+                assert_eq!(workspace.active_pane(), &expected_active_pane);
+                assert!(!workspace.panes().contains(&window_to_close));
+                assert!(expected_active_pane.read(cx).has_focus(window, cx));
+            });
+        }
     }
 
     #[gpui::test]
@@ -16983,7 +15339,7 @@ mod tests {
         .await;
         pane.read_with(cx, |pane, _| {
             assert_eq!(pane.items_len(), 2);
-            assert_eq!(pane.active_item_index(), 1);
+            assert_eq!(pane.active_item_index(), 0);
             assert_eq!(pane.preview_item_id(), None);
         });
     }
@@ -17035,7 +15391,7 @@ mod tests {
         cx: &mut VisualTestContext,
     ) -> SerializedPane {
         workspace.update_in(cx, |workspace, window, cx| {
-            let pane = workspace.add_pane(window, cx);
+            let pane = new_tabs(workspace, window, cx);
             pane.update(cx, |pane, cx| {
                 for (index, serializable) in serializable.iter().enumerate() {
                     let item: Box<dyn ItemHandle> = if *serializable {
@@ -17064,26 +15420,43 @@ mod tests {
         serialized_pane: SerializedPane,
         cx: &mut VisualTestContext,
     ) -> Entity<Pane> {
-        let (pane, task) = workspace.update_in(cx, |workspace, window, cx| {
-            let pane = workspace.add_pane(window, cx);
-            let weak_pane = pane.downgrade();
+        let task = workspace.update_in(cx, |workspace, window, cx| {
             let project = workspace.project().clone();
             let workspace = cx.entity().downgrade();
-            let task = window.spawn(cx, async move |cx| {
-                serialized_pane
-                    .deserialize_to(
-                        &project,
-                        &weak_pane,
-                        WorkspaceId::from_i64(1),
-                        workspace,
-                        cx,
-                    )
-                    .await
-            });
-            (pane, task)
+            window.spawn(cx, async move |cx| {
+                let items = serialized_pane
+                    .deserialize_items(&project, WorkspaceId::from_i64(1), workspace, cx)?
+                    .await;
+                anyhow::Ok((serialized_pane, items))
+            })
         });
-        task.await.unwrap();
-        pane
+        let (serialized_pane, items) = task.await.unwrap();
+        workspace.update_in(cx, |workspace, window, cx| {
+            let pane = new_tabs(workspace, window, cx);
+            pane.update(cx, |pane, cx| {
+                serialized_pane.restore(&items, pane, window, cx)
+            });
+            pane
+        })
+    }
+
+    fn new_tabs(
+        workspace: &Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Entity<Pane> {
+        cx.new(|cx| {
+            Pane::new(
+                workspace.weak_handle(),
+                workspace.project().clone(),
+                workspace.pane_history_timestamp.clone(),
+                PaneRole::Tabs {
+                    shows_canvas: false,
+                },
+                window,
+                cx,
+            )
+        })
     }
 
     mod register_project_item_tests {
@@ -17337,7 +15710,7 @@ mod tests {
             let handle = workspace
                 .update_in(cx, |workspace, window, cx| {
                     let project_path = (worktree_id, rel_path("one.png"));
-                    workspace.open_path(project_path, None, true, window, cx)
+                    workspace.open_path(project_path, true, window, cx)
                 })
                 .await
                 .unwrap();
@@ -17351,7 +15724,7 @@ mod tests {
             let handle = workspace
                 .update_in(cx, |workspace, window, cx| {
                     let project_path = (worktree_id, rel_path("two.ipynb"));
-                    workspace.open_path(project_path, None, true, window, cx)
+                    workspace.open_path(project_path, true, window, cx)
                 })
                 .await
                 .unwrap();
@@ -17364,130 +15737,55 @@ mod tests {
             let handle = workspace
                 .update_in(cx, |workspace, window, cx| {
                     let project_path = (worktree_id, rel_path("three.txt"));
-                    workspace.open_path(project_path, None, true, window, cx)
+                    workspace.open_path(project_path, true, window, cx)
                 })
                 .await;
             assert!(handle.is_err());
         }
 
         #[gpui::test]
-        async fn test_reveal_if_open(cx: &mut TestAppContext) {
+        async fn test_each_file_has_one_window(cx: &mut TestAppContext) {
             init_test(cx);
             cx.update(register_project_item::<TestPngItemView>);
 
             let fs = FakeFs::new(cx.executor());
-            fs.insert_tree(
-                "/root",
-                json!({
-                    "one.png": "",
-                    "two.png": "",
-                }),
-            )
-            .await;
+            fs.insert_tree("/root", json!({ "one.png": "", "two.png": "" }))
+                .await;
             let project = Project::test(fs, ["root".as_ref()], cx).await;
             let (workspace, cx) =
                 cx.add_window_view(|window, cx| Workspace::test_new(project.clone(), window, cx));
             let worktree_id = project.update(cx, |project, cx| {
                 project.worktrees(cx).next().unwrap().read(cx).id()
             });
-            let left_pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
 
-            let one_in_left_pane = workspace
+            let mut opened = Vec::new();
+            for path in ["one.png", "two.png", "one.png"] {
+                let item = workspace
+                    .update_in(cx, |workspace, window, cx| {
+                        workspace.open_path((worktree_id, rel_path(path)), true, window, cx)
+                    })
+                    .await
+                    .unwrap();
+                opened.push((
+                    item.item_id(),
+                    workspace.read_with(cx, |workspace, _| workspace.active_pane().clone()),
+                ));
+            }
+            assert_ne!(opened[0], opened[1]);
+            assert_eq!(opened[0], opened[2]);
+
+            // Asking for the file beside another one doesn't open it twice either.
+            workspace
                 .update_in(cx, |workspace, window, cx| {
-                    workspace.open_path(
-                        (worktree_id, rel_path("one.png")),
-                        Some(left_pane.downgrade()),
-                        true,
-                        window,
-                        cx,
-                    )
+                    let path = (worktree_id, rel_path("two.png"));
+                    workspace.open_path_beside(path, SplitDirection::Left, false, window, cx)
                 })
                 .await
                 .unwrap();
-            let two_in_left_pane = workspace
-                .update_in(cx, |workspace, window, cx| {
-                    workspace.open_path(
-                        (worktree_id, rel_path("two.png")),
-                        Some(left_pane.downgrade()),
-                        true,
-                        window,
-                        cx,
-                    )
-                })
-                .await
-                .unwrap();
-
-            let right_pane = workspace.update_in(cx, |workspace, window, cx| {
-                let right_pane =
-                    workspace.split_pane(left_pane.clone(), SplitDirection::Right, window, cx);
-                workspace.set_active_pane(&right_pane, window, cx);
-                right_pane
-            });
-
-            workspace.read_with(cx, |_, cx| {
-                assert!(!WorkspaceSettings::get_global(cx).reveal_if_open);
-            });
-            let one_in_right_pane = workspace
-                .update_in(cx, |workspace, window, cx| {
-                    workspace.open_path(
-                        (worktree_id, rel_path("one.png")),
-                        Some(right_pane.downgrade()),
-                        true,
-                        window,
-                        cx,
-                    )
-                })
-                .await
-                .unwrap();
-            assert_ne!(one_in_left_pane.item_id(), one_in_right_pane.item_id());
-
-            cx.update_global(|store: &mut SettingsStore, cx| {
-                store.update_user_settings(cx, |settings| {
-                    settings.workspace.reveal_if_open = Some(true);
-                });
-            });
-
-            let revealed_two = workspace
-                .update_in(cx, |workspace, window, cx| {
-                    workspace.open_path((worktree_id, rel_path("two.png")), None, true, window, cx)
-                })
-                .await
-                .unwrap();
-
-            assert_eq!(revealed_two.item_id(), two_in_left_pane.item_id());
-            assert_eq!(left_pane.read_with(cx, |pane, _| pane.items_len()), 2);
-            assert_eq!(right_pane.read_with(cx, |pane, _| pane.items_len()), 1);
-            workspace.read_with(cx, |workspace, _| {
-                assert_eq!(workspace.active_pane(), &left_pane);
-            });
-
-            let two_in_right_pane = workspace
-                .update_in(cx, |workspace, window, cx| {
-                    workspace.open_path(
-                        (worktree_id, rel_path("two.png")),
-                        Some(right_pane.downgrade()),
-                        true,
-                        window,
-                        cx,
-                    )
-                })
-                .await
-                .unwrap();
-
-            assert_ne!(two_in_right_pane.item_id(), two_in_left_pane.item_id());
-            assert_eq!(right_pane.read_with(cx, |pane, _| pane.items_len()), 2);
-
-            let two_in_split_pane = workspace
-                .update_in(cx, |workspace, window, cx| {
-                    workspace.split_path((worktree_id, rel_path("two.png")), window, cx)
-                })
-                .await
-                .unwrap();
-
-            assert_ne!(two_in_split_pane.item_id(), two_in_left_pane.item_id());
-            assert_ne!(two_in_split_pane.item_id(), two_in_right_pane.item_id());
-            workspace.read_with(cx, |workspace, _| {
-                assert_eq!(workspace.panes.len(), 3);
+            workspace.read_with(cx, |workspace, cx| {
+                assert_eq!(workspace.active_pane(), &opened[1].1);
+                assert_eq!(workspace.canvas().read(cx).windows().len(), 2);
+                assert_eq!(workspace.main_pane().read(cx).items_len(), 0);
             });
         }
 
@@ -17558,7 +15856,7 @@ mod tests {
             let handle = workspace
                 .update_in(cx, |workspace, window, cx| {
                     let project_path = (worktree_id, rel_path("one.png"));
-                    workspace.open_path(project_path, None, true, window, cx)
+                    workspace.open_path(project_path, true, window, cx)
                 })
                 .await
                 .unwrap();
@@ -17572,7 +15870,7 @@ mod tests {
             let handle = workspace
                 .update_in(cx, |workspace, window, cx| {
                     let project_path = (worktree_id, rel_path("three.txt"));
-                    workspace.open_path(project_path, None, true, window, cx)
+                    workspace.open_path(project_path, true, window, cx)
                 })
                 .await;
             assert!(handle.is_err());
@@ -17924,17 +16222,6 @@ mod tests {
         assert_eq!(cx.window_title().as_deref(), Some("root2"));
     }
 
-    fn pane_items_paths(pane: &Entity<Pane>, cx: &App) -> Vec<String> {
-        pane.read(cx)
-            .items()
-            .flat_map(|item| {
-                item.project_paths(cx)
-                    .into_iter()
-                    .map(|path| path.path.display(PathStyle::local()).into_owned())
-            })
-            .collect()
-    }
-
     pub fn init_test(cx: &mut TestAppContext) {
         cx.update(|cx| {
             let settings_store = SettingsStore::test(cx);
@@ -18099,74 +16386,6 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_panels_stay_open_after_position_change_and_settings_update(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        init_test(cx);
-        let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, [], cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
-
-        // Add two panels to the left dock and open it.
-        let (panel_a, panel_b) = workspace.update_in(cx, |workspace, window, cx| {
-            let panel_a = cx.new(|cx| TestPanel::new(DockPosition::Left, 100, cx));
-            let panel_b = cx.new(|cx| TestPanel::new(DockPosition::Left, 101, cx));
-            workspace.add_panel(panel_a.clone(), window, cx);
-            workspace.add_panel(panel_b.clone(), window, cx);
-            workspace.left_dock().update(cx, |dock, cx| {
-                dock.set_open(true, window, cx);
-                dock.activate_panel(0, window, cx);
-            });
-            (panel_a, panel_b)
-        });
-
-        workspace.update_in(cx, |workspace, _, cx| {
-            assert!(workspace.left_dock().read(cx).is_open());
-        });
-
-        // Simulate a feature flag changing default dock positions: both panels
-        // move from Left to Right.
-        workspace.update_in(cx, |_workspace, _window, cx| {
-            panel_a.update(cx, |p, _cx| p.position = DockPosition::Right);
-            panel_b.update(cx, |p, _cx| p.position = DockPosition::Right);
-            cx.update_global::<SettingsStore, _>(|_, _| {});
-        });
-
-        // Both panels should now be in the right dock.
-        workspace.update_in(cx, |workspace, _, cx| {
-            let right_dock = workspace.right_dock().read(cx);
-            assert_eq!(right_dock.panels_len(), 2);
-        });
-
-        // Open the right dock and activate panel_b (simulating the user
-        // opening the panel after it moved).
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.right_dock().update(cx, |dock, cx| {
-                dock.set_open(true, window, cx);
-                dock.activate_panel(1, window, cx);
-            });
-        });
-
-        // Now trigger another SettingsStore change
-        workspace.update_in(cx, |_workspace, _window, cx| {
-            cx.update_global::<SettingsStore, _>(|_, _| {});
-        });
-
-        workspace.update_in(cx, |workspace, _, cx| {
-            assert!(
-                workspace.right_dock().read(cx).is_open(),
-                "Right dock should still be open after a settings change"
-            );
-            assert_eq!(
-                workspace.right_dock().read(cx).panels_len(),
-                2,
-                "Both panels should still be in the right dock"
-            );
-        });
-    }
-
-    #[gpui::test]
     async fn test_most_recent_active_path_skips_read_only_paths(cx: &mut TestAppContext) {
         init_test(cx);
 
@@ -18207,7 +16426,7 @@ mod tests {
 
         // dep.py is active but matches read_only_files → should be skipped
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_dep.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item_dep.clone()), None, true, window, cx);
         });
         let path = workspace.read_with(cx, |workspace, cx| workspace.most_recent_active_path(cx));
         assert_eq!(path, None);
@@ -18422,10 +16641,10 @@ mod tests {
         });
         let pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_a.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item_a.clone()), None, true, window, cx);
         });
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_b.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item_b.clone()), None, true, window, cx);
         });
         workspace.update_in(cx, |workspace, window, cx| {
             workspace.activate_item(&item_a, false, false, window, cx);
@@ -18470,9 +16689,7 @@ mod tests {
             workspace.activate_item(&item_b, false, false, window, cx);
         });
         workspace
-            .update_in(cx, |workspace, window, cx| {
-                workspace.go_back(pane.downgrade(), window, cx)
-            })
+            .update_in(cx, |workspace, window, cx| workspace.go_back(window, cx))
             .await
             .unwrap();
         assert_eq!(
@@ -18517,7 +16734,7 @@ mod tests {
             )])
         });
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_c.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item_c.clone()), None, true, window, cx);
         });
         for path in [path!("/project/a.rs"), path!("/project/c.rs")] {
             fs.remove_file(Path::new(path), RemoveOptions::default())
@@ -18578,7 +16795,7 @@ mod tests {
             )])
         });
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_a), None, true, window, cx);
+            workspace.open_item(Box::new(item_a), None, true, window, cx);
         });
 
         assert_eq!(
@@ -18642,7 +16859,7 @@ mod tests {
         let item =
             cx.new(|cx| TestItem::new(cx).with_project_items(std::slice::from_ref(&project_item)));
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(item.clone()), None, true, window, cx);
         });
 
         cx.executor().advance_clock(SERIALIZATION_THROTTLE_TIME);

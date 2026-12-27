@@ -1225,7 +1225,6 @@ mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::Duration;
     use util::{assert_set_eq, path};
-    use workspace::item::Item;
 
     #[test]
     fn test_document_link_target_to_hover_link_file_uri_with_fragment() {
@@ -1284,7 +1283,7 @@ mod tests {
             struct A;
             let vˇariable = A;
         "});
-        let screen_coord = cx.editor(|editor, _, cx| editor.pixel_position_of_cursor(cx));
+        let screen_coord = cx.cursor_position();
 
         // Basic hold cmd+shift, expect highlight in region if response contains type definition
         let symbol_range = cx.lsp_range(indoc! {"

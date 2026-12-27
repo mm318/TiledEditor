@@ -1468,8 +1468,8 @@ impl Editor {
                                         .enable_preview_file_from_code_navigation;
 
                                     workspace.open_project_item(
-                                        None,
                                         target_buffer.clone(),
+                                        WindowPlacement::default(),
                                         true,
                                         true,
                                         keep_old_preview,
@@ -1516,7 +1516,6 @@ impl Editor {
                     workspace,
                     locations,
                     title,
-                    false,
                     allow_preview,
                     MultibufferSelectionMode::First,
                     window,
@@ -1784,7 +1783,6 @@ impl Editor {
                                 workspace,
                                 locations,
                                 title,
-                                split,
                                 allow_preview,
                                 MultibufferSelectionMode::First,
                                 window,
@@ -1905,10 +1903,10 @@ impl Editor {
                         window.defer(cx, move |window, cx| {
                             let (target_editor, target_pane): (Entity<Self>, Entity<Pane>) =
                                 workspace.update(cx, |workspace, cx| {
-                                    let requested_pane = if split {
-                                        workspace.adjacent_pane(window, cx)
+                                    let placement = if split {
+                                        WindowPlacement::Beside(SplitDirection::Right)
                                     } else {
-                                        workspace.active_pane().clone()
+                                        WindowPlacement::default()
                                     };
 
                                     let preview_tabs_settings = PreviewTabsSettings::get_global(cx);
@@ -1918,8 +1916,8 @@ impl Editor {
                                         .enable_preview_file_from_code_navigation;
 
                                     let editor = workspace.open_project_item(
-                                        split.then_some(requested_pane.clone()),
                                         target_buffer.clone(),
+                                        placement,
                                         true,
                                         true,
                                         keep_old_preview,
@@ -1927,10 +1925,7 @@ impl Editor {
                                         window,
                                         cx,
                                     );
-                                    let target_pane = workspace
-                                        .pane_for_item_id(editor.entity_id())
-                                        .unwrap_or(requested_pane);
-                                    (editor, target_pane)
+                                    (editor, workspace.active_pane().clone())
                                 });
                             // We create our own nav history instead of using
                             // `target_editor.nav_history` because `nav_history`
@@ -2129,7 +2124,7 @@ impl Editor {
 
     /// Opens `location` and jumps to it through the same path as
     /// go-to-definition, so selection, autoscroll, and jumplist tagging all
-    /// match. `split` opens it in the adjacent pane. Called on the editor the
+    /// match. `split` opens it beside the active window. Called on the editor the
     /// jump originates from.
     pub fn open_location(
         &mut self,
@@ -2151,7 +2146,6 @@ impl Editor {
         workspace: &mut Workspace,
         locations: std::collections::HashMap<Entity<Buffer>, Vec<Range<Point>>>,
         title: String,
-        split: bool,
         allow_preview: bool,
         multibuffer_selection_mode: MultibufferSelectionMode,
         window: &mut Window,
@@ -2198,7 +2192,8 @@ impl Editor {
 
             multibuffer.with_title(title)
         });
-        let existing = workspace.active_pane().update(cx, |pane, cx| {
+        let pane = workspace.main_pane().clone();
+        let existing = pane.update(cx, |pane, cx| {
             pane.items()
                 .filter_map(|item| item.downcast::<Editor>())
                 .find(|editor| {
@@ -2260,13 +2255,6 @@ impl Editor {
 
         let item = Box::new(editor.clone());
 
-        let pane = if split {
-            workspace.adjacent_pane(window, cx)
-        } else {
-            workspace.active_pane().clone()
-        };
-        let activate_pane = split;
-
         let mut destination_index = None;
         pane.update(cx, |pane, cx| {
             if allow_preview && !was_existing {
@@ -2280,7 +2268,7 @@ impl Editor {
             if was_existing && !allow_preview {
                 pane.unpreview_item_if_preview(item.item_id());
             }
-            pane.add_item(item, activate_pane, true, destination_index, window, cx);
+            pane.add_item(item, true, true, destination_index, window, cx);
         });
 
         Some((editor, pane))

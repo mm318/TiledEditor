@@ -132,11 +132,7 @@ pub fn init(cx: &mut App) {
                         ExtensionCategoryFilter::Snippets => ExtensionProvides::Snippets,
                     });
 
-                    let existing = workspace
-                        .active_pane()
-                        .read(cx)
-                        .items()
-                        .find_map(|item| item.downcast::<ExtensionsPage>());
+                    let existing = workspace.item_of_type::<ExtensionsPage>(cx);
 
                     if let Some(existing) = existing {
                         existing.update(cx, |extensions_page, cx| {
@@ -157,13 +153,7 @@ pub fn init(cx: &mut App) {
                             window,
                             cx,
                         );
-                        workspace.add_item_to_active_pane(
-                            Box::new(extensions_page),
-                            None,
-                            true,
-                            window,
-                            cx,
-                        )
+                        workspace.open_item(Box::new(extensions_page), None, true, window, cx);
                     }
                 },
             )

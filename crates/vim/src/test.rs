@@ -3162,10 +3162,11 @@ async fn test_clipping_on_mode_change(cx: &mut gpui::TestAppContext) {
             .selections
             .newest_display(&snapshot.display_snapshot)
             .end;
-        editor.last_bounds().unwrap().origin
+        let position = editor.last_bounds().unwrap().origin
             + editor
                 .display_to_pixel_point(current_head, &snapshot, window, cx)
-                .unwrap()
+                .unwrap();
+        editor::test::editor_test_context::to_window_position(editor, position, cx)
     });
     pixel_position.x += px(100.);
     // click beyond end of the line

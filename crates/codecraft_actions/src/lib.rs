@@ -680,8 +680,6 @@ pub mod preview {
             [
                 /// Opens a markdown preview for the current file.
                 OpenPreview,
-                /// Opens a markdown preview in a split pane.
-                OpenPreviewToTheSide,
             ]
         );
     }
@@ -694,8 +692,6 @@ pub mod preview {
             [
                 /// Opens an SVG preview for the current file.
                 OpenPreview,
-                /// Opens an SVG preview in a split pane.
-                OpenPreviewToTheSide,
             ]
         );
     }

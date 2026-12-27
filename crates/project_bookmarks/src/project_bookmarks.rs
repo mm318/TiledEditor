@@ -222,8 +222,8 @@ impl PickerDelegate for ProjectBookmarksDelegate {
 
         let editor = workspace.update(cx, |workspace, cx| {
             workspace.open_project_item::<editor::Editor>(
-                None,
                 selected_bookmark.buffer.clone(),
+                workspace::WindowPlacement::default(),
                 true,
                 true,
                 true,
@@ -558,7 +558,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_project_bookmarks_confirm_reuses_preview_and_secondary_confirm_opens_new_tabs(
+    async fn test_project_bookmarks_confirm_reuses_preview_and_secondary_confirm_opens_new_windows(
         cx: &mut TestAppContext,
     ) {
         let app_state = init_test(cx);
@@ -588,25 +588,25 @@ mod tests {
         select_bookmark_with_label(&picker, "alpha mark", cx);
         cx.dispatch_action(Confirm);
         cx.run_until_parked();
-        assert_active_pane_items_len(&workspace, 1, cx);
+        assert_open_files_count(&workspace, 1, cx);
 
         let picker = open_bookmarks_picker(&workspace, cx);
         select_bookmark_with_label(&picker, "epsilon mark", cx);
         cx.dispatch_action(Confirm);
         cx.run_until_parked();
-        assert_active_pane_items_len(&workspace, 1, cx);
+        assert_open_files_count(&workspace, 1, cx);
 
         let picker = open_bookmarks_picker(&workspace, cx);
         select_bookmark_with_label(&picker, "alpha mark", cx);
         cx.dispatch_action(SecondaryConfirm);
         cx.run_until_parked();
-        assert_active_pane_items_len(&workspace, 2, cx);
+        assert_open_files_count(&workspace, 2, cx);
 
         let picker = open_bookmarks_picker(&workspace, cx);
         select_bookmark_with_label(&picker, "iota mark", cx);
         cx.dispatch_action(SecondaryConfirm);
         cx.run_until_parked();
-        assert_active_pane_items_len(&workspace, 3, cx);
+        assert_open_files_count(&workspace, 3, cx);
     }
 
     #[ctor::ctor(unsafe)]
@@ -700,14 +700,13 @@ mod tests {
         });
     }
 
-    fn assert_active_pane_items_len(
+    fn assert_open_files_count(
         workspace: &Entity<workspace::Workspace>,
-        expected_len: usize,
+        expected_count: usize,
         cx: &mut VisualTestContext,
     ) {
         workspace.read_with(cx, |workspace, cx| {
-            let actual_len = workspace.active_pane().read(cx).items_len();
-            assert_eq!(actual_len, expected_len);
+            assert_eq!(workspace.items(cx).count(), expected_count);
         });
     }
 }

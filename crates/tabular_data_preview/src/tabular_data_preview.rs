@@ -4,7 +4,7 @@ use gpui::{Action, AppContext, Entity, EventEmitter, FocusHandle, Focusable, Tas
 use schemars::JsonSchema;
 use serde::Deserialize;
 use ui::{SharedString, prelude::*};
-use workspace::{Item, Pane, Workspace};
+use workspace::{Item, Workspace};
 
 use crate::parser::EditorState;
 
@@ -17,10 +17,7 @@ mod table_data_engine;
 mod table_view;
 pub mod types;
 
-actions!(
-    tabular_data,
-    [OpenPreview, OpenPreviewToTheSide, ClearSelection]
-);
+actions!(tabular_data, [OpenPreview, ClearSelection]);
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -90,73 +87,27 @@ impl TabularDataPreviewPane {
                 if let Some(editor) =
                     Self::resolve_active_item_as_tabular_data_editor(workspace, cx)
                 {
-                    let pane = workspace.active_pane().clone();
-                    Self::open_preview_in_pane(editor, pane, window, cx);
+                    Self::open_preview(workspace, editor, window, cx);
                 }
             }))
-            .on_action(cx.listener(
-                |workspace, _: &OpenPreviewToTheSide, window, cx| {
-                    if let Some(editor) =
-                        Self::resolve_active_item_as_tabular_data_editor(workspace, cx)
-                    {
-                        let pane = workspace.active_pane().clone();
-                        Self::open_preview_to_the_side_of_pane(workspace, editor, pane, window, cx);
-                    }
-                },
-            ))
         });
     }
 
-    pub fn open_preview_in_pane(
-        editor: Entity<Editor>,
-        pane: Entity<Pane>,
-        window: &mut Window,
-        cx: &mut Context<Workspace>,
-    ) {
-        Self::activate_or_add_preview(editor, pane, true, window, cx);
-    }
-
-    pub fn open_preview_to_the_side_of_pane(
+    pub fn open_preview(
         workspace: &mut Workspace,
         editor: Entity<Editor>,
-        origin_pane: Entity<Pane>,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) {
-        let target_pane = workspace.adjacent_pane_of(&origin_pane, window, cx);
-        Self::activate_or_add_preview(editor.clone(), target_pane, false, window, cx);
-        editor.focus_handle(cx).focus(window, cx);
-    }
-
-    fn activate_or_add_preview(
-        editor: Entity<Editor>,
-        pane: Entity<Pane>,
-        focus: bool,
-        window: &mut Window,
-        cx: &mut Context<Workspace>,
-    ) {
-        let existing_view_idx = Self::find_existing_preview_item_idx(pane.read(cx), &editor, cx);
-        if let Some(existing_view_idx) = existing_view_idx {
-            pane.update(cx, |pane, cx| {
-                pane.activate_item(existing_view_idx, focus, focus, window, cx);
-            });
+        let existing_view = workspace
+            .items_of_type::<TabularDataPreviewPane>(cx)
+            .find(|view| view.read(cx).active_editor_state.editor == editor);
+        if let Some(existing_view) = existing_view {
+            workspace.activate_item(&existing_view, true, true, window, cx);
         } else {
-            let preview_pane = Self::new(&editor, window, cx);
-            pane.update(cx, |pane, cx| {
-                pane.add_item(Box::new(preview_pane), focus, focus, None, window, cx);
-            });
+            let view = Self::new(&editor, window, cx);
+            workspace.open_item(Box::new(view), None, true, window, cx);
         }
-        cx.notify();
-    }
-
-    fn find_existing_preview_item_idx(
-        pane: &Pane,
-        editor: &Entity<Editor>,
-        cx: &App,
-    ) -> Option<usize> {
-        pane.items_of_type::<TabularDataPreviewPane>()
-            .find(|view| &view.read(cx).active_editor_state.editor == editor)
-            .and_then(|view| pane.index_for_item(&view))
     }
 
     fn new(editor: &Entity<Editor>, window: &Window, cx: &mut Context<Workspace>) -> Entity<Self> {
@@ -339,16 +290,8 @@ mod tests {
                 cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx))
             });
             let preview = workspace.update_in(cx, |workspace, window, cx| {
-                let pane = workspace.active_pane().clone();
-                TabularDataPreviewPane::open_preview_in_pane(
-                    editor.clone(),
-                    pane.clone(),
-                    window,
-                    cx,
-                );
-                pane.read(cx)
-                    .items_of_type::<TabularDataPreviewPane>()
-                    .next()
+                TabularDataPreviewPane::open_preview(workspace, editor.clone(), window, cx);
+                workspace.item_of_type::<TabularDataPreviewPane>(cx)
             });
             let Some(preview) = preview else {
                 anyhow::bail!("preview did not open");
@@ -436,16 +379,8 @@ mod tests {
                 cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx))
             });
             let preview = workspace.update_in(cx, |workspace, window, cx| {
-                let pane = workspace.active_pane().clone();
-                TabularDataPreviewPane::open_preview_in_pane(
-                    editor.clone(),
-                    pane.clone(),
-                    window,
-                    cx,
-                );
-                pane.read(cx)
-                    .items_of_type::<TabularDataPreviewPane>()
-                    .next()
+                TabularDataPreviewPane::open_preview(workspace, editor.clone(), window, cx);
+                workspace.item_of_type::<TabularDataPreviewPane>(cx)
             });
             let Some(preview) = preview else {
                 anyhow::bail!("preview did not open");

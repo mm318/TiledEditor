@@ -52,7 +52,7 @@ use state::{
 use std::{mem, ops::Range, sync::Arc};
 use surrounds::SurroundsType;
 use theme_settings::ThemeSettings;
-use ui::{IntoElement, SharedString, px};
+use ui::{IntoElement, SharedString};
 use vim_mode_setting::HelixModeSetting;
 use vim_mode_setting::VimModeSetting;
 use workspace::{self, Pane, Workspace};
@@ -184,8 +184,6 @@ actions!(
         Tab,
         /// Inserts a newline.
         Enter,
-        /// Maximizes the current pane.
-        MaximizePane,
         /// Resets all pane sizes to default.
         ResetPaneSizes,
         /// Resizes the pane to the right.
@@ -332,7 +330,7 @@ pub fn init(cx: &mut App) {
 
         workspace.register_action(|workspace, n: &Number, window, cx| {
             let vim = workspace
-                .focused_pane(window, cx)
+                .active_pane()
                 .read(cx)
                 .active_item()
                 .and_then(|item| item.act_as::<Editor>(cx))
@@ -363,23 +361,6 @@ pub fn init(cx: &mut App) {
 
         workspace.register_action(|workspace, _: &ResetPaneSizes, _, cx| {
             workspace.reset_pane_sizes(cx);
-        });
-
-        workspace.register_action(|workspace, _: &MaximizePane, window, cx| {
-            let pane = workspace.active_pane();
-            let Some(size) = workspace.bounding_box_for_pane(pane) else {
-                return;
-            };
-
-            let theme = ThemeSettings::get_global(cx);
-            let height = theme.buffer_font_size(cx) * theme.buffer_line_height.value();
-
-            let desired_size = if let Some(count) = Vim::take_count(cx) {
-                height * count
-            } else {
-                px(10000.)
-            };
-            workspace.resize_pane(Axis::Vertical, desired_size - size.size.height, window, cx)
         });
 
         workspace.register_action(|workspace, _: &ResizePaneRight, window, cx| {
@@ -443,51 +424,50 @@ pub fn init(cx: &mut App) {
                 }
             })
         });
-        workspace.register_action(|_, _: &GoToTab, window, cx| {
+        // Vim's tab pages are where files get opened, so on the canvas these go through its windows.
+        workspace.register_action(|workspace, _: &GoToTab, window, cx| {
             let count = Vim::take_count(cx);
             Vim::take_forced_motion(cx);
 
-            if let Some(tab_index) = count {
-                // <count>gt goes to tab <count> (1-based).
-                let zero_based_index = tab_index.saturating_sub(1);
-                window.dispatch_action(
-                    workspace::pane::ActivateItem(zero_based_index).boxed_clone(),
-                    cx,
-                );
-            } else {
-                // If no count is provided, go to the next tab.
-                window.dispatch_action(
-                    workspace::pane::ActivateNextItem::default().boxed_clone(),
-                    cx,
-                );
-            }
+            let on_canvas = workspace
+                .canvas()
+                .read(cx)
+                .contains(workspace.active_pane());
+            // <count>gt goes to tab <count> (1-based).
+            let action = match count.map(|count| count.saturating_sub(1)) {
+                Some(index) if on_canvas => workspace::ActivatePane(index).boxed_clone(),
+                Some(index) => workspace::pane::ActivateItem(index).boxed_clone(),
+                None if on_canvas => workspace::ActivateNextPane.boxed_clone(),
+                None => workspace::pane::ActivateNextItem::default().boxed_clone(),
+            };
+            window.dispatch_action(action, cx);
         });
 
         workspace.register_action(|workspace, _: &GoToPreviousTab, window, cx| {
             let count = Vim::take_count(cx);
             Vim::take_forced_motion(cx);
 
-            if let Some(count) = count {
-                // gT with count goes back that many tabs with wraparound (not the same as gt!).
-                let pane = workspace.active_pane().read(cx);
-                let item_count = pane.items().count();
-                if item_count > 0 {
-                    let current_index = pane.active_item_index();
-                    let target_index = (current_index as isize - count as isize)
-                        .rem_euclid(item_count as isize)
-                        as usize;
-                    window.dispatch_action(
-                        workspace::pane::ActivateItem(target_index).boxed_clone(),
-                        cx,
-                    );
+            let active_pane = workspace.active_pane();
+            let windows = workspace.canvas().read(cx).windows_in_reading_order();
+            let window_index = windows.iter().position(|pane| pane == active_pane);
+            // gT with count goes back that many tabs with wraparound (not the same as gt!).
+            let index_before = |current: usize, count: usize, len: usize| {
+                (current as isize - count as isize).rem_euclid(len.max(1) as isize) as usize
+            };
+            let action = match (count, window_index) {
+                (Some(count), Some(current)) => {
+                    let index = index_before(current, count, windows.len());
+                    workspace::ActivatePane(index).boxed_clone()
                 }
-            } else {
-                // No count provided, go to the previous tab.
-                window.dispatch_action(
-                    workspace::pane::ActivatePreviousItem::default().boxed_clone(),
-                    cx,
-                );
-            }
+                (Some(count), None) => {
+                    let pane = active_pane.read(cx);
+                    let index = index_before(pane.active_item_index(), count, pane.items_len());
+                    workspace::pane::ActivateItem(index).boxed_clone()
+                }
+                (None, Some(_)) => workspace::ActivatePreviousPane.boxed_clone(),
+                (None, None) => workspace::pane::ActivatePreviousItem::default().boxed_clone(),
+            };
+            window.dispatch_action(action, cx);
         });
     })
     .detach();
@@ -1026,7 +1006,7 @@ impl Vim {
     }
 
     fn pane_with_focus(workspace: &Workspace, window: &Window, cx: &App) -> Option<Entity<Pane>> {
-        let pane = workspace.focused_pane(window, cx);
+        let pane = workspace.active_pane().clone();
         // `focused_pane` falls back to the center pane when a dock panel
         // without its own pane (e.g. the Agent panel) has focus. Guard
         // against that so vim search/match commands don't steal focus.

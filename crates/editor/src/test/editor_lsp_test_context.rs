@@ -129,7 +129,7 @@ impl EditorLspTestContext {
         let item = workspace
             .update_in(&mut cx, |workspace, window, cx| {
                 workspace.workspace().update(cx, |workspace, cx| {
-                    workspace.open_path(file, None, true, window, cx)
+                    workspace.open_path(file, true, window, cx)
                 })
             })
             .await
@@ -168,6 +168,18 @@ impl EditorLspTestContext {
             workspace,
             buffer_lsp_url: lsp::Uri::from_file_path(root.join("dir").join(file_name)).unwrap(),
         }
+    }
+
+    /// Shows the editor in a tab instead of on the canvas. It then takes up the space that the
+    /// workspace has, while the sizes of windows on the canvas snap to its grid.
+    pub fn move_editor_to_tab(&mut self) {
+        let editor = self.editor.clone();
+        self.update_workspace(|workspace, window, cx| {
+            workspace.main_pane().clone().update(cx, |pane, cx| {
+                pane.add_item(Box::new(editor), true, true, None, window, cx);
+            });
+        });
+        self.cx.run_until_parked();
     }
 
     pub async fn new_rust(

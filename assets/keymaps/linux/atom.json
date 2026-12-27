@@ -31,7 +31,7 @@
       "ctrl-up": "editor::MoveLineUp", // editor:move-line-up
       "ctrl-down": "editor::MoveLineDown", // editor:move-line-down
       "ctrl-\\": "workspace::ToggleLeftDock", // tree-view:toggle
-      "ctrl-shift-m": "markdown::OpenPreviewToTheSide", // markdown-preview:toggle
+      "ctrl-shift-m": "markdown::OpenPreview", // markdown-preview:toggle
       "ctrl-r": "outline::Toggle", // symbols-view:toggle-project-symbols
     },
   },

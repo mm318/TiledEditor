@@ -6,7 +6,6 @@ use gpui::{
     App, Entity, EventEmitter, FocusHandle, Focusable, Task, WeakEntity, Window, list, prelude::*,
 };
 use gpui::{ListState, ScrollHandle, ScrollStrategy, UniformListScrollHandle};
-use language::LanguageRegistry;
 use notifications::status_toast::StatusToast;
 use persistence::ComponentPreviewDb;
 use project::Project;
@@ -16,45 +15,24 @@ use ui::{
     WithScrollbar, prelude::*,
 };
 use ui_input::InputField;
-use workspace::AppState;
 use workspace::{
     Item, ItemId, SerializableItem, Workspace, WorkspaceId, delete_unloaded_items, item::ItemEvent,
 };
 
-pub fn init(app_state: Arc<AppState>, cx: &mut App) {
+pub fn init(cx: &mut App) {
     workspace::register_serializable_item::<ComponentPreview>(cx);
 
     cx.observe_new(move |workspace: &mut Workspace, _window, cx| {
-        let app_state = app_state.clone();
-        let project = workspace.project().clone();
         let weak_workspace = cx.entity().downgrade();
 
         workspace.register_action(
             move |workspace, _: &workspace::OpenComponentPreview, window, cx| {
-                let app_state = app_state.clone();
-
-                let language_registry = app_state.languages.clone();
-
                 let component_preview = cx.new(|cx| {
-                    ComponentPreview::new(
-                        weak_workspace.clone(),
-                        project.clone(),
-                        language_registry,
-                        None,
-                        None,
-                        window,
-                        cx,
-                    )
-                    .expect("Failed to create component preview")
+                    ComponentPreview::new(weak_workspace.clone(), None, None, window, cx)
+                        .expect("Failed to create component preview")
                 });
 
-                workspace.add_item_to_active_pane(
-                    Box::new(component_preview),
-                    None,
-                    true,
-                    window,
-                    cx,
-                )
+                workspace.open_item(Box::new(component_preview), None, true, window, cx);
             },
         );
     })
@@ -98,9 +76,7 @@ pub struct ComponentPreview {
     filter_editor: Entity<InputField>,
     filter_text: String,
     focus_handle: FocusHandle,
-    language_registry: Arc<LanguageRegistry>,
     nav_scroll_handle: UniformListScrollHandle,
-    project: Entity<Project>,
     workspace: WeakEntity<Workspace>,
     workspace_id: Option<WorkspaceId>,
     _view_scroll_handle: ScrollHandle,
@@ -109,8 +85,6 @@ pub struct ComponentPreview {
 impl ComponentPreview {
     pub fn new(
         workspace: WeakEntity<Workspace>,
-        project: Entity<Project>,
-        language_registry: Arc<LanguageRegistry>,
         selected_index: impl Into<Option<usize>>,
         active_page: Option<PreviewPage>,
         window: &mut Window,
@@ -139,9 +113,7 @@ impl ComponentPreview {
             filter_editor,
             filter_text: String::new(),
             focus_handle: cx.focus_handle(),
-            language_registry,
             nav_scroll_handle: UniformListScrollHandle::new(),
-            project,
             workspace,
             workspace_id: None,
             _view_scroll_handle: ScrollHandle::new(),
@@ -714,44 +686,6 @@ impl Item for ComponentPreview {
         false
     }
 
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _workspace_id: Option<WorkspaceId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<gpui::Entity<Self>>>
-    where
-        Self: Sized,
-    {
-        let language_registry = self.language_registry.clone();
-        let weak_workspace = self.workspace.clone();
-        let project = self.project.clone();
-        let selected_index = self.cursor_index;
-        let active_page = self.active_page.clone();
-
-        let self_result = Self::new(
-            weak_workspace,
-            project,
-            language_registry,
-            selected_index,
-            Some(active_page),
-            window,
-            cx,
-        );
-
-        Task::ready(match self_result {
-            Ok(preview) => Some(cx.new(|_cx| preview)),
-            Err(e) => {
-                log::error!("Failed to clone component preview: {}", e);
-                None
-            }
-        })
-    }
-
     fn to_item_events(event: &Self::Event, f: &mut dyn FnMut(workspace::item::ItemEvent)) {
         f(*event)
     }
@@ -775,7 +709,7 @@ impl SerializableItem for ComponentPreview {
     }
 
     fn deserialize(
-        project: Entity<Project>,
+        _project: Entity<Project>,
         workspace: WeakEntity<Workspace>,
         workspace_id: WorkspaceId,
         item_id: ItemId,
@@ -793,7 +727,6 @@ impl SerializableItem for ComponentPreview {
                 }
                 Err(_) => ActivePageId::default(),
             };
-        let language_registry = project.read(cx).languages().clone();
         let preview_page = if deserialized_active_page.0 == ActivePageId::default().0 {
             Some(PreviewPage::default())
         } else {
@@ -810,21 +743,10 @@ impl SerializableItem for ComponentPreview {
         };
 
         window.spawn(cx, async move |cx| {
-            let language_registry = language_registry.clone();
-            let weak_workspace = workspace.clone();
-            let project = project.clone();
             cx.update(move |window, cx| {
                 Ok(cx.new(|cx| {
-                    ComponentPreview::new(
-                        weak_workspace,
-                        project,
-                        language_registry,
-                        None,
-                        preview_page,
-                        window,
-                        cx,
-                    )
-                    .expect("Failed to create component preview")
+                    ComponentPreview::new(workspace, None, preview_page, window, cx)
+                        .expect("Failed to create component preview")
                 }))
             })?
         })

@@ -388,7 +388,7 @@ mod tests {
         };
         let opened_item = workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.open_path(project_path, None, true, window, cx)
+                workspace.open_path(project_path, true, window, cx)
             })
             .await
             .expect("file should open");
@@ -429,7 +429,7 @@ mod tests {
             Editor::for_buffer(buffer.clone(), Some(project.clone()), window, cx)
         });
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_center(Box::new(editor.clone()), window, cx);
+            workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
         });
         editor
     }

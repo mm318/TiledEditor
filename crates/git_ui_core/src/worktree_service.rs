@@ -1321,7 +1321,6 @@ async fn open_worktree_workspace(
                             focus: Some(false),
                             ..Default::default()
                         },
-                        None,
                         window,
                         cx,
                     );

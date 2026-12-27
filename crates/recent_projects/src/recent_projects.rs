@@ -2154,7 +2154,6 @@ impl RecentProjectsDelegate {
                     visible: Some(OpenVisible::All),
                     ..Default::default()
                 },
-                None,
                 window,
                 cx,
             )

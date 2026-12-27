@@ -180,7 +180,6 @@ pub async fn open_remote_project(
                                 visible: Some(existing.visible),
                                 ..Default::default()
                             },
-                            None,
                             window,
                             cx,
                         )
@@ -231,7 +230,6 @@ pub async fn open_remote_project(
             cx.update(|cx| (app_state.build_window_options)(workspace_position.display, cx));
         options.window_bounds = workspace_position.window_bounds;
 
-        let centered_layout = workspace_position.centered_layout;
         let app_state_for_window = app_state.clone();
         let window = cx
             .open_window(options, move |window, cx| {
@@ -248,10 +246,7 @@ pub async fn open_remote_project(
                     cx,
                 );
                 let workspace = cx.new(|cx| {
-                    let mut workspace =
-                        Workspace::new(None, project, app_state_for_window.clone(), window, cx);
-                    workspace.centered_layout = centered_layout;
-                    workspace
+                    Workspace::new(None, project, app_state_for_window.clone(), window, cx)
                 });
                 cx.new(|cx| MultiWorkspace::new(workspace, window, cx))
             })
@@ -1185,7 +1180,6 @@ mod tests {
                             visible: Some(workspace::OpenVisible::All),
                             ..Default::default()
                         },
-                        None,
                         window,
                         cx,
                     )

@@ -577,8 +577,6 @@ fn init_renderers(cx: &mut App) {
         .add_basic_renderer::<settings::DelayMs>(render_editable_number_field)
         .add_basic_renderer::<settings::FontWeightContent>(render_editable_number_field)
         .add_basic_renderer::<settings::PixelSetting>(render_editable_number_field)
-        .add_basic_renderer::<settings::CenteredPaddingSettings>(render_editable_number_field)
-        .add_basic_renderer::<settings::InactiveOpacity>(render_editable_number_field)
         .add_basic_renderer::<settings::MinimumContrast>(render_editable_number_field)
         .add_basic_renderer::<settings::ShowScrollbar>(render_dropdown)
         .add_basic_renderer::<settings::ScrollbarDiagnostics>(render_dropdown)
@@ -595,9 +593,6 @@ fn init_renderers(cx: &mut App) {
         .add_basic_renderer::<settings::ImageFileSizeUnit>(render_dropdown)
         .add_basic_renderer::<settings::StatusStyle>(render_dropdown)
         .add_basic_renderer::<settings::EncodingDisplayOptions>(render_dropdown)
-        .add_basic_renderer::<settings::PaneSplitDirectionHorizontal>(render_dropdown)
-        .add_basic_renderer::<settings::PaneSplitDirectionVertical>(render_dropdown)
-        .add_basic_renderer::<settings::PaneSplitDirectionVertical>(render_dropdown)
         .add_basic_renderer::<settings::CodeLens>(render_dropdown)
         .add_basic_renderer::<settings::DocumentColorsRenderMode>(render_dropdown)
         .add_basic_renderer::<settings::ThemeSelectionDiscriminants>(render_dropdown)
@@ -4133,7 +4128,6 @@ impl SettingsWindow {
                                 .update_in(cx, |workspace, window, cx| {
                                     workspace.open_path(
                                         (worktree_id, settings_path.clone()),
-                                        None,
                                         true,
                                         window,
                                         cx,
@@ -4635,7 +4629,6 @@ fn open_user_settings_in_workspace(
                         visible: Some(OpenVisible::None),
                         ..Default::default()
                     },
-                    None,
                     window,
                     cx,
                 )

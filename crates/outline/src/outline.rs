@@ -549,7 +549,7 @@ mod tests {
             .unwrap();
         let editor = workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.open_path((worktree_id, rel_path("a.rs")), None, true, window, cx)
+                workspace.open_path((worktree_id, rel_path("a.rs")), true, window, cx)
             })
             .await
             .unwrap()
@@ -698,7 +698,7 @@ mod tests {
             .unwrap();
         let editor = workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.open_path((worktree_id, rel_path("a.rs")), None, true, window, cx)
+                workspace.open_path((worktree_id, rel_path("a.rs")), true, window, cx)
             })
             .await
             .unwrap()
@@ -798,7 +798,7 @@ mod tests {
             .unwrap();
         workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.open_path((worktree_id, rel_path("a.rs")), None, true, window, cx)
+                workspace.open_path((worktree_id, rel_path("a.rs")), true, window, cx)
             })
             .await
             .unwrap();
@@ -879,7 +879,7 @@ mod tests {
             .unwrap();
         let editor = workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.open_path((worktree_id, rel_path("a.rs")), None, true, window, cx)
+                workspace.open_path((worktree_id, rel_path("a.rs")), true, window, cx)
             })
             .await
             .unwrap()
@@ -1136,7 +1136,7 @@ mod tests {
             .unwrap();
         let editor = workspace
             .update_in(cx, |workspace, window, cx| {
-                workspace.open_path((worktree_id, rel_path("a.rs")), None, true, window, cx)
+                workspace.open_path((worktree_id, rel_path("a.rs")), true, window, cx)
             })
             .await
             .unwrap()

@@ -1,16 +1,16 @@
-use super::{SerializedAxis, SerializedWindowBounds};
+use super::SerializedWindowBounds;
 use crate::{
-    Member, Pane, PaneAxis, SerializableItemRegistry, Workspace, WorkspaceId, item::ItemHandle,
-    multi_workspace::SerializedProjectGroupState, path_list::PathList,
+    Pane, SerializableItemRegistry, Workspace, WorkspaceId, canvas::Camera,
+    canvas_layout::GridBounds, item::ItemHandle, multi_workspace::SerializedProjectGroupState,
+    path_list::PathList,
 };
-use anyhow::{Context, Result};
-use async_recursion::async_recursion;
+use anyhow::Result;
 use collections::{HashSet, IndexSet};
 use db::sqlez::{
     bindable::{Bind, Column, StaticColumnCount},
     statement::Statement,
 };
-use gpui::{AsyncWindowContext, Axis, Entity, WeakEntity, WindowId};
+use gpui::{AsyncWindowContext, Context, Entity, WeakEntity, Window, WindowId};
 
 use language::{Toolchain, ToolchainScope};
 use project::{Project, ProjectGroupKey, bookmark_store::SerializedBookmark};
@@ -18,6 +18,7 @@ use remote::RemoteConnectionOptions;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
+    iter,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -127,9 +128,8 @@ pub(crate) struct SerializedWorkspace {
     /// become stale if the repository layout changes after the save. Use `paths` when
     /// reopening the workspace.
     pub(crate) identity_paths: Option<PathList>,
-    pub(crate) center_group: SerializedPaneGroup,
+    pub(crate) center: SerializedCenter,
     pub(crate) window_bounds: Option<SerializedWindowBounds>,
-    pub(crate) centered_layout: bool,
     pub(crate) display: Option<Uuid>,
     pub(crate) docks: DockStructure,
     pub(crate) session_id: Option<String>,
@@ -211,28 +211,38 @@ impl Bind for DockData {
     }
 }
 
-#[derive(Debug, PartialEq, Clone)]
-pub(crate) enum SerializedPaneGroup {
-    Group {
-        axis: SerializedAxis,
-        flexes: Option<Vec<f32>>,
-        children: Vec<SerializedPaneGroup>,
-    },
-    Pane(SerializedPane),
+/// What was open in the center of a workspace.
+#[derive(Debug, Default, PartialEq, Clone)]
+pub(crate) struct SerializedCenter {
+    pub(crate) tabs: SerializedPane,
+    /// The windows on the canvas by when they were last active, most recent last.
+    pub(crate) windows: Vec<SerializedCanvasWindow>,
+    pub(crate) camera: Camera,
 }
 
-impl SerializedPaneGroup {
-    pub(crate) fn with_panes_opened_while_restoring(mut self, mut opened: Self) -> Self {
-        let mut opened_item_ids = HashSet::default();
-        let mut opened_pane_is_active = false;
-        opened.for_each_pane(&mut |pane| {
-            opened_item_ids.extend(pane.children.iter().map(|item| item.item_id));
-            opened_pane_is_active |= pane.active;
-        });
+#[derive(Debug, PartialEq, Clone)]
+pub(crate) struct SerializedCanvasWindow {
+    pub(crate) bounds: GridBounds,
+    pub(crate) pane: SerializedPane,
+}
+
+impl SerializedCenter {
+    pub(crate) fn with_items_opened_while_restoring(mut self, opened: Self) -> Self {
+        let opened_panes = || {
+            let window_panes = opened.windows.iter().map(|window| &window.pane);
+            iter::once(&opened.tabs).chain(window_panes)
+        };
+        let opened_item_ids = opened_panes()
+            .flat_map(|pane| &pane.children)
+            .map(|item| item.item_id)
+            .collect::<HashSet<_>>();
         if opened_item_ids.is_empty() {
             return self;
         }
-        self.for_each_pane(&mut |pane| {
+        let opened_pane_is_active = opened_panes().any(|pane| pane.active);
+
+        let window_panes = self.windows.iter_mut().map(|window| &mut window.pane);
+        for pane in iter::once(&mut self.tabs).chain(window_panes) {
             let replaced_pinned_items = pane
                 .children
                 .iter()
@@ -243,23 +253,39 @@ impl SerializedPaneGroup {
                 .retain(|item| !opened_item_ids.contains(&item.item_id));
             pane.pinned_count -= replaced_pinned_items;
             pane.active &= !opened_pane_is_active;
-        });
-        Self::Group {
-            axis: SerializedAxis(Axis::Horizontal),
-            children: vec![self, opened],
-            flexes: None,
         }
+        self.windows
+            .retain(|window| !window.pane.children.is_empty());
+
+        // Either one of the newly opened tabs is active, or the canvas is.
+        for item in &mut self.tabs.children {
+            item.active = false;
+        }
+        self.tabs.children.extend(opened.tabs.children);
+        self.tabs.active |= opened.tabs.active;
+        self.windows.extend(opened.windows);
+        self
     }
 
-    fn for_each_pane(&mut self, update: &mut impl FnMut(&mut SerializedPane)) {
-        match self {
-            Self::Pane(pane) => update(pane),
-            Self::Group { children, .. } => {
-                for child in children {
-                    child.for_each_pane(update);
-                }
-            }
+    /// Loads the items of the tabs, followed by those of each window.
+    pub(crate) async fn deserialize_items(
+        &self,
+        project: &Entity<Project>,
+        workspace_id: WorkspaceId,
+        workspace: WeakEntity<Workspace>,
+        cx: &mut AsyncWindowContext,
+    ) -> Result<Vec<Vec<Option<Box<dyn ItemHandle>>>>> {
+        let window_panes = self.windows.iter().map(|window| &window.pane);
+        let mut item_tasks = Vec::new();
+        for pane in iter::once(&self.tabs).chain(window_panes) {
+            item_tasks.push(pane.deserialize_items(
+                project,
+                workspace_id,
+                workspace.clone(),
+                cx,
+            )?);
         }
+        Ok(futures::future::join_all(item_tasks).await)
     }
 }
 
@@ -273,101 +299,6 @@ pub(crate) fn add_saved_rows<T>(
         for saved_row in saved_rows {
             if !rows.iter().any(|existing| row(existing) == row(&saved_row)) {
                 rows.push(saved_row);
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-impl Default for SerializedPaneGroup {
-    fn default() -> Self {
-        Self::Pane(SerializedPane {
-            children: vec![SerializedItem::default()],
-            active: false,
-            pinned_count: 0,
-        })
-    }
-}
-
-impl SerializedPaneGroup {
-    #[async_recursion(?Send)]
-    pub(crate) async fn deserialize(
-        self,
-        project: &Entity<Project>,
-        workspace_id: WorkspaceId,
-        workspace: WeakEntity<Workspace>,
-        cx: &mut AsyncWindowContext,
-    ) -> Option<(
-        Member,
-        Option<Entity<Pane>>,
-        Vec<Option<Box<dyn ItemHandle>>>,
-    )> {
-        match self {
-            SerializedPaneGroup::Group {
-                axis,
-                children,
-                flexes,
-            } => {
-                let mut current_active_pane = None;
-                let mut members = Vec::new();
-                let mut items = Vec::new();
-                for child in children {
-                    if let Some((new_member, active_pane, new_items)) = child
-                        .deserialize(project, workspace_id, workspace.clone(), cx)
-                        .await
-                    {
-                        members.push(new_member);
-                        items.extend(new_items);
-                        current_active_pane = current_active_pane.or(active_pane);
-                    }
-                }
-
-                if members.is_empty() {
-                    return None;
-                }
-
-                if members.len() == 1 {
-                    return Some((members.remove(0), current_active_pane, items));
-                }
-
-                Some((
-                    Member::Axis(PaneAxis::load(axis.0, members, flexes)),
-                    current_active_pane,
-                    items,
-                ))
-            }
-            SerializedPaneGroup::Pane(serialized_pane) => {
-                let pane = workspace
-                    .update_in(cx, |workspace, window, cx| {
-                        workspace.add_pane(window, cx).downgrade()
-                    })
-                    .log_err()?;
-                let active = serialized_pane.active;
-                let new_items = serialized_pane
-                    .deserialize_to(project, &pane, workspace_id, workspace.clone(), cx)
-                    .await
-                    .context("Could not deserialize pane)")
-                    .log_err()?;
-
-                if pane
-                    .read_with(cx, |pane, _| pane.items_len() != 0)
-                    .log_err()?
-                {
-                    let pane = pane.upgrade()?;
-                    Some((
-                        Member::Pane(pane.clone()),
-                        active.then_some(pane),
-                        new_items,
-                    ))
-                } else {
-                    let pane = pane.upgrade()?;
-                    workspace
-                        .update_in(cx, |workspace, window, cx| {
-                            workspace.force_remove_pane(&pane, &None, window, cx)
-                        })
-                        .log_err()?;
-                    None
-                }
             }
         }
     }
@@ -389,43 +320,48 @@ impl SerializedPane {
         }
     }
 
-    pub async fn deserialize_to(
+    /// Starts loading the items. Those that can't be loaded become `None`.
+    pub(crate) fn deserialize_items(
         &self,
         project: &Entity<Project>,
-        pane: &WeakEntity<Pane>,
         workspace_id: WorkspaceId,
         workspace: WeakEntity<Workspace>,
         cx: &mut AsyncWindowContext,
-    ) -> Result<Vec<Option<Box<dyn ItemHandle>>>> {
-        let mut item_tasks = Vec::new();
-        let mut active_item_index = None;
-        let mut preview_item_index = None;
-        for (index, item) in self.children.iter().enumerate() {
-            let project = project.clone();
-            item_tasks.push(pane.update_in(cx, |_, window, cx| {
-                SerializableItemRegistry::deserialize(
-                    &item.kind,
-                    project,
-                    workspace.clone(),
-                    workspace_id,
-                    item.item_id,
-                    window,
-                    cx,
-                )
-            })?);
-            if item.active {
-                active_item_index = Some(index);
-            }
-            if item.preview {
-                preview_item_index = Some(index);
-            }
-        }
+    ) -> Result<impl Future<Output = Vec<Option<Box<dyn ItemHandle>>>> + use<>> {
+        let item_tasks = cx.update(|window, cx| {
+            self.children
+                .iter()
+                .map(|item| {
+                    SerializableItemRegistry::deserialize(
+                        &item.kind,
+                        project.clone(),
+                        workspace.clone(),
+                        workspace_id,
+                        item.item_id,
+                        window,
+                        cx,
+                    )
+                })
+                .collect::<Vec<_>>()
+        })?;
+        Ok(async move {
+            futures::future::join_all(item_tasks)
+                .await
+                .into_iter()
+                .map(|item| item.log_err())
+                .collect()
+        })
+    }
 
-        let items = futures::future::join_all(item_tasks)
-            .await
-            .into_iter()
-            .map(|item_handle| item_handle.log_err())
-            .collect::<Vec<_>>();
+    /// Adds the loaded items to a pane, before those that were opened in it in the meantime.
+    pub(crate) fn restore(
+        &self,
+        items: &[Option<Box<dyn ItemHandle>>],
+        pane: &mut Pane,
+        window: &mut Window,
+        cx: &mut Context<Pane>,
+    ) {
+        let item_in_use = pane.active_item();
 
         // `items` keeps a `None` for every item that failed to deserialize, and those
         // are never added to the pane. Counting them would leave the pinned count
@@ -436,35 +372,26 @@ impl SerializedPane {
             .take(self.pinned_count)
             .filter(|item| item.is_some())
             .count();
-        pane.update(cx, |pane, _| {
-            pane.set_pinned_count(pinned_count);
-        })?;
+        pane.set_pinned_count(pane.pinned_count() + pinned_count);
 
-        for item_handle in items.iter().flatten() {
-            pane.update_in(cx, |pane, window, cx| {
-                pane.add_item(item_handle.clone(), true, true, None, window, cx);
-            })?;
+        for (index, item) in items.iter().flatten().enumerate() {
+            pane.restore_item(item.boxed_clone(), index, window, cx);
         }
 
-        if let Some(active_item) = active_item_index.and_then(|index| items.get(index)?.clone()) {
-            pane.update_in(cx, |pane, window, cx| {
-                if let Some(index) = pane.index_for_item(active_item.as_ref()) {
-                    pane.activate_item(index, false, false, window, cx);
-                }
-            })?;
+        let item_at = |index: Option<usize>| items.get(index?)?.clone();
+        let active_item = item_at(self.children.iter().position(|item| item.active));
+        if let Some(active_item) = item_in_use.or(active_item)
+            && let Some(index) = pane.index_for_item(active_item.as_ref())
+        {
+            pane.activate_item(index, false, false, window, cx);
         }
 
-        if let Some(preview_item) = preview_item_index.and_then(|index| items.get(index)?.clone()) {
-            pane.update(cx, |pane, cx| {
-                pane.set_preview_item_id(Some(preview_item.item_id()), cx);
-            })?;
+        if let Some(preview_item) = item_at(self.children.iter().position(|item| item.preview)) {
+            pane.set_preview_item_id(Some(preview_item.item_id()), cx);
         }
-
-        anyhow::Ok(items)
     }
 }
 
-pub type GroupId = i64;
 pub type PaneId = i64;
 pub type ItemId = u64;
 

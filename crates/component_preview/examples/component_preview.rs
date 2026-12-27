@@ -74,7 +74,7 @@ fn main() {
 
         workspace::init(app_state.clone(), cx);
         editor::init(cx);
-        init(app_state.clone(), cx);
+        init(cx);
 
         let size = size(px(1200.), px(800.));
         let bounds = Bounds::centered(None, size, cx);
@@ -114,28 +114,13 @@ fn main() {
 
                     workspace.update(cx, |workspace, cx| {
                         let weak_workspace = cx.entity().downgrade();
-                        let language_registry = app_state.languages.clone();
 
                         let component_preview = cx.new(|cx| {
-                            ComponentPreview::new(
-                                weak_workspace,
-                                project,
-                                language_registry,
-                                None,
-                                None,
-                                window,
-                                cx,
-                            )
-                            .expect("Failed to create component preview")
+                            ComponentPreview::new(weak_workspace, None, None, window, cx)
+                                .expect("Failed to create component preview")
                         });
 
-                        workspace.add_item_to_active_pane(
-                            Box::new(component_preview),
-                            None,
-                            true,
-                            window,
-                            cx,
-                        );
+                        workspace.open_item(Box::new(component_preview), None, true, window, cx);
                     });
 
                     workspace

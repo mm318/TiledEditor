@@ -19,7 +19,7 @@ use db::{
     sqlez::{connection::Connection, domain::Domain},
     sqlez_macros::sql,
 };
-use gpui::{Axis, Bounds, Task, WindowBounds, WindowId, point, size};
+use gpui::{Bounds, Task, WindowBounds, WindowId, point, size};
 use project::{
     ProjectGroupKey, bookmark_store::SerializedBookmark, trusted_worktrees::DbTrustedPaths,
 };
@@ -42,13 +42,15 @@ use uuid::Uuid;
 
 use crate::{
     WorkspaceId,
+    canvas::Camera,
+    canvas_layout::GridBounds,
     path_list::{PathList, SerializedPathList},
     persistence::model::RemoteConnectionKind,
 };
 
 use model::{
-    GroupId, ItemId, PaneId, RemoteConnectionId, SerializedItem, SerializedPane,
-    SerializedPaneGroup, SerializedWorkspace,
+    ItemId, PaneId, RemoteConnectionId, SerializedCanvasWindow, SerializedCenter, SerializedItem,
+    SerializedPane, SerializedWorkspace,
 };
 
 use self::model::{DockStructure, SerializedWorkspaceLocation, SessionWorkspace};
@@ -70,41 +72,6 @@ fn contains_wsl_path(paths: &PathList) -> bool {
             .paths()
             .iter()
             .any(|path| util::paths::WslPath::from_path(path).is_some())
-}
-
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub(crate) struct SerializedAxis(pub(crate) gpui::Axis);
-impl sqlez::bindable::StaticColumnCount for SerializedAxis {}
-impl sqlez::bindable::Bind for SerializedAxis {
-    fn bind(
-        &self,
-        statement: &sqlez::statement::Statement,
-        start_index: i32,
-    ) -> anyhow::Result<i32> {
-        match self.0 {
-            gpui::Axis::Horizontal => "Horizontal",
-            gpui::Axis::Vertical => "Vertical",
-        }
-        .bind(statement, start_index)
-    }
-}
-
-impl sqlez::bindable::Column for SerializedAxis {
-    fn column(
-        statement: &mut sqlez::statement::Statement,
-        start_index: i32,
-    ) -> anyhow::Result<(Self, i32)> {
-        String::column(statement, start_index).and_then(|(axis_text, next_index)| {
-            Ok((
-                match axis_text.as_str() {
-                    "Horizontal" => Self(Axis::Horizontal),
-                    "Vertical" => Self(Axis::Vertical),
-                    _ => anyhow::bail!("Stored serialized item kind is incorrect"),
-                },
-                next_index,
-            ))
-        })
-    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Default)]
@@ -1049,6 +1016,28 @@ impl Domain for WorkspaceDb {
             ALTER TABLE workspaces DROP COLUMN bottom_dock_active_panel;
             ALTER TABLE workspaces DROP COLUMN bottom_dock_zoom;
         ),
+        // Replace splits by windows on the canvas. Panes without one have the tabs.
+        sql!(
+            DELETE FROM panes;
+            DROP TABLE center_panes;
+            DROP TABLE pane_groups;
+
+            CREATE TABLE canvas_windows(
+                pane_id INTEGER PRIMARY KEY,
+                position INTEGER NOT NULL, // Order by when they were last active
+                x INTEGER NOT NULL, // In grid cells, like the others
+                y INTEGER NOT NULL,
+                width INTEGER NOT NULL,
+                height INTEGER NOT NULL,
+                FOREIGN KEY(pane_id) REFERENCES panes(pane_id)
+                ON DELETE CASCADE
+            ) STRICT;
+
+            ALTER TABLE workspaces DROP COLUMN centered_layout;
+            ALTER TABLE workspaces ADD COLUMN canvas_x REAL;
+            ALTER TABLE workspaces ADD COLUMN canvas_y REAL;
+            ALTER TABLE workspaces ADD COLUMN canvas_zoom REAL;
+        ),
     ];
 
     // Allow recovering from bad migration that was initially shipped to nightly
@@ -1107,7 +1096,6 @@ impl WorkspaceDb {
             identity_paths_list,
             window_bounds,
             display,
-            centered_layout,
             docks,
             window_id,
             path_style,
@@ -1117,7 +1105,6 @@ impl WorkspaceDb {
             Option<PathListColumns>,
             Option<SerializedWindowBounds>,
             Option<Uuid>,
-            Option<bool>,
             DockStructure,
             Option<u64>,
             Option<String>,
@@ -1135,7 +1122,6 @@ impl WorkspaceDb {
                     window_width,
                     window_height,
                     display,
-                    centered_layout,
                     left_dock_visible,
                     left_dock_active_panel,
                     left_dock_zoom,
@@ -1183,12 +1169,11 @@ impl WorkspaceDb {
             },
             paths,
             identity_paths,
-            center_group: self
-                .get_center_pane_group(workspace_id)
-                .context("Getting center group")
+            center: self
+                .center(workspace_id)
+                .context("Getting tabs and canvas")
                 .log_err()?,
             window_bounds,
-            centered_layout: centered_layout.unwrap_or(false),
             display,
             docks,
             session_id: None,
@@ -1210,7 +1195,6 @@ impl WorkspaceDb {
             identity_paths_list,
             window_bounds,
             display,
-            centered_layout,
             docks,
             window_id,
             remote_connection_id,
@@ -1220,7 +1204,6 @@ impl WorkspaceDb {
             Option<PathListColumns>,
             Option<SerializedWindowBounds>,
             Option<Uuid>,
-            Option<bool>,
             DockStructure,
             Option<u64>,
             Option<i32>,
@@ -1238,7 +1221,6 @@ impl WorkspaceDb {
                     window_width,
                     window_height,
                     display,
-                    centered_layout,
                     left_dock_visible,
                     left_dock_active_panel,
                     left_dock_zoom,
@@ -1280,12 +1262,11 @@ impl WorkspaceDb {
             },
             paths,
             identity_paths,
-            center_group: self
-                .get_center_pane_group(workspace_id)
-                .context("Getting center group")
+            center: self
+                .center(workspace_id)
+                .context("Getting tabs and canvas")
                 .log_err()?,
             window_bounds,
-            centered_layout: centered_layout.unwrap_or(false),
             display,
             docks,
             session_id: None,
@@ -1435,9 +1416,7 @@ impl WorkspaceDb {
                     }
                 };
 
-                // Clear out panes and pane_groups
                 conn.exec_bound(sql!(
-                    DELETE FROM pane_groups WHERE workspace_id = ?1;
                     DELETE FROM panes WHERE workspace_id = ?1;))?(workspace.id)
                     .context("Clearing old panes")?;
 
@@ -1567,9 +1546,8 @@ impl WorkspaceDb {
                         .context("Inserting recent navigation history")?;
                 }
 
-                // Save center pane group
-                Self::save_pane_group(conn, workspace.id, &workspace.center_group, None)
-                    .context("save pane group in save workspace")?;
+                Self::save_center(conn, workspace.id, &workspace.center)
+                    .context("Saving tabs and canvas")?;
 
                 Ok(())
             })
@@ -2136,153 +2114,103 @@ impl WorkspaceDb {
         Ok(workspaces)
     }
 
-    fn get_center_pane_group(&self, workspace_id: WorkspaceId) -> Result<SerializedPaneGroup> {
-        Ok(self
-            .get_pane_group(workspace_id, None)?
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| {
-                SerializedPaneGroup::Pane(SerializedPane {
-                    active: true,
-                    children: vec![],
-                    pinned_count: 0,
-                })
-            }))
-    }
+    fn center(&self, workspace_id: WorkspaceId) -> Result<SerializedCenter> {
+        let tabs = self.select_row_bound::<_, (PaneId, bool, usize)>(sql!(
+            SELECT pane_id, active, pinned_count
+            FROM panes
+            WHERE
+                workspace_id = ? AND
+                pane_id NOT IN (SELECT pane_id FROM canvas_windows)
+        ))?(workspace_id)?
+        .map(|(pane_id, active, pinned_count)| {
+            anyhow::Ok(SerializedPane::new(
+                self.get_items(pane_id)?,
+                active,
+                pinned_count,
+            ))
+        })
+        .transpose()?
+        .unwrap_or_default();
 
-    fn get_pane_group(
-        &self,
-        workspace_id: WorkspaceId,
-        group_id: Option<GroupId>,
-    ) -> Result<Vec<SerializedPaneGroup>> {
-        type GroupKey = (Option<GroupId>, WorkspaceId);
-        type GroupOrPane = (
-            Option<GroupId>,
-            Option<SerializedAxis>,
-            Option<PaneId>,
-            Option<bool>,
-            Option<usize>,
-            Option<String>,
-        );
-        self.select_bound::<GroupKey, GroupOrPane>(sql!(
-            SELECT group_id, axis, pane_id, active, pinned_count, flexes
-                FROM (SELECT
-                        group_id,
-                        axis,
-                        NULL as pane_id,
-                        NULL as active,
-                        NULL as pinned_count,
-                        position,
-                        parent_group_id,
-                        workspace_id,
-                        flexes
-                      FROM pane_groups
-                    UNION
-                      SELECT
-                        NULL,
-                        NULL,
-                        center_panes.pane_id,
-                        panes.active as active,
-                        pinned_count,
-                        position,
-                        parent_group_id,
-                        panes.workspace_id as workspace_id,
-                        NULL
-                      FROM center_panes
-                      JOIN panes ON center_panes.pane_id = panes.pane_id)
-                WHERE parent_group_id IS ? AND workspace_id = ?
-                ORDER BY position
-        ))?((group_id, workspace_id))?
+        let windows = self.select_bound::<_, (PaneId, bool, usize, i32, i32, i32, i32)>(sql!(
+            SELECT panes.pane_id, active, pinned_count, x, y, width, height
+            FROM canvas_windows
+            JOIN panes ON canvas_windows.pane_id = panes.pane_id
+            WHERE workspace_id = ?
+            ORDER BY position
+        ))?(workspace_id)?
         .into_iter()
-        .map(|(group_id, axis, pane_id, active, pinned_count, flexes)| {
-            let maybe_pane = maybe!({ Some((pane_id?, active?, pinned_count?)) });
-            if let Some((group_id, axis)) = group_id.zip(axis) {
-                let flexes = flexes
-                    .map(|flexes: String| serde_json::from_str::<Vec<f32>>(&flexes))
-                    .transpose()?;
+        .map(|(pane_id, active, pinned_count, x, y, width, height)| {
+            anyhow::Ok(SerializedCanvasWindow {
+                bounds: GridBounds {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+                pane: SerializedPane::new(self.get_items(pane_id)?, active, pinned_count),
+            })
+        })
+        .collect::<Result<_>>()?;
 
-                Ok(SerializedPaneGroup::Group {
-                    axis,
-                    children: self.get_pane_group(workspace_id, Some(group_id))?,
-                    flexes,
-                })
-            } else if let Some((pane_id, active, pinned_count)) = maybe_pane {
-                Ok(SerializedPaneGroup::Pane(SerializedPane::new(
-                    self.get_items(pane_id)?,
-                    active,
-                    pinned_count,
-                )))
-            } else {
-                bail!("Pane Group Child was neither a pane group or a pane");
-            }
+        let camera = self.select_row_bound::<_, (Option<f32>, Option<f32>, Option<f32>)>(sql!(
+            SELECT canvas_x, canvas_y, canvas_zoom
+            FROM workspaces
+            WHERE workspace_id = ?
+        ))?(workspace_id)?;
+        let camera = maybe!({
+            let (x, y, zoom) = camera?;
+            Some(Camera {
+                origin: point(px(x?), px(y?)),
+                zoom: zoom?,
+            })
+        });
+
+        Ok(SerializedCenter {
+            tabs,
+            windows,
+            camera: camera.unwrap_or_default(),
         })
-        // Filter out panes and pane groups which don't have any children or items
-        .filter(|pane_group| match pane_group {
-            Ok(SerializedPaneGroup::Group { children, .. }) => !children.is_empty(),
-            Ok(SerializedPaneGroup::Pane(pane)) => !pane.children.is_empty(),
-            _ => true,
-        })
-        .collect::<Result<_>>()
     }
 
-    fn save_pane_group(
+    fn save_center(
         conn: &Connection,
         workspace_id: WorkspaceId,
-        pane_group: &SerializedPaneGroup,
-        parent: Option<(GroupId, usize)>,
+        center: &SerializedCenter,
     ) -> Result<()> {
-        if parent.is_none() {
-            log::debug!("Saving a pane group for workspace {workspace_id:?}");
+        Self::save_pane(conn, workspace_id, &center.tabs)?;
+
+        let mut insert_window = conn.exec_bound(sql!(
+            INSERT INTO canvas_windows(pane_id, position, x, y, width, height)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ))?;
+        for (position, window) in center.windows.iter().enumerate() {
+            let pane_id = Self::save_pane(conn, workspace_id, &window.pane)?;
+            let GridBounds {
+                x,
+                y,
+                width,
+                height,
+            } = window.bounds;
+            insert_window((pane_id, position, x, y, width, height))
+                .context("Inserting canvas window")?;
         }
-        match pane_group {
-            SerializedPaneGroup::Group {
-                axis,
-                children,
-                flexes,
-            } => {
-                let (parent_id, position) = parent.unzip();
 
-                let flex_string = flexes
-                    .as_ref()
-                    .map(|flexes| serde_json::json!(flexes).to_string());
-
-                let group_id = conn.select_row_bound::<_, i64>(sql!(
-                    INSERT INTO pane_groups(
-                        workspace_id,
-                        parent_group_id,
-                        position,
-                        axis,
-                        flexes
-                    )
-                    VALUES (?, ?, ?, ?, ?)
-                    RETURNING group_id
-                ))?((
-                    workspace_id,
-                    parent_id,
-                    position,
-                    *axis,
-                    flex_string,
-                ))?
-                .context("Couldn't retrieve group_id from inserted pane_group")?;
-
-                for (position, group) in children.iter().enumerate() {
-                    Self::save_pane_group(conn, workspace_id, group, Some((group_id, position)))?
-                }
-
-                Ok(())
-            }
-            SerializedPaneGroup::Pane(pane) => {
-                Self::save_pane(conn, workspace_id, pane, parent)?;
-                Ok(())
-            }
-        }
+        let Camera { origin, zoom } = center.camera;
+        conn.exec_bound(sql!(
+            UPDATE workspaces
+            SET canvas_x = ?2,
+                canvas_y = ?3,
+                canvas_zoom = ?4
+            WHERE workspace_id = ?1
+        ))?((workspace_id, origin.x.as_f32(), origin.y.as_f32(), zoom))
+        .context("Saving canvas position")
     }
 
     fn save_pane(
         conn: &Connection,
         workspace_id: WorkspaceId,
         pane: &SerializedPane,
-        parent: Option<(GroupId, usize)>,
     ) -> Result<PaneId> {
         let pane_id = conn.select_row_bound::<_, i64>(sql!(
             INSERT INTO panes(workspace_id, active, pinned_count)
@@ -2290,12 +2218,6 @@ impl WorkspaceDb {
             RETURNING pane_id
         ))?((workspace_id, pane.active, pane.pinned_count))?
         .context("Could not retrieve inserted pane_id")?;
-
-        let (parent_id, order) = parent.unzip();
-        conn.exec_bound(sql!(
-            INSERT INTO center_panes(pane_id, parent_group_id, position)
-            VALUES (?, ?, ?)
-        ))?((pane_id, parent_id, order))?;
 
         Self::save_items(conn, workspace_id, pane_id, &pane.children).context("Saving items")?;
 
@@ -2362,14 +2284,6 @@ impl WorkspaceDb {
             SELECT display, native_window_state
             FROM workspaces
             WHERE workspace_id = ?
-        }
-    }
-
-    query! {
-        pub(crate) async fn set_centered_layout(workspace_id: WorkspaceId, centered_layout: bool) -> Result<()> {
-            UPDATE workspaces
-            SET centered_layout = ?2
-            WHERE workspace_id = ?1
         }
     }
 
@@ -2859,8 +2773,8 @@ mod tests {
         multi_workspace::MultiWorkspace,
         persistence::{
             model::{
-                DockData, SerializedItem, SerializedPane, SerializedPaneGroup, SerializedWorkspace,
-                SessionWorkspace,
+                DockData, SerializedCanvasWindow, SerializedCenter, SerializedItem, SerializedPane,
+                SerializedWorkspace, SessionWorkspace,
             },
             read_multi_workspace_state,
         },
@@ -3287,12 +3201,11 @@ mod tests {
             paths: PathList::new(paths),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: None,
             display: None,
             docks: Default::default(),
             bookmarks: Default::default(),
-            centered_layout: false,
             session_id: None,
             window_id: None,
             user_toolchains: Default::default(),
@@ -3367,11 +3280,10 @@ mod tests {
             paths: PathList::new(&["/tmp", "/tmp2"]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             bookmarks: Default::default(),
             session_id: None,
             window_id: None,
@@ -3385,11 +3297,10 @@ mod tests {
             paths: PathList::new(&["/tmp"]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             bookmarks: Default::default(),
             session_id: None,
             window_id: None,
@@ -3436,11 +3347,19 @@ mod tests {
         assert_eq!(test_text_1, "test-text-1");
     }
 
-    fn group(axis: Axis, children: Vec<SerializedPaneGroup>) -> SerializedPaneGroup {
-        SerializedPaneGroup::Group {
-            axis: SerializedAxis(axis),
-            flexes: None,
-            children,
+    fn canvas_window(x: i32, y: i32, item_id: ItemId, active: bool) -> SerializedCanvasWindow {
+        SerializedCanvasWindow {
+            bounds: GridBounds {
+                x,
+                y,
+                width: 20,
+                height: 16,
+            },
+            pane: SerializedPane::new(
+                vec![SerializedItem::new("Editor", item_id, true, false)],
+                active,
+                0,
+            ),
         }
     }
 
@@ -3448,57 +3367,36 @@ mod tests {
     async fn test_full_workspace_serialization() {
         let db = WorkspaceDb::open_test_db("test_full_workspace_serialization").await;
 
-        //  -----------------
-        //  | 1,2   | 5,6   |
-        //  | - - - |       |
-        //  | 3,4   |       |
-        //  -----------------
-        let center_group = group(
-            Axis::Horizontal,
-            vec![
-                group(
-                    Axis::Vertical,
-                    vec![
-                        SerializedPaneGroup::Pane(SerializedPane::new(
-                            vec![
-                                SerializedItem::new("Terminal", 5, false, false),
-                                SerializedItem::new("Terminal", 6, true, false),
-                            ],
-                            false,
-                            0,
-                        )),
-                        SerializedPaneGroup::Pane(SerializedPane::new(
-                            vec![
-                                SerializedItem::new("Terminal", 7, true, false),
-                                SerializedItem::new("Terminal", 8, false, false),
-                            ],
-                            false,
-                            0,
-                        )),
-                    ],
-                ),
-                SerializedPaneGroup::Pane(SerializedPane::new(
-                    vec![
-                        SerializedItem::new("Terminal", 9, false, false),
-                        SerializedItem::new("Terminal", 10, true, false),
-                    ],
-                    false,
-                    0,
-                )),
+        let center = SerializedCenter {
+            tabs: SerializedPane::new(
+                vec![
+                    SerializedItem::new("ProjectSearchView", 5, false, false),
+                    SerializedItem::new("Terminal", 6, true, false),
+                ],
+                false,
+                1,
+            ),
+            windows: vec![
+                canvas_window(40, -16, 9, false),
+                canvas_window(0, 0, 7, false),
+                canvas_window(20, 0, 8, true),
             ],
-        );
+            camera: Camera {
+                origin: point(px(-120.), px(64.5)),
+                zoom: 0.5,
+            },
+        };
 
         let workspace = SerializedWorkspace {
             id: WorkspaceId(5),
             paths: PathList::new(&["/tmp", "/tmp2"]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group,
+            center,
             window_bounds: Default::default(),
             bookmarks: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             session_id: None,
             window_id: Some(999),
             user_toolchains: Default::default(),
@@ -3543,7 +3441,8 @@ mod tests {
         let local_paths = [Path::new("/path-style/local")];
         let remote_paths = [Path::new("/path-style/remote")];
 
-        let mut local_workspace = workspace_with(1, &local_paths, empty_pane_group(), None);
+        let mut local_workspace =
+            workspace_with(1, &local_paths, SerializedCenter::default(), None);
         local_workspace.path_style = non_local_path_style();
         db.save_workspace(local_workspace.clone()).await;
 
@@ -3604,7 +3503,7 @@ mod tests {
         let mut workspace = workspace_with(
             1,
             &[Path::new("/legacy/path-style")],
-            empty_pane_group(),
+            SerializedCenter::default(),
             None,
         );
         workspace.path_style = non_local_path_style();
@@ -3669,12 +3568,11 @@ mod tests {
             paths: PathList::new(&["/tmp", "/tmp2"]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             bookmarks: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             session_id: None,
             window_id: Some(1),
             user_toolchains: Default::default(),
@@ -3687,11 +3585,10 @@ mod tests {
             paths: PathList::new(&["/tmp"]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             bookmarks: Default::default(),
             session_id: None,
             window_id: Some(2),
@@ -3732,12 +3629,11 @@ mod tests {
             paths: PathList::new(&["/tmp2", "/tmp"]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             bookmarks: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             session_id: None,
             window_id: Some(3),
             user_toolchains: Default::default(),
@@ -3771,11 +3667,10 @@ mod tests {
             paths: PathList::new(&["/tmp1"]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             bookmarks: Default::default(),
             session_id: Some("session-id-1".to_owned()),
             window_id: Some(10),
@@ -3789,11 +3684,10 @@ mod tests {
             paths: PathList::new(&["/tmp2"]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             bookmarks: Default::default(),
             session_id: Some("session-id-1".to_owned()),
             window_id: Some(20),
@@ -3807,11 +3701,10 @@ mod tests {
             paths: PathList::new(&["/tmp3"]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             bookmarks: Default::default(),
             session_id: Some("session-id-2".to_owned()),
             window_id: Some(30),
@@ -3825,11 +3718,10 @@ mod tests {
             paths: PathList::new(&["/tmp4"]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             bookmarks: Default::default(),
             session_id: None,
             window_id: None,
@@ -3854,11 +3746,10 @@ mod tests {
             location: SerializedWorkspaceLocation::Remote(
                 db.remote_connection(connection_id).unwrap(),
             ),
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             bookmarks: Default::default(),
             session_id: Some("session-id-2".to_owned()),
             window_id: Some(50),
@@ -3872,12 +3763,11 @@ mod tests {
             paths: PathList::new(&["/tmp6c", "/tmp6b", "/tmp6a"]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             bookmarks: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             session_id: Some("session-id-3".to_owned()),
             window_id: Some(60),
             user_toolchains: Default::default(),
@@ -3923,21 +3813,17 @@ mod tests {
         assert_eq!(locations[0].2, Some(60));
     }
 
-    fn default_workspace<P: AsRef<Path>>(
-        paths: &[P],
-        center_group: &SerializedPaneGroup,
-    ) -> SerializedWorkspace {
+    fn default_workspace<P: AsRef<Path>>(paths: &[P]) -> SerializedWorkspace {
         SerializedWorkspace {
             id: WorkspaceId(4),
             paths: PathList::new(paths),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: center_group.clone(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
             bookmarks: Default::default(),
-            centered_layout: false,
             session_id: None,
             window_id: None,
             user_toolchains: Default::default(),
@@ -3976,11 +3862,10 @@ mod tests {
             paths: PathList::new(paths.as_slice()),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             session_id: Some("one-session".to_owned()),
             bookmarks: Default::default(),
             window_id: Some(window_id),
@@ -4050,25 +3935,24 @@ mod tests {
         );
     }
 
-    fn pane_with_items(item_ids: &[ItemId]) -> SerializedPaneGroup {
-        SerializedPaneGroup::Pane(SerializedPane::new(
-            item_ids
-                .iter()
-                .map(|id| SerializedItem::new("Terminal", *id, true, false))
-                .collect(),
-            true,
-            0,
-        ))
-    }
-
-    fn empty_pane_group() -> SerializedPaneGroup {
-        SerializedPaneGroup::Pane(SerializedPane::default())
+    fn center_with_items(item_ids: &[ItemId]) -> SerializedCenter {
+        SerializedCenter {
+            tabs: SerializedPane::new(
+                item_ids
+                    .iter()
+                    .map(|id| SerializedItem::new("Terminal", *id, true, false))
+                    .collect(),
+                true,
+                0,
+            ),
+            ..Default::default()
+        }
     }
 
     fn workspace_with(
         id: u64,
         paths: &[&Path],
-        center_group: SerializedPaneGroup,
+        center: SerializedCenter,
         session_id: Option<&str>,
     ) -> SerializedWorkspace {
         SerializedWorkspace {
@@ -4076,12 +3960,11 @@ mod tests {
             paths: PathList::new(paths),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group,
+            center,
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
             bookmarks: Default::default(),
-            centered_layout: false,
             session_id: session_id.map(|s| s.to_owned()),
             window_id: Some(id),
             user_toolchains: Default::default(),
@@ -4101,12 +3984,11 @@ mod tests {
                     ..Default::default()
                 },
             )),
-            center_group: empty_pane_group(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
             bookmarks: Default::default(),
-            centered_layout: false,
             session_id: None,
             window_id: Some(id),
             user_toolchains: Default::default(),
@@ -4309,8 +4191,13 @@ mod tests {
             WorkspaceDb::open_test_db("test_scratch_only_workspace_restores_from_last_session")
                 .await;
 
-        db.save_workspace(workspace_with(1, &[], pane_with_items(&[100]), Some("s1")))
-            .await;
+        db.save_workspace(workspace_with(
+            1,
+            &[],
+            center_with_items(&[100]),
+            Some("s1"),
+        ))
+        .await;
 
         let sessions = db
             .last_session_workspace_locations("s1", None, fs.as_ref())
@@ -4334,7 +4221,7 @@ mod tests {
         let fs = fs::FakeFs::new(cx.executor());
         let db = WorkspaceDb::open_test_db("test_gc_preserves_scratch_inside_window").await;
 
-        db.save_workspace(workspace_with(1, &[], empty_pane_group(), None))
+        db.save_workspace(workspace_with(1, &[], SerializedCenter::default(), None))
             .await;
 
         db.garbage_collect_workspaces(fs.as_ref(), "current", None)
@@ -4351,7 +4238,7 @@ mod tests {
         let fs = fs::FakeFs::new(cx.executor());
         let db = WorkspaceDb::open_test_db("test_gc_deletes_stale_outside_window").await;
 
-        db.save_workspace(workspace_with(1, &[], empty_pane_group(), None))
+        db.save_workspace(workspace_with(1, &[], SerializedCenter::default(), None))
             .await;
         db.set_timestamp_for_tests(WorkspaceId(1), "2000-01-01 00:00:00".to_owned())
             .await
@@ -4379,7 +4266,7 @@ mod tests {
         db.save_workspace(workspace_with(
             1,
             &[missing_dir.as_path()],
-            empty_pane_group(),
+            SerializedCenter::default(),
             None,
         ))
         .await;
@@ -4409,12 +4296,27 @@ mod tests {
         let fs = fs::FakeFs::new(cx.executor());
         let db = WorkspaceDb::open_test_db("test_gc_preserves_current_and_last_sessions").await;
 
-        db.save_workspace(workspace_with(1, &[], empty_pane_group(), Some("current")))
-            .await;
-        db.save_workspace(workspace_with(2, &[], empty_pane_group(), Some("last")))
-            .await;
-        db.save_workspace(workspace_with(3, &[], empty_pane_group(), Some("stale")))
-            .await;
+        db.save_workspace(workspace_with(
+            1,
+            &[],
+            SerializedCenter::default(),
+            Some("current"),
+        ))
+        .await;
+        db.save_workspace(workspace_with(
+            2,
+            &[],
+            SerializedCenter::default(),
+            Some("last"),
+        ))
+        .await;
+        db.save_workspace(workspace_with(
+            3,
+            &[],
+            SerializedCenter::default(),
+            Some("stale"),
+        ))
+        .await;
 
         for id in [1, 2, 3] {
             db.set_timestamp_for_tests(WorkspaceId(id), "2000-01-01 00:00:00".to_owned())
@@ -4445,7 +4347,7 @@ mod tests {
         let fs = fs::FakeFs::new(cx.executor());
         let db = WorkspaceDb::open_test_db("test_gc_deletes_empty_workspace_with_items").await;
 
-        db.save_workspace(workspace_with(1, &[], pane_with_items(&[100]), None))
+        db.save_workspace(workspace_with(1, &[], center_with_items(&[100]), None))
             .await;
         db.set_timestamp_for_tests(WorkspaceId(1), "2000-01-01 00:00:00".to_owned())
             .await
@@ -4473,7 +4375,7 @@ mod tests {
         db.save_workspace(workspace_with(
             1,
             &[missing.as_path()],
-            empty_pane_group(),
+            SerializedCenter::default(),
             Some("s"),
         ))
         .await;
@@ -4529,11 +4431,10 @@ mod tests {
             paths: PathList::default(),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Remote(remote_connection),
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             session_id: Some("one-session".to_owned()),
             bookmarks: Default::default(),
             window_id: Some(window_id),
@@ -4743,130 +4644,36 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_simple_split() {
-        let db = WorkspaceDb::open_test_db("simple_split").await;
-
-        //  -----------------
-        //  | 1,2   | 5,6   |
-        //  | - - - |       |
-        //  | 3,4   |       |
-        //  -----------------
-        let center_pane = group(
-            Axis::Horizontal,
-            vec![
-                group(
-                    Axis::Vertical,
-                    vec![
-                        SerializedPaneGroup::Pane(SerializedPane::new(
-                            vec![
-                                SerializedItem::new("Terminal", 1, false, false),
-                                SerializedItem::new("Terminal", 2, true, false),
-                            ],
-                            false,
-                            0,
-                        )),
-                        SerializedPaneGroup::Pane(SerializedPane::new(
-                            vec![
-                                SerializedItem::new("Terminal", 4, false, false),
-                                SerializedItem::new("Terminal", 3, true, false),
-                            ],
-                            true,
-                            0,
-                        )),
-                    ],
-                ),
-                SerializedPaneGroup::Pane(SerializedPane::new(
-                    vec![
-                        SerializedItem::new("Terminal", 5, true, false),
-                        SerializedItem::new("Terminal", 6, false, false),
-                    ],
-                    false,
-                    0,
-                )),
-            ],
-        );
-
-        let workspace = default_workspace(&["/tmp"], &center_pane);
-
+    async fn test_saving_a_workspace_replaces_its_canvas_windows() {
+        let db = WorkspaceDb::open_test_db("test_canvas_window_replacement").await;
+        let mut workspace = default_workspace(&["/tmp"]);
+        workspace.center.windows = vec![
+            canvas_window(0, 0, 1, false),
+            canvas_window(20, 0, 2, false),
+            canvas_window(40, 0, 3, true),
+        ];
         db.save_workspace(workspace.clone()).await;
 
-        let new_workspace = db.workspace_for_roots(&["/tmp"]).unwrap();
-
-        assert_eq!(workspace.center_group, new_workspace.center_group);
-    }
-
-    #[gpui::test]
-    async fn test_cleanup_panes() {
-        let db = WorkspaceDb::open_test_db("test_cleanup_panes").await;
-
-        let center_pane = group(
-            Axis::Horizontal,
-            vec![
-                group(
-                    Axis::Vertical,
-                    vec![
-                        SerializedPaneGroup::Pane(SerializedPane::new(
-                            vec![
-                                SerializedItem::new("Terminal", 1, false, false),
-                                SerializedItem::new("Terminal", 2, true, false),
-                            ],
-                            false,
-                            0,
-                        )),
-                        SerializedPaneGroup::Pane(SerializedPane::new(
-                            vec![
-                                SerializedItem::new("Terminal", 4, false, false),
-                                SerializedItem::new("Terminal", 3, true, false),
-                            ],
-                            true,
-                            0,
-                        )),
-                    ],
-                ),
-                SerializedPaneGroup::Pane(SerializedPane::new(
-                    vec![
-                        SerializedItem::new("Terminal", 5, false, false),
-                        SerializedItem::new("Terminal", 6, true, false),
-                    ],
-                    false,
-                    0,
-                )),
-            ],
-        );
-
-        let id = &["/tmp"];
-
-        let mut workspace = default_workspace(id, &center_pane);
-
+        workspace.center.windows =
+            vec![canvas_window(0, 0, 3, false), canvas_window(0, 16, 1, true)];
         db.save_workspace(workspace.clone()).await;
 
-        workspace.center_group = group(
-            Axis::Vertical,
-            vec![
-                SerializedPaneGroup::Pane(SerializedPane::new(
-                    vec![
-                        SerializedItem::new("Terminal", 1, false, false),
-                        SerializedItem::new("Terminal", 2, true, false),
-                    ],
-                    false,
-                    0,
-                )),
-                SerializedPaneGroup::Pane(SerializedPane::new(
-                    vec![
-                        SerializedItem::new("Terminal", 4, true, false),
-                        SerializedItem::new("Terminal", 3, false, false),
-                    ],
-                    true,
-                    0,
-                )),
-            ],
+        let saved_workspace = db.workspace_for_roots(&["/tmp"]).unwrap();
+        assert_eq!(workspace.center, saved_workspace.center);
+        assert_eq!(
+            db.select_row::<i64>(sql!(SELECT COUNT(*) FROM canvas_windows))
+                .unwrap()()
+            .unwrap(),
+            Some(2)
         );
 
-        db.save_workspace(workspace.clone()).await;
-
-        let new_workspace = db.workspace_for_roots(id).unwrap();
-
-        assert_eq!(workspace.center_group, new_workspace.center_group);
+        db.delete_workspace_by_id(workspace.id).await.unwrap();
+        assert_eq!(
+            db.select_row::<i64>(sql!(SELECT COUNT(*) FROM canvas_windows))
+                .unwrap()()
+            .unwrap(),
+            Some(0)
+        );
     }
 
     #[gpui::test]
@@ -4887,12 +4694,11 @@ mod tests {
             paths: PathList::new(empty_paths),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: None,
             display: None,
             docks: Default::default(),
             bookmarks: Default::default(),
-            centered_layout: false,
             session_id: None,
             window_id: None,
             user_toolchains: Default::default(),
@@ -4966,11 +4772,10 @@ mod tests {
                 paths: PathList::new(&[*dir]),
                 identity_paths: None,
                 location: SerializedWorkspaceLocation::Local,
-                center_group: Default::default(),
+                center: Default::default(),
                 window_bounds: Default::default(),
                 display: Default::default(),
                 docks: Default::default(),
-                centered_layout: false,
                 session_id: Some("test-session".to_owned()),
                 bookmarks: Default::default(),
                 window_id: Some(*window_id),
@@ -5142,9 +4947,6 @@ mod tests {
             ws.set_database_id(workspace_id);
         });
 
-        // Mutate some workspace state.
-        db.set_centered_layout(workspace_id, true).await.unwrap();
-
         // Call flush_serialization and await the returned task directly
         // (without run_until_parked — the point is that awaiting the task
         // alone is sufficient).
@@ -5187,7 +4989,7 @@ mod tests {
         let added_item = cx.new(TestItem::new);
         let added_item_id = added_item.entity_id().as_u64();
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(added_item.clone()), None, true, window, cx);
+            workspace.open_item(Box::new(added_item.clone()), None, true, window, cx);
         });
         let buffer = project
             .update(cx, |project, cx| {
@@ -5216,23 +5018,30 @@ mod tests {
             },
             ..Default::default()
         };
+        let saved_camera = Camera {
+            origin: point(px(300.), px(-40.)),
+            zoom: 0.75,
+        };
         let restoring_from = SerializedWorkspace {
             id: workspace_id,
             paths: PathList::new(&[path!("/project")]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: SerializedPaneGroup::Pane(SerializedPane::new(
-                vec![
-                    SerializedItem::new("Terminal", added_item_id, true, false),
-                    SerializedItem::new("TestItem", added_item_id + 1, false, false),
-                ],
-                true,
-                1,
-            )),
+            center: SerializedCenter {
+                tabs: SerializedPane::new(
+                    vec![
+                        SerializedItem::new("Terminal", added_item_id, true, false),
+                        SerializedItem::new("TestItem", added_item_id + 1, false, false),
+                    ],
+                    false,
+                    1,
+                ),
+                windows: vec![canvas_window(0, 0, added_item_id + 2, true)],
+                camera: saved_camera,
+            },
             window_bounds: Default::default(),
             display: Default::default(),
             docks: saved_docks.clone(),
-            centered_layout: false,
             bookmarks: BTreeMap::from_iter([(saved_path.clone(), vec![bookmark(0)])]),
             session_id: None,
             window_id: None,
@@ -5254,28 +5063,19 @@ mod tests {
 
         let saved = db.workspace_for_id(workspace_id).unwrap();
         assert_eq!(
-            (saved.center_group, saved.docks, saved.bookmarks,),
+            (saved.center, saved.docks, saved.bookmarks,),
             (
-                SerializedPaneGroup::Group {
-                    axis: SerializedAxis(Axis::Horizontal),
-                    children: vec![
-                        SerializedPaneGroup::Pane(SerializedPane::new(
-                            vec![SerializedItem::new(
-                                "TestItem",
-                                added_item_id + 1,
-                                false,
-                                false
-                            )],
-                            false,
-                            0,
-                        )),
-                        SerializedPaneGroup::Pane(SerializedPane::new(
-                            vec![SerializedItem::new("TestItem", added_item_id, true, false)],
-                            true,
-                            0,
-                        )),
-                    ],
-                    flexes: None,
+                SerializedCenter {
+                    tabs: SerializedPane::new(
+                        vec![
+                            SerializedItem::new("TestItem", added_item_id + 1, false, false),
+                            SerializedItem::new("TestItem", added_item_id, true, false),
+                        ],
+                        true,
+                        0,
+                    ),
+                    windows: vec![canvas_window(0, 0, added_item_id + 2, false)],
+                    camera: saved_camera,
                 },
                 saved_docks,
                 BTreeMap::from_iter([
@@ -5296,13 +5096,16 @@ mod tests {
 
         let saved = db.workspace_for_id(workspace_id).unwrap();
         assert_eq!(
-            (saved.center_group, saved.docks, saved.bookmarks,),
+            (saved.center, saved.docks, saved.bookmarks,),
             (
-                SerializedPaneGroup::Pane(SerializedPane::new(
-                    vec![SerializedItem::new("TestItem", added_item_id, true, false)],
-                    true,
-                    0,
-                )),
+                SerializedCenter {
+                    tabs: SerializedPane::new(
+                        vec![SerializedItem::new("TestItem", added_item_id, true, false)],
+                        true,
+                        0,
+                    ),
+                    ..Default::default()
+                },
                 DockStructure::default(),
                 BTreeMap::from_iter([(added_path.clone(), vec![bookmark(1)])]),
             )
@@ -5311,17 +5114,19 @@ mod tests {
 
     #[test]
     fn test_saved_layout_is_unchanged_when_nothing_was_opened_while_restoring() {
-        let saved = SerializedPaneGroup::Pane(SerializedPane::new(
-            vec![SerializedItem::new("Terminal", 5, true, false)],
-            true,
-            1,
-        ));
-        let nothing_opened = SerializedPaneGroup::Pane(SerializedPane::new(Vec::new(), true, 0));
+        let saved = SerializedCenter {
+            windows: vec![canvas_window(0, 0, 7, false)],
+            ..center_with_items(&[5])
+        };
+        let nothing_opened = SerializedCenter {
+            tabs: SerializedPane::new(Vec::new(), true, 0),
+            ..Default::default()
+        };
 
         assert_eq!(
             saved
                 .clone()
-                .with_panes_opened_while_restoring(nothing_opened),
+                .with_items_opened_while_restoring(nothing_opened),
             saved
         );
     }
@@ -5350,11 +5155,10 @@ mod tests {
             paths: PathList::default(),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             bookmarks: Default::default(),
             session_id: None,
             window_id: None,
@@ -5526,11 +5330,10 @@ mod tests {
             paths: PathList::new(&[&dir]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             session_id: Some(session_id.clone()),
             bookmarks: Default::default(),
             window_id: Some(99),
@@ -5624,11 +5427,10 @@ mod tests {
             paths: PathList::new(&[dir1.path()]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             session_id: Some(session_id.to_owned()),
             bookmarks: Default::default(),
             window_id: Some(window_id_val),
@@ -5643,11 +5445,10 @@ mod tests {
             paths: PathList::new(&[dir2.path()]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             session_id: Some(session_id.to_owned()),
             bookmarks: Default::default(),
             window_id: Some(window_id_val),
@@ -5724,11 +5525,10 @@ mod tests {
             paths: PathList::new(&[&dir]),
             identity_paths: None,
             location: SerializedWorkspaceLocation::Local,
-            center_group: Default::default(),
+            center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
             docks: Default::default(),
-            centered_layout: false,
             session_id: Some(session_id.clone()),
             bookmarks: Default::default(),
             window_id: Some(88),
@@ -6401,14 +6201,14 @@ mod tests {
         db.save_workspace(workspace_with(
             1,
             &[Path::new("/the-project")],
-            empty_pane_group(),
+            SerializedCenter::default(),
             None,
         ))
         .await;
         db.save_workspace(workspace_with(
             2,
             &[Path::new("/the-project/feature-a")],
-            empty_pane_group(),
+            SerializedCenter::default(),
             None,
         ))
         .await;
@@ -6572,7 +6372,12 @@ mod tests {
 
         db.save_workspace(SerializedWorkspace {
             identity_paths: Some(PathList::new(&["/the-group"])),
-            ..workspace_with(1, &[Path::new("/the-group")], empty_pane_group(), None)
+            ..workspace_with(
+                1,
+                &[Path::new("/the-group")],
+                SerializedCenter::default(),
+                None,
+            )
         })
         .await;
         db.save_workspace(SerializedWorkspace {
@@ -6580,7 +6385,7 @@ mod tests {
             ..workspace_with(
                 2,
                 &[Path::new("/the-group/feature-a")],
-                empty_pane_group(),
+                SerializedCenter::default(),
                 None,
             )
         })
@@ -6657,7 +6462,7 @@ mod tests {
             ..workspace_with(
                 1,
                 &[Path::new(path!("/repo/.delta/worktrees/a/repo"))],
-                empty_pane_group(),
+                SerializedCenter::default(),
                 None,
             )
         })
@@ -6667,7 +6472,7 @@ mod tests {
             ..workspace_with(
                 2,
                 &[Path::new(path!("/repo/.delta/worktrees/b/repo"))],
-                empty_pane_group(),
+                SerializedCenter::default(),
                 None,
             )
         })

@@ -3,36 +3,14 @@ use gpui::{App, Menu, MenuItem, OsAction};
 use project::DisableAiSettings;
 use release_channel::ReleaseChannel;
 use settings::Settings;
+use workspace::canvas;
 
 pub fn app_menus(cx: &mut App) -> Vec<Menu> {
     let mut view_items = vec![
-        MenuItem::action(
-            "Zoom In",
-            codecraft_actions::IncreaseBufferFontSize { persist: false },
-        ),
-        MenuItem::action(
-            "Zoom Out",
-            codecraft_actions::DecreaseBufferFontSize { persist: false },
-        ),
-        MenuItem::action(
-            "Reset Zoom",
-            codecraft_actions::ResetBufferFontSize { persist: false },
-        ),
-        MenuItem::action(
-            "Reset All Zoom",
-            codecraft_actions::ResetAllZoom { persist: false },
-        ),
-        MenuItem::separator(),
-        MenuItem::submenu(Menu {
-            name: "Editor Layout".into(),
-            disabled: false,
-            items: vec![
-                MenuItem::action("Split Up", workspace::SplitUp::default()),
-                MenuItem::action("Split Down", workspace::SplitDown::default()),
-                MenuItem::action("Split Left", workspace::SplitLeft::default()),
-                MenuItem::action("Split Right", workspace::SplitRight::default()),
-            ],
-        }),
+        MenuItem::action("Zoom In", canvas::ZoomIn),
+        MenuItem::action("Zoom Out", canvas::ZoomOut),
+        MenuItem::action("Reset Zoom", canvas::ResetZoom),
+        MenuItem::action("Zoom to Fit", canvas::ZoomToFit),
         MenuItem::separator(),
         MenuItem::action("Project Panel", project_panel::ToggleFocus),
     ];

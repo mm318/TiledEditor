@@ -219,7 +219,7 @@ impl ActivityIndicator {
                         buffer.set_capability(language::Capability::ReadOnly, cx);
                     });
                     workspace.update_in(cx, |workspace, window, cx| {
-                        workspace.add_item_to_active_pane(
+                        workspace.open_item(
                             Box::new(cx.new(|cx| {
                                 let mut editor = Editor::for_buffer(buffer, None, window, cx);
                                 editor.set_read_only(true);

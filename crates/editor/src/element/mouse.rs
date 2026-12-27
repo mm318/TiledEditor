@@ -394,13 +394,7 @@ impl EditorElement {
                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
                     delta = delta.coalesce(event.delta);
 
-                    if event.modifiers.secondary(cx)
-                        && editor.read(cx).enable_mouse_wheel_zoom
-                        && EditorSettings::get_global(cx).mouse_wheel_zoom
                     {
-                        theme_settings::adjust_buffer_font_size_for_scroll(event.delta, cx);
-                        cx.stop_propagation();
-                    } else {
                         let scroll_sensitivity = {
                             if event.modifiers.alt {
                                 fast_scroll_sensitivity

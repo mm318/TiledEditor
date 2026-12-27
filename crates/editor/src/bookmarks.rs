@@ -415,7 +415,7 @@ impl Editor {
                         editor
                     });
 
-                    workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
+                    workspace.open_item(Box::new(editor), None, true, window, cx);
                 })
                 .log_err();
         })

@@ -194,7 +194,7 @@ pub(crate) fn open_abs_path_at_point(
             let task = if let Some(project_path) = project_path {
                 workspace
                     .update_in(cx, |workspace, window, cx| {
-                        workspace.open_path(project_path, None, true, window, cx)
+                        workspace.open_path(project_path, true, window, cx)
                     })
                     .ok()
             } else {
@@ -650,11 +650,7 @@ pub fn init(
                   _: &codecraft_actions::AcpRegistry,
                   window: &mut Window,
                   cx: &mut Context<Workspace>| {
-                let existing = workspace
-                    .active_pane()
-                    .read(cx)
-                    .items()
-                    .find_map(|item| item.downcast::<AgentRegistryPage>());
+                let existing = workspace.item_of_type::<AgentRegistryPage>(cx);
 
                 if let Some(existing) = existing {
                     existing.update(cx, |_, cx| {
@@ -664,13 +660,7 @@ pub fn init(
                     workspace.activate_item(&existing, true, true, window, cx);
                 } else {
                     let registry_page = cx.new(|cx| AgentRegistryPage::new(window, cx));
-                    workspace.add_item_to_active_pane(
-                        Box::new(registry_page),
-                        None,
-                        true,
-                        window,
-                        cx,
-                    );
+                    workspace.open_item(Box::new(registry_page), None, true, window, cx);
                 }
             },
         );

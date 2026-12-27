@@ -506,7 +506,6 @@ impl MessageEditor {
             editor.set_show_wrap_guides(false, cx);
             editor.set_show_completions_on_input(Some(true));
             editor.set_soft_wrap();
-            editor.disable_mouse_wheel_zoom();
             editor.set_use_modal_editing(true);
             editor.set_context_menu_entry_range(12..=12);
             editor.register_addon(MessageEditorAddon::new());
@@ -3279,7 +3278,6 @@ mod tests {
                             worktree_id,
                             path: path.into(),
                         },
-                        None,
                         false,
                         window,
                         cx,
@@ -4312,7 +4310,6 @@ mod tests {
                         worktree_id,
                         path: rel_path("test.txt").into(),
                     },
-                    None,
                     false,
                     window,
                     cx,

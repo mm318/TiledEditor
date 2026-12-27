@@ -9,7 +9,7 @@ use project::Project;
 use serde_json::json;
 use settings::SettingsStore;
 use util::path;
-use workspace::{MultiWorkspace, Workspace, pane};
+use workspace::{MultiWorkspace, Workspace};
 
 use crate::file_finder_tests::{self, open_file_picker};
 use crate::{FileFinder, FileFinderDelegate, SEARCH_DEBOUNCE};
@@ -102,11 +102,6 @@ impl TestContext {
         self.cx.run_until_parked();
     }
 
-    fn split_right(&mut self) {
-        self.cx.dispatch_action(pane::SplitRight::default());
-        self.cx.run_until_parked();
-    }
-
     fn index_of(&mut self, file_name: &str) -> usize {
         self.picker.update(&mut self.cx, |picker, _| {
             picker
@@ -155,35 +150,27 @@ impl TestContext {
         assert!(!finder_open, "the finder should have been dismissed");
     }
 
+    /// Checks which files are open in windows, from left to right.
     #[track_caller]
-    fn assert_active_pane_items(&mut self, expected: &[&str]) {
-        let mut items = self.pane_item_names(
-            &self
-                .workspace
-                .read_with(&self.cx, |workspace, _| workspace.active_pane().clone()),
-        );
-        let mut expected: Vec<String> = expected.iter().map(|name| name.to_string()).collect();
-        items.sort();
-        expected.sort();
-        assert_eq!(items, expected, "wrong items in the active pane");
-    }
-
-    fn pane_item_names(&mut self, pane: &Entity<pane::Pane>) -> Vec<String> {
-        pane.read_with(&self.cx, |pane, cx| {
-            pane.items()
-                .filter_map(|item| Some(item.project_path(cx)?.path.file_name()?.to_owned()))
-                .collect()
-        })
-    }
-
-    fn pane_count(&mut self) -> usize {
-        self.workspace
-            .read_with(&self.cx, |workspace, _| workspace.panes().len())
+    fn assert_windows(&mut self, expected: &[&str]) {
+        let names = self.workspace.read_with(&self.cx, |workspace, cx| {
+            let canvas = workspace.canvas().read(cx);
+            let mut windows = canvas.windows().to_vec();
+            windows.sort_by_key(|pane| canvas.window_bounds(pane).map(|bounds| bounds.x));
+            windows
+                .iter()
+                .filter_map(|pane| {
+                    let path = pane.read(cx).active_item()?.project_path(cx)?.path;
+                    Some(path.file_name()?.to_owned())
+                })
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(names, expected, "wrong windows on the canvas");
     }
 }
 
 #[gpui::test]
-async fn open_selection_as_tabs(cx: &mut TestAppContext) {
+async fn open_selection_in_windows(cx: &mut TestAppContext) {
     let mut cx = TestContext::new(cx).await;
 
     cx.search("rs");
@@ -193,9 +180,9 @@ async fn open_selection_as_tabs(cx: &mut TestAppContext) {
 
     cx.confirm();
     cx.assert_finder_closed();
-    // Both files must open as real tabs even though preview tabs from the
-    // file finder are enabled; a batch open must not reuse one preview tab.
-    cx.assert_active_pane_items(&["b.rs", "c.rs"]);
+    // Both files must stay open even though previews from the file finder are
+    // enabled; a batch open must not reuse one preview window.
+    cx.assert_windows(&["b.rs", "c.rs"]);
 }
 
 #[gpui::test]
@@ -255,29 +242,12 @@ async fn create_new_file_row_is_not_selectable(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-async fn open_selection_in_one_split(cx: &mut TestAppContext) {
+async fn open_selection_beside_the_active_window(cx: &mut TestAppContext) {
     let mut cx = TestContext::new(cx).await;
 
-    cx.search("rs");
-    cx.select("b.rs");
-    cx.select("c.rs");
-
-    cx.split_right();
-    cx.assert_finder_closed();
-    // One new pane holding both files as tabs, not one pane per file.
-    assert_eq!(cx.pane_count(), 2);
-    cx.assert_active_pane_items(&["b.rs", "c.rs"]);
-}
-
-#[gpui::test]
-async fn secondary_confirm_opens_one_split_per_file(cx: &mut TestAppContext) {
-    let mut cx = TestContext::new(cx).await;
-
-    // Open a file normally first so the workspace has a non-empty pane to
-    // split off from.
     cx.search("a");
     cx.confirm();
-    cx.assert_active_pane_items(&["a.rs"]);
+    cx.assert_windows(&["a.rs"]);
 
     cx.reopen_finder();
     cx.search("rs");
@@ -286,9 +256,5 @@ async fn secondary_confirm_opens_one_split_per_file(cx: &mut TestAppContext) {
 
     cx.secondary_confirm();
     cx.assert_finder_closed();
-    assert_eq!(
-        cx.pane_count(),
-        3,
-        "each selected file opens in its own split"
-    );
+    cx.assert_windows(&["a.rs", "b.rs", "c.rs"]);
 }

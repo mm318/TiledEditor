@@ -1747,7 +1747,7 @@ mod tests {
             .collect::<HashSet<_>>();
         assert_eq!(
             initial_resolved,
-            HashSet::from_iter([0, 10, 20, 30, 40]),
+            HashSet::from_iter([0, 10, 20]),
             "Only lenses visible at the top should be resolved"
         );
 
@@ -1766,10 +1766,10 @@ mod tests {
         // lens row so the line is reserved while the resolve is in flight.
         // Those placeholder blocks add display height, so after scrolling to
         // the end the visible buffer-row range is slightly smaller than it
-        // would be without them, and lens row 60 is just outside it.
+        // would be without them, and lens row 70 is just outside it.
         assert_eq!(
             after_scroll_resolved,
-            HashSet::from_iter([70, 80, 90]),
+            HashSet::from_iter([80, 90]),
             "Only newly visible lenses at the bottom should be resolved, not middle ones"
         );
 
@@ -1798,7 +1798,7 @@ mod tests {
             .collect::<HashSet<_>>();
         assert_eq!(
             after_scroll_to_anchor_resolved,
-            HashSet::from_iter([50, 60])
+            HashSet::from_iter([50, 60, 70])
         );
     }
 

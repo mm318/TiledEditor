@@ -784,7 +784,7 @@ fn main() {
 
         let app_state = app_state.clone();
 
-        component_preview::init(app_state.clone(), cx);
+        component_preview::init(cx);
 
         cx.spawn(async move |cx| {
             let _first_window_subscription = _first_window_subscription;
@@ -1393,7 +1393,7 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut 
                                     );
                                 });
 
-                                workspace.add_item_to_active_pane(
+                                workspace.open_item(
                                     Box::new(cx.new(|cx| {
                                         let mut editor =
                                             editor::Editor::for_buffer(buffer, None, window, cx);

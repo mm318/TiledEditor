@@ -505,7 +505,6 @@ impl DivInspector {
             editor.set_show_code_actions(false, cx);
             editor.set_show_bookmarks(false, cx);
             editor.set_show_git_diff_gutter(false, cx);
-            editor.disable_mouse_wheel_zoom();
             editor.set_minimap_visibility(MinimapVisibility::Disabled, window, cx);
             editor
         })

@@ -3,7 +3,7 @@ use workspace::Workspace;
 
 pub mod svg_preview_view;
 
-pub use codecraft_actions::preview::svg::{OpenPreview, OpenPreviewToTheSide};
+pub use codecraft_actions::preview::svg::OpenPreview;
 
 actions!(
     svg,

@@ -9,9 +9,8 @@ use crate::{
 };
 use anyhow::Result;
 use gpui::{
-    Action, AnyElement, AnyEntity, AnyView, App, AppContext, Context, Entity, EntityId,
-    EventEmitter, FocusHandle, Focusable, Font, Pixels, Point, Render, SharedString, Task, TaskExt,
-    WeakEntity, Window,
+    Action, AnyElement, AnyEntity, AnyView, App, Context, Entity, EntityId, EventEmitter,
+    FocusHandle, Focusable, Font, Render, SharedString, Task, TaskExt, WeakEntity, Window,
 };
 pub use language::HighlightedText;
 use language::{Buffer, Capability};
@@ -256,6 +255,11 @@ pub trait Item: Focusable + EventEmitter<Self::Event> + Render + Sized {
         ItemBufferKind::None
     }
 
+    /// Whether this item is an open file, which gets a window on the canvas instead of a tab.
+    fn shows_on_canvas(&self, _cx: &App) -> bool {
+        false
+    }
+
     /// Returns the project path that should be treated as active for this item.
     ///
     /// Singleton items use their only project item by default. Items backed by
@@ -275,21 +279,6 @@ pub trait Item: Focusable + EventEmitter<Self::Event> + Render + Sized {
 
     fn set_nav_history(&mut self, _: ItemNavHistory, _window: &mut Window, _: &mut Context<Self>) {}
 
-    fn can_split(&self) -> bool {
-        false
-    }
-    fn clone_on_split(
-        &self,
-        workspace_id: Option<WorkspaceId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Self>>>
-    where
-        Self: Sized,
-    {
-        _ = (workspace_id, window, cx);
-        unimplemented!("clone_on_split() must be implemented if can_split() returns true")
-    }
     fn is_dirty(&self, _: &App) -> bool {
         false
     }
@@ -387,28 +376,12 @@ pub trait Item: Focusable + EventEmitter<Self::Event> + Render + Sized {
         true
     }
 
-    fn pixel_position_of_cursor(&self, _: &App) -> Option<Point<Pixels>> {
-        None
-    }
-
     fn preserve_preview(&self, _cx: &App) -> bool {
         false
     }
 
     fn include_in_nav_history() -> bool {
         true
-    }
-
-    /// Called when the containing pane receives a drop on the item or the item's tab.
-    /// Returns `true` to consume it and suppress the pane's default drop behavior.
-    fn handle_drop(
-        &self,
-        _active_pane: &Pane,
-        _dropped: &dyn Any,
-        _window: &mut Window,
-        _cx: &mut App,
-    ) -> bool {
-        false
     }
 
     /// Returns additional actions to add to the tab's context menu.
@@ -519,14 +492,8 @@ pub trait ItemHandle: 'static + Send {
         _: &mut dyn FnMut(EntityId, &dyn project::ProjectItem),
     );
     fn buffer_kind(&self, cx: &App) -> ItemBufferKind;
+    fn shows_on_canvas(&self, cx: &App) -> bool;
     fn boxed_clone(&self) -> Box<dyn ItemHandle>;
-    fn can_split(&self, cx: &App) -> bool;
-    fn clone_on_split(
-        &self,
-        workspace_id: Option<WorkspaceId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Task<Option<Box<dyn ItemHandle>>>;
     fn added_to_pane(
         &self,
         workspace: &mut Workspace,
@@ -582,19 +549,11 @@ pub trait ItemHandle: 'static + Send {
     fn breadcrumbs(&self, cx: &App) -> Option<(Vec<HighlightedText>, Option<Font>)>;
     fn breadcrumb_prefix(&self, window: &mut Window, cx: &mut App) -> Option<gpui::AnyElement>;
     fn show_toolbar(&self, cx: &App) -> bool;
-    fn pixel_position_of_cursor(&self, cx: &App) -> Option<Point<Pixels>>;
     fn downgrade_item(&self) -> Box<dyn WeakItemHandle>;
     fn workspace_settings<'a>(&self, cx: &'a App) -> &'a WorkspaceSettings;
     fn preserve_preview(&self, cx: &App) -> bool;
     fn include_in_nav_history(&self) -> bool;
     fn relay_action(&self, action: Box<dyn Action>, window: &mut Window, cx: &mut App);
-    fn handle_drop(
-        &self,
-        active_pane: &Pane,
-        dropped: &dyn Any,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> bool;
     fn tab_extra_context_menu_actions(
         &self,
         window: &mut Window,
@@ -620,17 +579,6 @@ impl dyn ItemHandle {
     pub fn act_as<V: 'static>(&self, cx: &App) -> Option<Entity<V>> {
         self.act_as_type(TypeId::of::<V>(), cx)
             .and_then(|t| t.downcast().ok())
-    }
-
-    /// Returns the project path of the single file this item stands for.
-    ///
-    /// Returns `None` for items like multibuffers, whose project path is just
-    /// the file under the cursor.
-    pub fn single_file_project_path(&self, cx: &App) -> Option<ProjectPath> {
-        let is_single_file = self.buffer_kind(cx) == ItemBufferKind::Singleton
-            || self.downcast::<InvalidItemView>().is_some();
-
-        is_single_file.then(|| self.project_path(cx)).flatten()
     }
 }
 
@@ -747,25 +695,12 @@ impl<T: Item> ItemHandle for Entity<T> {
         self.read(cx).buffer_kind(cx)
     }
 
+    fn shows_on_canvas(&self, cx: &App) -> bool {
+        self.read(cx).shows_on_canvas(cx)
+    }
+
     fn boxed_clone(&self) -> Box<dyn ItemHandle> {
         Box::new(self.clone())
-    }
-
-    fn can_split(&self, cx: &App) -> bool {
-        self.read(cx).can_split()
-    }
-
-    fn clone_on_split(
-        &self,
-        workspace_id: Option<WorkspaceId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Task<Option<Box<dyn ItemHandle>>> {
-        let task = self.update(cx, |item, cx| item.clone_on_split(workspace_id, window, cx));
-        cx.background_spawn(async move {
-            task.await
-                .map(|handle| Box::new(handle) as Box<dyn ItemHandle>)
-        })
     }
 
     fn added_to_pane(
@@ -820,8 +755,10 @@ impl<T: Item> ItemHandle for Entity<T> {
                         return;
                     };
 
-                    if T::stops_following_agent(event) {
-                        workspace.unfollow_agent_in_pane(&pane, window, cx);
+                    if T::stops_following_agent(event)
+                        && workspace.canvas().read(cx).agent_window() == Some(&pane)
+                    {
+                        workspace.unfollow_agent(window, cx);
                     }
 
                     if let Some(item) = item.to_serializable_item_handle(cx)
@@ -1107,10 +1044,6 @@ impl<T: Item> ItemHandle for Entity<T> {
         self.read(cx).show_toolbar()
     }
 
-    fn pixel_position_of_cursor(&self, cx: &App) -> Option<Point<Pixels>> {
-        self.read(cx).pixel_position_of_cursor(cx)
-    }
-
     fn downgrade_item(&self) -> Box<dyn WeakItemHandle> {
         Box::new(self.downgrade())
     }
@@ -1131,20 +1064,6 @@ impl<T: Item> ItemHandle for Entity<T> {
         self.update(cx, |this, cx| {
             this.focus_handle(cx).focus(window, cx);
             window.dispatch_action(action, cx);
-        })
-    }
-
-    /// Called when the containing pane receives a drop on the item or the item's tab.
-    /// Returns `true` if the item handled it and the pane should skip its default drop behavior.
-    fn handle_drop(
-        &self,
-        active_pane: &Pane,
-        dropped: &dyn Any,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> bool {
-        self.update(cx, |this, cx| {
-            this.handle_drop(active_pane, dropped, window, cx)
         })
     }
 
@@ -1271,6 +1190,7 @@ pub mod test {
         serialize: Option<Box<dyn Fn() -> Option<Task<anyhow::Result<()>>>>>,
         focus_handle: gpui::FocusHandle,
         pub child_focus_handles: Vec<gpui::FocusHandle>,
+        shows_on_canvas: bool,
     }
 
     impl project::ProjectItem for TestProjectItem {
@@ -1361,7 +1281,13 @@ pub mod test {
                 focus_handle: cx.focus_handle(),
                 serialize: None,
                 child_focus_handles: Vec::new(),
+                shows_on_canvas: false,
             }
+        }
+
+        pub fn on_canvas(mut self) -> Self {
+            self.shows_on_canvas = true;
+            self
         }
 
         pub fn new_deserialized(id: WorkspaceId, cx: &mut Context<Self>) -> Self {
@@ -1487,6 +1413,10 @@ pub mod test {
                 .for_each(|item| f(item.entity_id(), item.read(cx)))
         }
 
+        fn shows_on_canvas(&self, _: &App) -> bool {
+            self.shows_on_canvas
+        }
+
         fn buffer_kind(&self, _: &App) -> ItemBufferKind {
             self.buffer_kind
         }
@@ -1521,48 +1451,6 @@ pub mod test {
 
         fn deactivated(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
             self.push_to_nav_history(cx);
-        }
-
-        fn can_split(&self) -> bool {
-            true
-        }
-
-        fn clone_on_split(
-            &self,
-            _workspace_id: Option<WorkspaceId>,
-            _: &mut Window,
-            cx: &mut Context<Self>,
-        ) -> Task<Option<Entity<Self>>>
-        where
-            Self: Sized,
-        {
-            Task::ready(Some(cx.new(|cx| {
-                Self {
-                    state: self.state.clone(),
-                    label: self.label.clone(),
-                    save_count: self.save_count,
-                    save_as_count: self.save_as_count,
-                    reload_count: self.reload_count,
-                    is_dirty: self.is_dirty,
-                    save_error: self.save_error.clone(),
-                    buffer_kind: self.buffer_kind,
-                    has_conflict: self.has_conflict,
-                    has_deleted_file: self.has_deleted_file,
-                    capability: self.capability,
-                    project_items: self.project_items.clone(),
-                    nav_history: None,
-                    tab_descriptions: None,
-                    tab_detail: Default::default(),
-                    workspace_id: self.workspace_id,
-                    focus_handle: cx.focus_handle(),
-                    serialize: None,
-                    child_focus_handles: self
-                        .child_focus_handles
-                        .iter()
-                        .map(|_| cx.focus_handle())
-                        .collect(),
-                }
-            })))
         }
 
         fn is_dirty(&self, _: &App) -> bool {

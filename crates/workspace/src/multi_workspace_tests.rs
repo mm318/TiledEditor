@@ -1443,7 +1443,7 @@ async fn test_open_project_closes_empty_workspace_but_not_non_empty_ones(cx: &mu
     // Add a dirty untitled item to the empty workspace.
     let dirty_item = cx.new(|cx| TestItem::new(cx).with_dirty(true));
     empty_workspace.update_in(cx, |workspace, window, cx| {
-        workspace.add_item_to_active_pane(Box::new(dirty_item.clone()), None, true, window, cx);
+        workspace.open_item(Box::new(dirty_item.clone()), None, true, window, cx);
     });
 
     // Opening a project while the lone empty workspace has unsaved
@@ -1514,7 +1514,7 @@ async fn test_open_project_closes_empty_workspace_but_not_non_empty_ones(cx: &mu
 
     let dirty_item = cx.new(|cx| TestItem::new(cx).with_dirty(true));
     workspace_a.update_in(cx, |workspace, window, cx| {
-        workspace.add_item_to_active_pane(Box::new(dirty_item.clone()), None, true, window, cx);
+        workspace.open_item(Box::new(dirty_item.clone()), None, true, window, cx);
     });
 
     // Opening another project does not close the existing project or prompt.

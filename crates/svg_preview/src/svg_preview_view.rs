@@ -11,11 +11,11 @@ use language::{Buffer, BufferEvent};
 use multi_buffer::MultiBuffer;
 use project::ProjectPath;
 use ui::prelude::*;
+use workspace::Workspace;
 use workspace::item::Item;
 use workspace::notifications::NotifyResultExt;
-use workspace::{Pane, Workspace};
 
-use crate::{OpenFollowingPreview, OpenPreview, OpenPreviewToTheSide};
+use crate::{OpenFollowingPreview, OpenPreview};
 
 pub struct SvgPreviewView {
     focus_handle: FocusHandle,
@@ -148,8 +148,7 @@ impl SvgPreviewView {
             workspace
                 .update_in(cx, |workspace, window, cx| {
                     let buffer = cx.new(|cx| MultiBuffer::singleton(buffer, cx));
-                    let pane = workspace.active_pane().clone();
-                    Self::open_preview_in_pane(workspace, buffer, pane, window, cx);
+                    Self::open_preview(workspace, buffer, window, cx);
                 })
                 .ok();
         })
@@ -166,22 +165,6 @@ impl SvgPreviewView {
             window.drop_image(image).ok();
         }
         cx.notify();
-    }
-
-    fn find_existing_preview_item_idx(
-        pane: &Pane,
-        buffer: &Entity<MultiBuffer>,
-        cx: &App,
-    ) -> Option<usize> {
-        let buffer_id = buffer.read(cx).as_singleton()?.entity_id();
-        pane.items_of_type::<SvgPreviewView>()
-            .find(|view| {
-                view.read(cx)
-                    .buffer
-                    .as_ref()
-                    .is_some_and(|buffer| buffer.entity_id() == buffer_id)
-            })
-            .and_then(|view| pane.index_for_item(&view))
     }
 
     pub fn resolve_active_item_as_svg_buffer(
@@ -235,48 +218,23 @@ impl SvgPreviewView {
             .is_some_and(|file| Self::is_svg_path(Path::new(file.file_name(cx))))
     }
 
-    pub fn open_preview_in_pane(
+    pub fn open_preview(
         workspace: &mut Workspace,
         buffer: Entity<MultiBuffer>,
-        pane: Entity<Pane>,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) {
-        Self::activate_or_add_preview(workspace, buffer, pane, true, window, cx);
-    }
-
-    pub fn open_preview_to_the_side_of_pane(
-        workspace: &mut Workspace,
-        buffer: Entity<MultiBuffer>,
-        origin_pane: Entity<Pane>,
-        window: &mut Window,
-        cx: &mut Context<Workspace>,
-    ) {
-        let target_pane = workspace.adjacent_pane_of(&origin_pane, window, cx);
-        Self::activate_or_add_preview(workspace, buffer, target_pane, false, window, cx);
-    }
-
-    fn activate_or_add_preview(
-        workspace: &mut Workspace,
-        buffer: Entity<MultiBuffer>,
-        pane: Entity<Pane>,
-        focus: bool,
-        window: &mut Window,
-        cx: &mut Context<Workspace>,
-    ) {
-        let existing_view_idx = Self::find_existing_preview_item_idx(pane.read(cx), &buffer, cx);
-        if let Some(existing_view_idx) = existing_view_idx {
-            pane.update(cx, |pane, cx| {
-                pane.activate_item(existing_view_idx, focus, focus, window, cx);
-            });
+        let singleton = buffer.read(cx).as_singleton();
+        let existing_view = workspace
+            .items_of_type::<SvgPreviewView>(cx)
+            .find(|view| singleton.is_some() && view.read(cx).buffer == singleton);
+        if let Some(existing_view) = existing_view {
+            workspace.activate_item(&existing_view, true, true, window, cx);
         } else {
             let view =
                 Self::create_svg_view(SvgPreviewMode::Default, workspace, buffer, window, cx);
-            pane.update(cx, |pane, cx| {
-                pane.add_item(Box::new(view), focus, focus, None, window, cx)
-            });
+            workspace.open_item(Box::new(view), None, true, window, cx);
         }
-        cx.notify();
     }
 
     pub fn register(workspace: &mut Workspace, _window: &mut Window, _cx: &mut Context<Workspace>) {
@@ -284,16 +242,8 @@ impl SvgPreviewView {
             if let Some(item) = workspace.item_for_action(window, cx)
                 && let Some(buffer) = item.act_as::<MultiBuffer>(cx)
                 && Self::is_svg_file(&buffer, cx)
-                && let Some(pane) = workspace.pane_for_item_id(item.item_id())
             {
-                Self::open_preview_in_pane(workspace, buffer, pane, window, cx);
-            }
-        });
-
-        workspace.register_action(move |workspace, _: &OpenPreviewToTheSide, window, cx| {
-            if let Some(buffer) = Self::resolve_active_item_as_svg_buffer(workspace, cx) {
-                let pane = workspace.active_pane().clone();
-                Self::open_preview_to_the_side_of_pane(workspace, buffer, pane, window, cx);
+                Self::open_preview(workspace, buffer, window, cx);
             }
         });
 
@@ -303,10 +253,7 @@ impl SvgPreviewView {
             {
                 let view =
                     Self::create_svg_view(SvgPreviewMode::Follow, workspace, editor, window, cx);
-                workspace.active_pane().update(cx, |pane, cx| {
-                    pane.add_item(Box::new(view), true, true, None, window, cx)
-                });
-                cx.notify();
+                workspace.open_item(Box::new(view), None, true, window, cx);
             }
         });
     }

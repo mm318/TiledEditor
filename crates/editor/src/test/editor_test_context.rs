@@ -288,6 +288,14 @@ impl EditorTestContext {
         MultiBufferOffset(ranges[0].start).to_display_point(&snapshot)
     }
 
+    /// Where the newest cursor was last drawn.
+    pub fn cursor_position(&mut self) -> Option<Point<Pixels>> {
+        self.update_editor(|editor, _, cx| {
+            let position = editor.pixel_position_of_newest_cursor?;
+            Some(to_window_position(editor, position, cx))
+        })
+    }
+
     pub fn pixel_position(&mut self, marked_text: &str) -> Point<Pixels> {
         let display_point = self.display_point(marked_text);
         self.pixel_position_for(display_point)
@@ -312,7 +320,7 @@ impl EditorTestContext {
                     * Pixels::from(display_point.row().as_f64() - newest_point.row().as_f64());
             let x = pixel_position.x + snapshot.x_for_display_point(display_point, &details)
                 - snapshot.x_for_display_point(newest_point, &details);
-            Point::new(x, y)
+            to_window_position(editor, Point::new(x, y), cx)
         })
     }
 
@@ -878,5 +886,22 @@ impl Drop for ContextHandle {
     fn drop(&mut self) {
         let mut contexts = self.manager.contexts.write();
         contexts.remove(&self.id);
+    }
+}
+
+/// Windows on the canvas lay out their contents in a coordinate space of their own.
+pub fn to_window_position(
+    editor: &Editor,
+    position: Point<Pixels>,
+    cx: &Context<Editor>,
+) -> Point<Pixels> {
+    let transform = editor.workspace().and_then(|workspace| {
+        let workspace = workspace.read(cx);
+        let pane = workspace.pane_for_item_id(cx.entity_id())?;
+        workspace.canvas().read(cx).window_transform(&pane)
+    });
+    match transform {
+        Some(transform) => transform.point_to_window(position),
+        None => position,
     }
 }

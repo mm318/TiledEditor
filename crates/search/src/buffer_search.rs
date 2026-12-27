@@ -1916,7 +1916,7 @@ mod tests {
         display_map::DisplayRow, test::editor_test_context::EditorTestContext,
     };
     use futures::stream::StreamExt as _;
-    use gpui::{FocusHandle, Hsla, NoAction, TestAppContext, UpdateGlobal, VisualTestContext};
+    use gpui::{FocusHandle, Hsla, TestAppContext, UpdateGlobal, VisualTestContext};
     use language::{Buffer, Point};
     use project::{FakeFs, Project};
     use settings::{SearchSettingsContent, SettingsStore};
@@ -1925,8 +1925,8 @@ mod tests {
     #[cfg(target_os = "macos")]
     use workspace::{AppState, Workspace};
     use workspace::{
-        MultiWorkspace, Pane, dock::DockPosition, dock::PanelEvent, dock::test::TestPanel,
-        item::Item, searchable::SearchableItem,
+        MultiWorkspace, dock::DockPosition, dock::test::TestPanel, item::Item,
+        searchable::SearchableItem,
     };
 
     fn init_globals(cx: &mut TestAppContext) {
@@ -3061,6 +3061,12 @@ mod tests {
         let (multi_workspace, cx) =
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
         let workspace = multi_workspace.read_with(cx, |multi, _| multi.workspace().clone());
+        let editor = workspace.update_in(cx, |workspace, window, cx| {
+            let editor = cx.new(|cx| Editor::single_line(window, cx));
+            editor.update(cx, |editor, cx| editor.set_text("a a a a", window, cx));
+            workspace.open_item(Box::new(editor.clone()), None, true, window, cx);
+            editor
+        });
         let search_bar = workspace.update_in(cx, |workspace, window, cx| {
             let search_bar = cx.new(|cx| BufferSearchBar::new(None, window, cx));
             workspace.active_pane().update(cx, |pane, cx| {
@@ -3069,12 +3075,6 @@ mod tests {
                 });
             });
             search_bar
-        });
-        let editor = workspace.update_in(cx, |workspace, window, cx| {
-            let editor = cx.new(|cx| Editor::single_line(window, cx));
-            editor.update(cx, |editor, cx| editor.set_text("a a a a", window, cx));
-            workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
-            editor
         });
         search_bar.update_in(cx, |search_bar, window, cx| {
             search_bar.deploy(&Deploy::replace(), None, window, cx);
@@ -3130,39 +3130,6 @@ mod tests {
         search_bar.update_in(cx, |search_bar, window, cx| {
             search_bar.toggle_replace(&ToggleReplace, window, cx)
         });
-        let panel = workspace.update_in(cx, |workspace, window, cx| {
-            let pane = cx.new(|cx| {
-                Pane::new(
-                    workspace.weak_handle(),
-                    workspace.project().clone(),
-                    Default::default(),
-                    None,
-                    Box::new(NoAction),
-                    false,
-                    window,
-                    cx,
-                )
-            });
-            let panel = cx.new(|cx| TestPanel {
-                pane: Some(pane),
-                ..TestPanel::new(DockPosition::Right, 100, cx)
-            });
-            workspace.add_panel(panel.clone(), window, cx);
-            workspace.focus_panel::<TestPanel>(window, cx);
-            panel
-        });
-        cx.dispatch_action(ReplaceAll);
-        cx.dispatch_action(ToggleReplace);
-        assert!(search_bar.read_with(cx, |search_bar, _| search_bar.replace_enabled));
-        panel.update(cx, |_, cx| cx.emit(PanelEvent::ZoomIn));
-        cx.dispatch_action(ReplaceAll);
-        cx.dispatch_action(ToggleReplace);
-        assert!(search_bar.read_with(cx, |search_bar, _| search_bar.replace_enabled));
-        assert_eq!(
-            editor.read_with(cx, |editor, cx| editor.text(cx)),
-            "b b b b"
-        );
-
         workspace.update_in(cx, |workspace, window, cx| {
             let panel = cx.new(|cx| TestPanel::new(DockPosition::Left, 100, cx));
             workspace.add_panel(panel, window, cx);
@@ -3577,7 +3544,7 @@ mod tests {
                 )
             });
             workspace.update(cx, |workspace, cx| {
-                workspace.add_item_to_center(Box::new(editor_handle.clone()), window, cx);
+                workspace.open_item(Box::new(editor_handle.clone()), None, true, window, cx);
             });
             window.focus(&editor_handle.focus_handle(cx), cx);
             search_bar = Some(buffer_search_bar);

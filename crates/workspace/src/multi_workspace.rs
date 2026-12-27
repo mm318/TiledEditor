@@ -2049,7 +2049,6 @@ impl MultiWorkspace {
                                     visible: Some(OpenVisible::All),
                                     ..OpenOptions::default()
                                 },
-                                None,
                                 window,
                                 cx,
                             )

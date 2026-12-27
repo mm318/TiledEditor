@@ -18,7 +18,7 @@ use futures::future::join_all;
 use git::status::GitSummary;
 use gpui::{
     AnyElement, App, AsyncWindowContext, Context, Entity, EntityId, EventEmitter, Font,
-    IntoElement, ParentElement, Pixels, SharedString, Styled, Task, WeakEntity, Window,
+    IntoElement, ParentElement, SharedString, Styled, Task, WeakEntity, Window,
 };
 use itertools::Itertools as _;
 use language::{
@@ -334,28 +334,20 @@ impl Item for Editor {
         }
     }
 
+    fn shows_on_canvas(&self, cx: &App) -> bool {
+        // Generated read-only text, like the default settings, isn't a file.
+        self.buffer
+            .read(cx)
+            .as_singleton()
+            .is_some_and(|buffer| buffer.read(cx).file().is_some() || !self.read_only(cx))
+    }
+
     fn active_project_path(&self, cx: &App) -> Option<ProjectPath> {
         self.active_buffer(cx)?.read(cx).project_path(cx)
     }
 
     fn can_save_as(&self, cx: &App) -> bool {
         self.buffer.read(cx).is_singleton()
-    }
-
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    fn clone_on_split(
-        &self,
-        _workspace_id: Option<WorkspaceId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<Option<Entity<Editor>>>
-    where
-        Self: Sized,
-    {
-        Task::ready(Some(cx.new(|cx| self.clone(window, cx))))
     }
 
     fn set_nav_history(
@@ -525,10 +517,6 @@ impl Item for Editor {
         _: &App,
     ) -> Option<Box<dyn SearchableItemHandle>> {
         Some(Box::new(handle.clone()))
-    }
-
-    fn pixel_position_of_cursor(&self, _: &App) -> Option<gpui::Point<Pixels>> {
-        self.pixel_position_of_newest_cursor
     }
 
     fn breadcrumb_location(&self, cx: &App) -> ToolbarItemLocation {
@@ -988,7 +976,7 @@ struct EditorRestorationData {
     entries: HashMap<PathBuf, RestorationData>,
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct RestorationData {
     pub scroll_position: (BufferRow, gpui::Point<ScrollOffset>),
     pub folds: Vec<Range<Point>>,
@@ -1014,13 +1002,12 @@ impl ProjectItem for Editor {
 
         if let Some(buffer_snapshot) = editor.buffer().read(cx).snapshot(cx).as_singleton()
             && WorkspaceSettings::get(None, cx).restore_on_file_reopen
-            && let Some(restoration_data) = Self::project_item_kind()
-                .and_then(|kind| pane.as_ref()?.project_item_restoration_data.get(&kind))
-                .and_then(|data| data.downcast_ref::<EditorRestorationData>())
-                .and_then(|data| {
-                    let file = project::File::from_dyn(buffer.read(cx).file())?;
-                    data.entries.get(&file.abs_path(cx))
-                })
+            && let Some(restoration_data) = Self::project_item_kind().and_then(|kind| {
+                let data = pane.as_ref()?.project_item_restoration_data.borrow();
+                let data = data.get(&kind)?.downcast_ref::<EditorRestorationData>()?;
+                let file = project::File::from_dyn(buffer.read(cx).file())?;
+                data.entries.get(&file.abs_path(cx)).cloned()
+            })
         {
             if !restoration_data.folds.is_empty() {
                 editor.fold_ranges(
@@ -1098,8 +1085,8 @@ impl Editor {
                 let buffer = editor.buffer().read(cx).as_singleton()?;
                 let file_abs_path = project::File::from_dyn(buffer.read(cx).file())?.abs_path(cx);
                 pane.update(cx, |pane, _| {
-                    let data = pane
-                        .project_item_restoration_data
+                    let mut data = pane.project_item_restoration_data.borrow_mut();
+                    let data = data
                         .entry(kind)
                         .or_insert_with(|| Box::new(EditorRestorationData::default()) as Box<_>);
                     let data = match data.downcast_mut::<EditorRestorationData>() {
@@ -1617,7 +1604,6 @@ pub async fn open_resolved_target(
                     visible: Some(workspace::OpenVisible::OnlyDirectories),
                     ..Default::default()
                 },
-                None,
                 window,
                 cx,
             )
