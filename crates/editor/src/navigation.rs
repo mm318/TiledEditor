@@ -1074,7 +1074,7 @@ impl Editor {
 
     pub fn go_to_declaration_split(
         &mut self,
-        _: &GoToDeclarationSplit,
+        _: &GoToDeclarationInAnotherView,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<Navigated>> {
@@ -1092,7 +1092,7 @@ impl Editor {
 
     pub fn go_to_implementation_split(
         &mut self,
-        _: &GoToImplementationSplit,
+        _: &GoToImplementationInAnotherView,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<Navigated>> {
@@ -1110,7 +1110,7 @@ impl Editor {
 
     pub fn go_to_definition_split(
         &mut self,
-        _: &GoToDefinitionSplit,
+        _: &GoToDefinitionInAnotherView,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<Navigated>> {
@@ -1119,7 +1119,7 @@ impl Editor {
 
     pub fn go_to_type_definition_split(
         &mut self,
-        _: &GoToTypeDefinitionSplit,
+        _: &GoToTypeDefinitionInAnotherView,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<Navigated>> {

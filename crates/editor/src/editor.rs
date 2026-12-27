@@ -2584,7 +2584,7 @@ impl Editor {
 
     fn new_file_beside(
         workspace: &mut Workspace,
-        action: &workspace::NewFileBeside,
+        action: &workspace::NewFileInAnotherView,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) {
@@ -8929,7 +8929,7 @@ impl Editor {
 
     pub fn open_excerpts_in_split(
         &mut self,
-        _: &OpenExcerptsSplit,
+        _: &OpenExcerptsInAnotherView,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

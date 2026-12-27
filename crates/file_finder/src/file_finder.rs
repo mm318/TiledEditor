@@ -45,7 +45,7 @@ use util::{
     rel_path::RelPath,
 };
 use workspace::{
-    MAX_RECENT_SELECTIONS, ModalView, OpenBeside, SplitDirection, Workspace,
+    MAX_RECENT_SELECTIONS, ModalView, OpenAnotherView, SplitDirection, Workspace,
     item::PreviewTabsSettings, notifications::NotifyResultExt,
 };
 
@@ -272,7 +272,12 @@ impl FileFinder {
         });
     }
 
-    fn open_beside(&mut self, action: &OpenBeside, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_beside(
+        &mut self,
+        action: &OpenAnotherView,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.picker.update(cx, |picker, cx| {
             picker.delegate.open_beside(action.0, window, cx);
         })
@@ -2298,11 +2303,20 @@ impl PickerDelegate for FileFinderDelegate {
             "Open File".into()
         };
         vec![
-            picker::PickerAction::header("Open Beside…"),
-            picker::PickerAction::button("Left", OpenBeside(SplitDirection::Left).boxed_clone()),
-            picker::PickerAction::button("Right", OpenBeside(SplitDirection::Right).boxed_clone()),
-            picker::PickerAction::button("Up", OpenBeside(SplitDirection::Up).boxed_clone()),
-            picker::PickerAction::button("Down", OpenBeside(SplitDirection::Down).boxed_clone()),
+            picker::PickerAction::header("Open Another View…"),
+            picker::PickerAction::button(
+                "Left",
+                OpenAnotherView(SplitDirection::Left).boxed_clone(),
+            ),
+            picker::PickerAction::button(
+                "Right",
+                OpenAnotherView(SplitDirection::Right).boxed_clone(),
+            ),
+            picker::PickerAction::button("Up", OpenAnotherView(SplitDirection::Up).boxed_clone()),
+            picker::PickerAction::button(
+                "Down",
+                OpenAnotherView(SplitDirection::Down).boxed_clone(),
+            ),
             picker::PickerAction::separator(),
             picker::PickerAction::button(open_label, menu::Confirm.boxed_clone()),
         ]

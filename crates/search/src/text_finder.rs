@@ -225,7 +225,7 @@ impl TextFinder {
 
     fn open_beside(
         &mut self,
-        action: &workspace::OpenBeside,
+        action: &workspace::OpenAnotherView,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

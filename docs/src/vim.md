@@ -134,14 +134,14 @@ These commands help you manage multiple cursors in CodeCraft.
 
 These commands open new windows and tabs, or jump to specific ones. See [the canvas](./canvas.md) for the shortcuts that move between windows.
 
-| Command                                            | Default Shortcut   |
-| -------------------------------------------------- | ------------------ |
-| Open a project-wide search                         | `g /`              |
-| Open the current search excerpt                    | `g <space>`        |
-| Open the current search excerpt in a window beside | `<ctrl-w> <space>` |
-| Go to definition in a window beside                | `<ctrl-w> g d`     |
-| Go to type definition in a window beside           | `<ctrl-w> g D`     |
-| Go to the next or previous canvas window           | `g t` / `g T`      |
+| Command                                         | Default Shortcut   |
+| ----------------------------------------------- | ------------------ |
+| Open a project-wide search                      | `g /`              |
+| Open the current search excerpt                 | `g <space>`        |
+| Open the current search excerpt in another view | `<ctrl-w> <space>` |
+| Go to definition in another view                | `<ctrl-w> g d`     |
+| Go to type definition in another view           | `<ctrl-w> g D`     |
+| Go to the next or previous canvas window        | `g t` / `g T`      |
 
 ### In insert mode
 

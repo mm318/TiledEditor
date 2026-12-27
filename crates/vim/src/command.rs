@@ -1661,10 +1661,13 @@ fn generate_commands(_: &App) -> Vec<VimCommand> {
         VimCommand::new(("bl", "ast"), workspace::ActivateLastPane),
         VimCommand::str(("buffers", ""), "tab_switcher::ToggleAll"),
         VimCommand::str(("ls", ""), "tab_switcher::ToggleAll"),
-        VimCommand::new(("new", ""), workspace::NewFileBeside(SplitDirection::Down)),
+        VimCommand::new(
+            ("new", ""),
+            workspace::NewFileInAnotherView(SplitDirection::Down),
+        ),
         VimCommand::new(
             ("vne", "w"),
-            workspace::NewFileBeside(SplitDirection::Right),
+            workspace::NewFileInAnotherView(SplitDirection::Right),
         ),
         VimCommand::new(("tabn", "ext"), GoToTab),
         VimCommand::new(("tabp", "revious"), GoToPreviousTab),

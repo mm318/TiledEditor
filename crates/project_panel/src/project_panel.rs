@@ -74,7 +74,7 @@ use util::{
     rel_path::{RelPath, RelPathBuf},
 };
 use workspace::{
-    DraggedSelection, OpenBeside, OpenMode, OpenOptions, OpenVisible, PreviewTabsSettings,
+    DraggedSelection, OpenAnotherView, OpenMode, OpenOptions, OpenVisible, PreviewTabsSettings,
     SelectedEntry, SplitDirection, Workspace, WorkspaceSettings, copy_file_permalink,
     dock::{DockPosition, Panel, PanelEvent},
     focus_follows_mouse::FocusFollowsMouse as _,
@@ -1908,7 +1908,12 @@ impl ProjectPanel {
         self.open_internal(false, true, window, cx);
     }
 
-    fn open_beside(&mut self, action: &OpenBeside, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_beside(
+        &mut self,
+        action: &OpenAnotherView,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some((_, entry)) = self.selected_entry(cx) else {
             return;
         };

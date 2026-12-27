@@ -765,22 +765,22 @@ impl PickerDelegate for Delegate {
     ) -> Vec<picker::PickerAction> {
         use gpui::Action as _;
         vec![
-            picker::PickerAction::header("Open Beside…"),
+            picker::PickerAction::header("Open Another View…"),
             picker::PickerAction::button(
                 "Left",
-                workspace::OpenBeside(SplitDirection::Left).boxed_clone(),
+                workspace::OpenAnotherView(SplitDirection::Left).boxed_clone(),
             ),
             picker::PickerAction::button(
                 "Right",
-                workspace::OpenBeside(SplitDirection::Right).boxed_clone(),
+                workspace::OpenAnotherView(SplitDirection::Right).boxed_clone(),
             ),
             picker::PickerAction::button(
                 "Up",
-                workspace::OpenBeside(SplitDirection::Up).boxed_clone(),
+                workspace::OpenAnotherView(SplitDirection::Up).boxed_clone(),
             ),
             picker::PickerAction::button(
                 "Down",
-                workspace::OpenBeside(SplitDirection::Down).boxed_clone(),
+                workspace::OpenAnotherView(SplitDirection::Down).boxed_clone(),
             ),
             picker::PickerAction::separator(),
             picker::PickerAction::button(

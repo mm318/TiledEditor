@@ -556,16 +556,19 @@ actions!(
         /// edits outside the selected ranges are discarded. External command formatters do not
         /// support range formatting and are skipped.
         FormatSelections,
-        /// Goes to declaration in a split pane.
-        GoToDeclarationSplit,
-        /// Goes to definition in a split pane.
-        GoToDefinitionSplit,
+        /// Goes to declaration in another view.
+        #[action(deprecated_aliases = ["editor::GoToDeclarationSplit"])]
+        GoToDeclarationInAnotherView,
+        /// Goes to definition in another view.
+        #[action(deprecated_aliases = ["editor::GoToDefinitionSplit"])]
+        GoToDefinitionInAnotherView,
         /// Goes to the next diff hunk.
         GoToHunk,
         /// Goes to the previous diff hunk.
         GoToPreviousHunk,
-        /// Goes to implementation in a split pane.
-        GoToImplementationSplit,
+        /// Goes to implementation in another view.
+        #[action(deprecated_aliases = ["editor::GoToImplementationSplit"])]
+        GoToImplementationInAnotherView,
         /// Goes to the next bookmark in the file.
         GoToNextBookmark,
         /// Goes to the next change in the file.
@@ -584,8 +587,9 @@ actions!(
         GoToNextReference,
         /// Goes to the previous reference to the symbol under the cursor.
         GoToPreviousReference,
-        /// Goes to type definition in a split pane.
-        GoToTypeDefinitionSplit,
+        /// Goes to type definition in another view.
+        #[action(deprecated_aliases = ["editor::GoToTypeDefinitionSplit"])]
+        GoToTypeDefinitionInAnotherView,
         /// Goes to the next document highlight.
         GoToNextDocumentHighlight,
         /// Goes to the previous document highlight.
@@ -681,8 +685,9 @@ actions!(
         OpenContextMenu,
         /// Opens excerpts from the current file.
         OpenExcerpts,
-        /// Opens excerpts in a split pane.
-        OpenExcerptsSplit,
+        /// Opens excerpts in another view.
+        #[action(deprecated_aliases = ["editor::OpenExcerptsSplit"])]
+        OpenExcerptsInAnotherView,
         /// Opens documentation for the symbol at cursor.
         OpenDocs,
         /// Opens a permalink to the current line or selection.

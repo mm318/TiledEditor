@@ -22,7 +22,7 @@
       "ctrl-shift-n": "encoding_selector::Toggle",
       "cmd-|": "pane::RevealInProjectPanel",
       "cmd-b": "editor::GoToDefinition",
-      "alt-cmd-b": "editor::GoToDefinitionSplit",
+      "alt-cmd-b": "editor::GoToDefinitionInAnotherView",
       "cmd-<": "editor::ScrollCursorCenter",
       "cmd-g": ["editor::SelectNext", { "replace_newest": true }],
       "cmd-shift-g": ["editor::SelectPrevious", { "replace_newest": true }],

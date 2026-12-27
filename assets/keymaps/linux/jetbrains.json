@@ -41,7 +41,7 @@
       "ctrl-b": "editor::GoToDefinition", // Conflicts with workspace::ToggleLeftDock
       "ctrl-alt-b": "editor::GoToImplementation",
       "ctrl-shift-b": "editor::GoToTypeDefinition",
-      "ctrl-alt-shift-b": "editor::GoToTypeDefinitionSplit",
+      "ctrl-alt-shift-b": "editor::GoToTypeDefinitionInAnotherView",
       "f2": "editor::GoToDiagnostic",
       "shift-f2": "editor::GoToPreviousDiagnostic",
       "ctrl-alt-shift-down": "editor::GoToHunk",

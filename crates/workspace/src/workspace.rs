@@ -436,17 +436,17 @@ actions!(
 #[action(namespace = workspace)]
 pub struct ActivatePane(pub usize);
 
-/// Creates a new file against a side of the active window on the canvas.
+/// Creates a new file in another view, against a side of the active window on the canvas.
 #[derive(Clone, Deserialize, PartialEq, JsonSchema, Action)]
-#[action(namespace = workspace)]
+#[action(namespace = workspace, deprecated_aliases = ["workspace::NewFileBeside"])]
 #[serde(deny_unknown_fields)]
-pub struct NewFileBeside(pub SplitDirection);
+pub struct NewFileInAnotherView(pub SplitDirection);
 
-/// Opens the selected file against a side of the active window on the canvas.
+/// Opens the selected file in another view, against a side of the active window on the canvas.
 #[derive(Clone, Deserialize, PartialEq, JsonSchema, Action)]
-#[action(namespace = workspace)]
+#[action(namespace = workspace, deprecated_aliases = ["workspace::OpenBeside"])]
 #[serde(deny_unknown_fields)]
-pub struct OpenBeside(pub SplitDirection);
+pub struct OpenAnotherView(pub SplitDirection);
 
 /// Saves all open files in the workspace.
 #[derive(Clone, PartialEq, Debug, Deserialize, JsonSchema, Action)]

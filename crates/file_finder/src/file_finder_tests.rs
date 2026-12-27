@@ -703,7 +703,7 @@ async fn test_absolute_paths_outside_project(cx: &mut TestAppContext) {
             ]
         );
     }
-    cx.dispatch_action(OpenBeside(SplitDirection::Right));
+    cx.dispatch_action(OpenAnotherView(SplitDirection::Right));
     cx.read(|cx| {
         let workspace = workspace.read(cx);
         assert_eq!(
@@ -832,7 +832,7 @@ async fn test_binary_absolute_path_history(cx: &mut TestAppContext) {
     picker.update_in(cx, |picker, window, cx| {
         picker.set_selected_index(1, None, false, window, cx);
     });
-    cx.dispatch_action(OpenBeside(SplitDirection::Right));
+    cx.dispatch_action(OpenAnotherView(SplitDirection::Right));
     cx.run_until_parked();
     cx.read(|cx| {
         let workspace = workspace.read(cx);
@@ -3225,7 +3225,7 @@ async fn test_single_file_search_result_split_open(cx: &mut gpui::TestAppContext
         assert_eq!(matches.search.len(), 1);
     });
 
-    cx.dispatch_action(OpenBeside(SplitDirection::Right));
+    cx.dispatch_action(OpenAnotherView(SplitDirection::Right));
     cx.run_until_parked();
 
     cx.read(|cx| {

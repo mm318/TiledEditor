@@ -31,7 +31,7 @@ Drag a window by its header to move it, and drag its edges or corners to resize 
 
 Windows never overlap. The one you're dragging pushes away those it runs into, and they return if you move on before releasing it. Press `Escape` to cancel.
 
-New files open next to the active window. To choose the side, use {#action workspace::OpenBeside}. Double-click empty space to create a file there.
+New files open next to the active window. To choose the side, use {#action workspace::OpenAnotherView}. Double-click empty space to create a file there.
 
 CodeCraft remembers the windows, their positions, and the part of the canvas in view for each project.
 
