@@ -9,14 +9,13 @@ Use this page when you already pay for an AI product and want to know how it fit
 
 Some subscriptions work as CodeCraft model providers. Others are used through an External Agent or terminal CLI.
 
-| Subscription                  | CodeCraft AI features                                      | External Agent via ACP                | Terminal Thread                | Notes                                                            |
-| ----------------------------- | ---------------------------------------------------- | ------------------------------------- | ------------------------------ | ---------------------------------------------------------------- |
-| CodeCraft Pro, Business, or Student | [CodeCraft-hosted models](../account/codecraft-hosted-models.md) | No                                    | No                             | Billed through CodeCraft                                               |
-| ChatGPT Plus / Pro            | ChatGPT Subscription                                 | Codex where supported                 | Codex CLI                      | Sign in with OpenAI in CodeCraft; separate from OpenAI API keys        |
-| Claude Pro / Max              | No direct CodeCraft LLM provider path                      | Claude Agent                          | Claude Code                    | Separate from Anthropic API keys                                 |
-| GitHub Copilot                | GitHub Copilot Chat; Copilot edit prediction         | Copilot agent where available         | CLI where available            | Requires Copilot/Copilot Chat auth                               |
-| OpenCode Zen / Go             | OpenCode provider                                    | OpenCode agent where available        | `opencode` CLI                 | Requires OpenCode API key; subscription affects available models |
-| Cursor subscription           | No CodeCraft LLM provider path                             | Cursor External Agent where available | Cursor CLI/TUI where available | Use agent/CLI paths instead of CodeCraft LLM provider settings         |
+| Subscription        | CodeCraft AI features                 | External Agent via ACP                | Terminal Thread                | Notes                                                            |
+| ------------------- | ------------------------------------- | ------------------------------------- | ------------------------------ | ---------------------------------------------------------------- |
+| ChatGPT Plus / Pro  | ChatGPT Subscription                  | Codex where supported                 | Codex CLI                      | Sign in with OpenAI in CodeCraft; separate from OpenAI API keys  |
+| Claude Pro / Max    | No direct CodeCraft LLM provider path | Claude Agent                          | Claude Code                    | Separate from Anthropic API keys                                 |
+| GitHub Copilot      | GitHub Copilot Chat                   | Copilot agent where available         | CLI where available            | Requires Copilot/Copilot Chat auth                               |
+| OpenCode Zen / Go   | OpenCode provider                     | OpenCode agent where available        | `opencode` CLI                 | Requires OpenCode API key; subscription affects available models |
+| Cursor subscription | No CodeCraft LLM provider path        | Cursor External Agent where available | Cursor CLI/TUI where available | Use agent/CLI paths instead of CodeCraft LLM provider settings   |
 
 ## ChatGPT Plus / Pro {#chatgpt}
 
@@ -30,17 +29,17 @@ Claude Pro and Max subscriptions are separate from Anthropic API credits. Use Cl
 
 For Anthropic API access, use [Use API Access](./use-api-access.md#anthropic).
 
-See [What Anthropic's New Claude Billing Means for CodeCraft Users](https://zed.dev/blog/anthropic-subscription-changes) for more context.
+See [What Anthropic's New Claude Billing Means for Zed Users](https://zed.dev/blog/anthropic-subscription-changes) for more context.
 
 ## GitHub Copilot {#github-copilot}
 
-GitHub Copilot can be used as a Copilot Chat model provider for CodeCraft AI features where supported. Copilot can also be used for [Edit Prediction](./edit-prediction.md).
+GitHub Copilot can be used as a Copilot Chat model provider for CodeCraft AI features where supported.
 
 If you use a Copilot agent or CLI, that setup is owned by Copilot. See [External Agents](./external-agents.md) and [Terminal Threads](./terminal-threads.md).
 
 ### GitHub Copilot Enterprise {#copilot-enterprise}
 
-To use your enterprise instance for Copilot Chat and edit predictions, add this to your settings file ([how to edit](../configuring-codecraft.md#settings-files)):
+To use your enterprise instance for Copilot Chat, add this to your settings file ([how to edit](../configuring-codecraft.md#settings-files)):
 
 ```json [settings]
 {
@@ -51,8 +50,6 @@ To use your enterprise instance for Copilot Chat and edit predictions, add this 
 ```
 
 Replace `"https://your.enterprise.domain"` with the URL provided by your GitHub Enterprise administrator (for example, `https://foo.ghe.com`).
-
-This setting also controls [Copilot edit predictions](./edit-prediction.md#using-github-copilot-enterprise).
 
 ## OpenCode Zen / Go {#opencode}
 

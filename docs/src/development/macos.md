@@ -7,7 +7,7 @@ description: "Guide to building codecraft for macos for CodeCraft development."
 
 ## Repository
 
-Clone the [CodeCraft repository](https://github.com/zed-industries/zed).
+Get a copy of the CodeCraft source. The commands on this page run in its root directory.
 
 ## Dependencies
 
@@ -109,39 +109,25 @@ UPDATE_BASELINE=1 cargo run -p codecraft --bin codecraft-visual-test-runner --fe
 > **Note:** In the future, baselines may be stored externally. For now, they
 > remain local-only to keep the git repository lightweight.
 
-## Sampling released builds
+## Sampling release builds
 
-How to get a symbolicated CPU profile from a released (non-dev) CodeCraft instance.
+How to get a symbolicated CPU profile from a release build of CodeCraft.
 Use this when CodeCraft is using a lot of CPU.
 
-Released macOS binaries are stripped of local symbols, so `sample` and Instruments show raw addresses for most frames.
-The debug symbols for every release are archived: `script/bundle-mac` uploads `codecraft.dwarf` to Sentry before stripping.
+`script/bundle-mac` strips local symbols from the binary, so `sample` and Instruments show raw addresses for most frames.
+It keeps the debug symbols in `codecraft.dwarf`.
 
-### During the incident
-
-- Run `sample CodeCraft 10 -f codecraft-sample.txt` (adjust the process name for Preview or Nightly).
-- Get the exact build: type {#action codecraft::About} in the command palette and copy the version and commit.
-
-The `codecraft-sample.txt` file can be sent to CodeCraft together with the exact version.
-
-### Later
-
-This can be done by CodeCraft staff.
-
-- Find the binary UUID in the `Binary Images` section at the bottom of the sample output.
-- Download the matching `codecraft.dwarf` from the Sentry project's Debug Files page by searching for that UUID.
-- Resolve the addresses:
+- Run `sample CodeCraft 10 -f codecraft-sample.txt`.
+- Resolve the addresses with the `codecraft.dwarf` of the same build:
   `atos -o codecraft.dwarf -l <load address> <address...>`
   Each unresolved frame in the sample output prints its `load address` and absolute address.
 
-To profile a released build on your own machine with full symbols, download the matching `codecraft.dwarf`, convert it into a `.dSYM` bundle Spotlight can index, and re-run `sample`:
+To have frames resolve automatically, including file and line information, convert `codecraft.dwarf` into a `.dSYM` bundle Spotlight can index, and re-run `sample`:
 
 ```sh
 mkdir -p CodeCraft.dSYM/Contents/Resources/DWARF
 cp codecraft.dwarf CodeCraft.dSYM/Contents/Resources/DWARF/codecraft
 ```
-
-Frames then resolve automatically, including file and line information.
 
 ## Troubleshooting
 

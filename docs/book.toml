@@ -20,12 +20,12 @@ command = "cargo run -p docs_preprocessor -- postprocess"
 smart-punctuation = true
 # Set here instead of above as we only use it replace the `#description#` we set in the template
 # when no front-matter is provided value
-default-description = "Learn how to use and customize CodeCraft, the fast, collaborative code editor. Official docs on features, configuration, AI tools, and workflows."
+default-description = "Learn how to use and customize CodeCraft, the fast code editor that shows your files on a canvas. Official docs on features, configuration, AI tools, and workflows."
 default-title = "CodeCraft Code Editor Documentation"
 no-section-label = true
 preferred-dark-theme = "dark"
-additional-css = ["theme/page-toc.css", "theme/plugins.css", "theme/highlight.css", "theme/consent-banner.css"]
-additional-js  = ["redirects/legacy-fragment-redirects.js", "theme/page-toc.js", "theme/plugins.js", "theme/analytics.js"]
+additional-css = ["theme/page-toc.css", "theme/plugins.css", "theme/highlight.css"]
+additional-js  = ["redirects/legacy-fragment-redirects.js", "theme/page-toc.js", "theme/plugins.js"]
 
 [output.codecraft-html.print]
 enable = false
@@ -54,28 +54,16 @@ enable = false
 "/assistant/model-context-protocol.html" = "/docs/ai/mcp.html"
 "/assistant/prompting.html" = "/docs/ai/skills.html"
 "/language-model-integration.html" = "/docs/assistant/assistant.html"
-"/model-improvement.html" = "/docs/ai/ai-improvement.html"
 "/ai/temperature.html" = "/docs/ai/agent-settings.html#model-temperature"
-"/ai/subscription.html" = "/docs/account/codecraft-hosted-models.html"
-"/ai/models.html" = "/docs/account/codecraft-hosted-models.html"
-"/ai/plans-and-usage.html" = "/docs/account/plans-and-pricing.html"
-"/ai/billing.html" = "/docs/account/billing.html"
 "/ai/configuration.html" = "/docs/ai/quick-start.html"
 "/ai/set-up-ai.html" = "/docs/ai/quick-start.html"
 
 # Core
 "/configuring-codecraft.html" = "/docs/reference/all-settings.html"
 
-# Collaboration
-"/channels.html" = "/docs/collaboration/channels.html"
-"/collaboration.html" = "/docs/collaboration/overview.html"
-
 # Community
 "/community/feedback.html" = "/community-links"
 "/conversations.html" = "/community-links"
-
-# Debugger
-"/debuggers.html" = "/docs/debugger.html"
 
 # MCP
 "/assistant/model-context-protocolCitedby.html" = "/docs/ai/mcp.html"

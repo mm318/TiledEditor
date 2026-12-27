@@ -149,7 +149,7 @@ For more voice examples, see
 | Use             | Instead of                                                     |
 | --------------- | -------------------------------------------------------------- |
 | folder          | directory in user-facing prose                                 |
-| project         | workspace when referring to the user's CodeCraft project             |
+| project         | workspace when referring to the user's CodeCraft project       |
 | Settings Editor | settings UI, preferences                                       |
 | command palette | command bar, action search                                     |
 | language server | unexplained LSP (spell it out on first use)                    |

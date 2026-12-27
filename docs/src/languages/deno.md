@@ -94,40 +94,6 @@ To get completions for `deno.json` or `package.json`, add the following to your 
   }
 ```
 
-## DAP support
-
-To debug deno programs, add this to `.codecraft/debug.json`
-
-```json [debug]
-[
-  {
-    "adapter": "JavaScript",
-    "label": "Deno",
-    "request": "launch",
-    "type": "pwa-node",
-    "cwd": "$CODECRAFT_WORKTREE_ROOT",
-    "program": "$CODECRAFT_FILE",
-    "runtimeExecutable": "deno",
-    "runtimeArgs": ["run", "--allow-all", "--inspect-wait"],
-    "attachSimplePort": 9229
-  }
-]
-```
-
-## Runnable support
-
-To run deno tasks like tests from the ui, add this to `.codecraft/tasks.json`
-
-```json [tasks]
-[
-  {
-    "label": "deno test",
-    "command": "deno test -A $CODECRAFT_FILE",
-    "tags": ["js-test"]
-  }
-]
-```
-
 ## See also:
 
 - [TypeScript](./typescript.md)

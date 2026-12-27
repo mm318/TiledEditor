@@ -1,67 +1,27 @@
 ---
-title: Install CodeCraft - macOS, Linux, Windows
-description: Download and install CodeCraft on macOS, Linux, or Windows. Includes Homebrew, direct download, and package manager options.
+title: Install CodeCraft - Linux, macOS, Windows
+description: Build and install CodeCraft from source on Linux, macOS, or Windows.
 ---
 
 # Installing CodeCraft
 
-## Download CodeCraft
+CodeCraft has no published builds or packages yet, so you build it from source. It can be installed and run next to Zed: it has its own binary, settings, and data.
 
-### macOS
+- [Building CodeCraft for Linux](./development/linux.md)
+- [Building CodeCraft for macOS](./development/macos.md)
+- [Building CodeCraft for Windows](./development/windows.md)
+- [Building CodeCraft for FreeBSD](./development/freebsd.md)
 
-Get the latest stable builds via [the download page](https://zed.dev/download). If you want to download our preview build, you can find it on its [releases page](https://zed.dev/releases/preview). After the first manual installation, CodeCraft will periodically check for install updates.
-
-You can also install CodeCraft stable via Homebrew:
-
-```sh
-brew install --cask codecraft
-```
-
-As well as CodeCraft preview:
+On Linux, this builds CodeCraft and installs it into `~/.local`:
 
 ```sh
-brew install --cask codecraft@preview
+script/linux
+script/install-linux
 ```
 
-### Windows
+`codecraft --uninstall` removes it again. See [Uninstall](./uninstall.md) for details.
 
-Get the latest stable builds via [the download page](https://zed.dev/download). If you want to download our preview build, you can find it on its [releases page](https://zed.dev/releases/preview). After the first manual installation, CodeCraft will periodically check for install updates.
-
-Additionally, you can install CodeCraft using winget:
-
-```sh
-winget install -e --id CodeCraft.CodeCraft
-```
-
-### Linux
-
-For most Linux users, the easiest way to install CodeCraft is through our installation script:
-
-```sh
-curl -f https://zed.dev/install.sh | sh
-```
-
-You can now optionally specify a **version** of CodeCraft to install using the `CODECRAFT_VERSION` environment variable:
-
-```sh
-# Install the latest stable version (default)
-curl -f https://zed.dev/install.sh | sh
-
-# Install a specific version
-curl -f https://zed.dev/install.sh | CODECRAFT_VERSION=0.216.0 sh
-```
-
-To install the preview build, which receives updates about a week ahead of stable:
-
-```sh
-curl -f https://zed.dev/install.sh | CODECRAFT_CHANNEL=preview sh
-```
-
-This script supports `x86_64` and `AArch64`, as well as common Linux distributions: Ubuntu, Arch, Debian, RedHat, CentOS, Fedora, and more.
-
-If CodeCraft is installed using this installation script, it can be uninstalled at any time by running the shell command `codecraft --uninstall`. The shell will then prompt you whether you'd like to keep your preferences or delete them. After making a choice, you should see a message that CodeCraft was successfully uninstalled.
-
-If this script is insufficient for your use case, you run into problems running CodeCraft, or there are errors in uninstalling CodeCraft, please see our [Linux-specific documentation](./linux.md).
+CodeCraft is developed and tested on Linux. The macOS and Windows code is inherited from Zed and untested.
 
 ## System Requirements
 
@@ -69,18 +29,14 @@ If this script is insufficient for your use case, you run into problems running 
 
 CodeCraft requires macOS 12.0 (Monterey) or later.
 
-| Version            | Codename    | Apple Status   | CodeCraft Status          |
-| ------------------ | ----------- | -------------- | ------------------- |
-| macOS 27.x         | Golden Gate | Supported      | Supported           |
-| macOS 26.x         | Tahoe       | Supported      | Supported           |
-| macOS 15.x         | Sequoia     | Supported      | Supported           |
-| macOS 14.x         | Sonoma      | EOL 2026-09-14 | Supported           |
-| macOS 13.x         | Ventura     | EOL 2025-09-15 | Supported           |
-| macOS 12.x (12.3+) | Monterey    | EOL 2024-09-16 | Supported           |
-| macOS 12.0–12.2    | Monterey    | EOL 2024-09-16 | Partially Supported |
-
-The macOS releases labelled "Partially Supported" (Monterey 12.0–12.2) do not support screen sharing via CodeCraft Collaboration.
-Screen sharing uses [ScreenCaptureKit.framework](https://developer.apple.com/documentation/screencapturekit/), which is available on macOS 12.3 and newer.
+| Version    | Codename    | Apple Status   | CodeCraft Status |
+| ---------- | ----------- | -------------- | ---------------- |
+| macOS 27.x | Golden Gate | Supported      | Supported        |
+| macOS 26.x | Tahoe       | Supported      | Supported        |
+| macOS 15.x | Sequoia     | Supported      | Supported        |
+| macOS 14.x | Sonoma      | EOL 2026-09-14 | Supported        |
+| macOS 13.x | Ventura     | EOL 2025-09-15 | Supported        |
+| macOS 12.x | Monterey    | EOL 2024-09-16 | Supported        |
 
 Apple support status and EOL dates are from [endoflife.date](https://endoflife.date/macos).
 
@@ -126,8 +82,8 @@ CodeCraft supports machines with x64 (Intel, AMD) or Arm64 (Qualcomm) processors
 
 ### FreeBSD
 
-Not yet available as an official download. Can be built [from source](./development/freebsd.md).
+See [Building CodeCraft for FreeBSD](./development/freebsd.md).
 
 ### Web
 
-Not supported at this time. See our [Platform Support issue](https://github.com/zed-industries/zed/issues/5391).
+Not supported.

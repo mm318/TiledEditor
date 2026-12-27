@@ -5,8 +5,8 @@ description: "Configure GDScript language support in CodeCraft, including langua
 
 # GDScript
 
-Godot [GDScript](https://gdscript.com/) language support in CodeCraft is provided by the community-maintained [GDScript extension](https://github.com/GDQuest/codecraft-gdscript).
-Report issues to: [https://github.com/GDQuest/codecraft-gdscript/issues](https://github.com/GDQuest/codecraft-gdscript/issues)
+Godot [GDScript](https://gdscript.com/) language support in CodeCraft is provided by the community-maintained [GDScript extension](https://github.com/GDQuest/zed-gdscript).
+Report issues to: [https://github.com/GDQuest/zed-gdscript/issues](https://github.com/GDQuest/zed-gdscript/issues)
 
 - Tree-sitter: [PrestonKnopp/tree-sitter-gdscript](https://github.com/PrestonKnopp/tree-sitter-gdscript) and [PrestonKnopp/tree-sitter-godot-resource](https://github.com/PrestonKnopp/tree-sitter-godot-resource)
 - Language Server: [gdscript-language-server](https://github.com/godotengine/godot)

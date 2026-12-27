@@ -1,6 +1,6 @@
 ---
 title: JSON
-description: "Configure JSON language support in CodeCraft, including language servers, formatting, and debugging."
+description: "Configure JSON language support in CodeCraft, including language servers and formatting."
 ---
 
 # JSON
@@ -12,7 +12,7 @@ JSON support is available natively in CodeCraft.
 
 ## JSON Lines Preview
 
-Open a `.jsonl` or `.ndjson` file and run {#action tabular_data::OpenPreview} to view it as a read-only table. Use {#action tabular_data::OpenPreviewToTheSide} to keep the source visible alongside the preview.
+Open a `.jsonl` or `.ndjson` file and run {#action tabular_data::OpenPreview} to view it as a read-only table in a tab.
 
 Each nonblank line must contain a JSON object. Top-level keys become columns in the order they first appear in the file. Keys from the first record keep their source order, and new keys from later records are appended to the right. Missing fields appear as empty cells. Values retain their JSON representation, so `null`, `"null"`, and `""` remain distinct; nested objects and arrays appear as compact JSON.
 

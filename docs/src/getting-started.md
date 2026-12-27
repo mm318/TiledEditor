@@ -5,7 +5,7 @@ description: Get started with CodeCraft, the fast open-source code editor. Essen
 
 # Getting Started
 
-CodeCraft is an open-source code editor with built-in collaboration and AI tools.
+CodeCraft is an open-source code editor with built-in AI tools that shows your files as windows on a [canvas](./canvas.md).
 
 This guide covers the essential commands, environment setup, and navigation basics.
 
@@ -13,9 +13,7 @@ This guide covers the essential commands, environment setup, and navigation basi
 
 ### Welcome Page
 
-When you open CodeCraft without a folder, you see the welcome page in the main editor area. The welcome page offers quick actions to open a folder, clone a repository, or view documentation. Once you open a folder or file, the welcome page disappears. If you split the editor into multiple panes, the welcome page appears only in the center pane when empty—other panes show a standard empty state.
-
-To reopen the welcome page, close all items in the center pane or use the command palette to search for "Welcome".
+When you open CodeCraft without a folder, you see the welcome page in place of the canvas. It offers quick actions to open a folder or view documentation, and goes away once you open a folder or file.
 
 ### 1. Open a Project
 
@@ -37,14 +35,13 @@ By default, new projects open in your current window's threads sidebar. To open 
 | Go to file      | `Cmd+P`       | `Ctrl+P`       |
 | Go to symbol    | `Cmd+Shift+O` | `Ctrl+Shift+O` |
 | Find in project | `Cmd+Shift+F` | `Ctrl+Shift+F` |
-| Toggle terminal | `` Ctrl+` ``  | `` Ctrl+` ``   |
 | Open settings   | `Cmd+,`       | `Ctrl+,`       |
 
 The [command palette](./command-palette.md) (`Cmd+Shift+P`) is your gateway to every action in CodeCraft. If you forget a shortcut, search for it there.
 
 ### Panel Layout
 
-Use **Panel Layout > Agentic** from the user menu in the title bar (or the {#action workspace::UseAgenticLayout} action) when you want the [Agent Panel](./ai/agent-panel.md) and Threads Sidebar next to each other on the left. Use **Panel Layout > Classic** (or {#action workspace::UseClassicLayout}) to restore the editor-oriented layout.
+The [Agent Panel](./ai/agent-panel.md) and Threads Sidebar are on the left, and the [Project Panel](./project-panel.md) is on the right with a minimap of the [canvas](./canvas.md) below it.
 
 ### 3. Configure Your Editor
 
@@ -74,15 +71,7 @@ See [AI Overview](./ai/overview.md) to configure providers and learn what's poss
 
 ## Coming from Another Editor?
 
-We have dedicated guides for switching from other editors:
-
-- [VS Code](./migrate/vs-code.md) — Import settings, map keybindings, find equivalent features
-- [IntelliJ IDEA](./migrate/intellij.md) — Adapt to CodeCraft's approach to navigation and refactoring
-- [PyCharm](./migrate/pycharm.md) — Set up Python development in CodeCraft
-- [WebStorm](./migrate/webstorm.md) — Configure JavaScript/TypeScript workflows
-- [RustRover](./migrate/rustrover.md) — Rust development in CodeCraft
-
-You can also enable familiar keybindings:
+You can enable familiar keybindings:
 
 - **Vim**: Enable `vim_mode` in settings. See [Vim Mode](./vim.md).
 - **Helix**: Enable `helix_mode` in settings. See [Helix Mode](./helix.md).

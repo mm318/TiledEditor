@@ -7,7 +7,7 @@ description: Configure language support in CodeCraft with Tree-sitter for syntax
 
 CodeCraft's language support is built on two technologies:
 
-1. **Tree-sitter** handles syntax highlighting and structure-based features like the outline panel.
+1. **Tree-sitter** handles syntax highlighting and structure-based features like the outline.
 2. **Language Server Protocol (LSP)** provides semantic features: code completion, diagnostics, go-to-definition, and refactoring.
 
 This page covers language-specific settings, file associations, language server configuration, formatting, linting, and syntax highlighting.

@@ -11,9 +11,9 @@ You can also reach the same page with {#action codecraft::OpenSettings} and sele
 
 Within the AI page, LLM Providers, External Agents, and MCP Servers each open as their own sub-page under the **General** section.
 
-| Surface         | Opens with                      | Use it for                                                                  |
-| --------------- | ------------------------------- | --------------------------------------------------------------------------- |
-| Settings Editor | {#action agent::OpenSettings}   | AI settings: LLM providers, External Agents, MCP servers, and related pages |
+| Surface         | Opens with                            | Use it for                                                                  |
+| --------------- | ------------------------------------- | --------------------------------------------------------------------------- |
+| Settings Editor | {#action agent::OpenSettings}         | AI settings: LLM providers, External Agents, MCP servers, and related pages |
 | Settings file   | {#action codecraft::OpenSettingsFile} | Direct JSON edits and settings not exposed in UI                            |
 
 For general settings mechanics, see [Configuring CodeCraft](../configuring-codecraft.md).
@@ -35,21 +35,9 @@ For the model-access paths and provider-specific setup, see [LLM Providers](./ll
 
 Some CodeCraft AI features have their own model or prompt settings in `settings.json`, including:
 
-- `agent.commit_message_model`
 - `agent.thread_summary_model`
 - `agent.compaction_model`
 - `agent.subagent_model`
-- `agent.commit_message_instructions`
-
-Use `agent.commit_message_instructions` for instructions that apply only to generated Git commit messages:
-
-```json [settings]
-{
-  "agent": {
-    "commit_message_instructions": "Use the Conventional Commits format: <type>(<scope>): <description>."
-  }
-}
-```
 
 For feature-specific model examples, see [Feature-specific Models](#feature-specific-models).
 
@@ -138,19 +126,18 @@ For MCP setup, auth, server status, and agent-path boundaries, see [MCP](./mcp.m
 
 Some AI settings are not configured on the AI settings pages:
 
-| Task                                                         | Go to                                          |
-| ------------------------------------------------------------ | ---------------------------------------------- |
-| Choose which tools are available in a CodeCraft Agent thread       | [Agent Profiles](./agent-profiles.md)          |
-| Control whether tool calls are allowed, denied, or confirmed | [Tool Permissions](./tool-permissions.md)      |
-| Configure reusable task instructions                         | [Skills](./skills.md)                          |
-| Configure always-on personal or project instructions         | [Instructions](./instructions.md)              |
-| Configure edit prediction providers                          | [Edit Prediction](./edit-prediction.md)        |
-| Turn AI off                                                  | [AI Quick Start](./quick-start.md#turn-ai-off) |
-| Edit raw settings JSON                                       | [Configuring CodeCraft](../configuring-codecraft.md)       |
+| Task                                                         | Go to                                                |
+| ------------------------------------------------------------ | ---------------------------------------------------- |
+| Choose which tools are available in a CodeCraft Agent thread | [Agent Profiles](./agent-profiles.md)                |
+| Control whether tool calls are allowed, denied, or confirmed | [Tool Permissions](./tool-permissions.md)            |
+| Configure reusable task instructions                         | [Skills](./skills.md)                                |
+| Configure always-on personal or project instructions         | [Instructions](./instructions.md)                    |
+| Turn AI off                                                  | [AI Quick Start](./quick-start.md#turn-ai-off)       |
+| Edit raw settings JSON                                       | [Configuring CodeCraft](../configuring-codecraft.md) |
 
 ## Feature-Specific Models {#feature-specific-models}
 
-CodeCraft supports feature-specific model settings for Git commit generation, thread summaries, and subagents. Configure these in settings when you need a different model for a specific workflow.
+CodeCraft supports feature-specific model settings for thread summaries, compaction, and subagents. Configure these in settings when you need a different model for a specific workflow.
 
 See [LLM Providers](./llm-providers.md) for model access, and [All Settings](../reference/all-settings.md) for the complete settings reference.
 

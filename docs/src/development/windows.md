@@ -9,7 +9,7 @@ description: "Guide to building codecraft for windows for CodeCraft development.
 
 ## Repository
 
-Clone the [CodeCraft repository](https://github.com/zed-industries/zed).
+Get a copy of the CodeCraft source. The commands on this page run in its root directory.
 
 ## Dependencies
 
@@ -119,9 +119,9 @@ cargo test --workspace
 
 ## Installing from msys2
 
-CodeCraft does not support unofficial MSYS2 CodeCraft packages built for Mingw-w64. Please report any issues you may have with [mingw-w64-codecraft](https://packages.msys2.org/base/mingw-w64-codecraft) to [msys2/MINGW-packages/issues](https://github.com/msys2/MINGW-packages/issues?q=is%3Aissue+is%3Aopen+codecraft).
+CodeCraft does not support unofficial MSYS2 CodeCraft packages built for Mingw-w64. Please report any issues you may have with [mingw-w64-zed](https://packages.msys2.org/base/mingw-w64-zed) to [msys2/MINGW-packages/issues](https://github.com/msys2/MINGW-packages/issues?q=is%3Aissue+is%3Aopen+zed).
 
-Please refer to [MSYS2 documentation](https://www.msys2.org/docs/ides-editors/#codecraft) first.
+Please refer to [MSYS2 documentation](https://www.msys2.org/docs/ides-editors/#zed) first.
 
 ## Troubleshooting
 

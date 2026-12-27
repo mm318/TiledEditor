@@ -234,53 +234,6 @@ You can override the default code lens settings in your `settings.json`:
 }
 ```
 
-## Debugging
-
-CodeCraft supports debugging TypeScript code out of the box with `vscode-js-debug`.
-The following can be debugged without writing additional configuration:
-
-- Tasks from `package.json`
-- Tests written using several popular frameworks (Jest, Mocha, Vitest, Jasmine, Node)
-
-Run {#action debugger::Start} ({#kb debugger::Start}) to see a contextual list of these [predefined debug tasks](../debugger.md).
-
-> **Note:** Bun test is automatically detected when `@types/bun` is present in `package.json`. Detected Bun tests can be run as tasks but not debugged, because `vscode-js-debug` does not support the WebKit Inspector Protocol that Bun uses.
-
-> **Note:** Node test is automatically detected when `@types/node` is present in `package.json` (requires Node.js 20+).
-
-As for all languages, configurations from `.vscode/launch.json` are also available for debugging in CodeCraft.
-
-If your use-case isn't covered by any of these, you can take full control by adding debug configurations to `.codecraft/debug.json`. See below for example configurations.
-
-### Configuring JavaScript debug tasks
-
-JavaScript debugging is more complicated than for other languages because there are two different environments: Node.js and the browser. `vscode-js-debug` exposes a `type` field, that you can use to specify the environment, either `node` or `chrome`.
-
-- [vscode-js-debug configuration documentation](https://github.com/microsoft/vscode-js-debug/blob/main/OPTIONS.md)
-
-### Attach debugger to a server running in web browser (`npx serve`)
-
-Given an externally-run web server (e.g., with `npx serve` or `npx live-server`) one can attach to it and open it with a browser.
-
-```json [debug]
-[
-  {
-    "label": "Launch Chrome (TypeScript)",
-    "adapter": "JavaScript",
-    "type": "chrome",
-    "request": "launch",
-    "url": "http://localhost:5500",
-    "program": "$CODECRAFT_FILE",
-    "webRoot": "${CODECRAFT_WORKTREE_ROOT}",
-    "build": {
-      "command": "npx",
-      "args": ["tsc"]
-    },
-    "skipFiles": ["<node_internals>/**"]
-  }
-]
-```
-
 ## See also
 
 - [CodeCraft Yarn documentation](./yarn.md) for a walkthrough of configuring your project to use Yarn.

@@ -7,8 +7,6 @@ description: Rules have been replaced by Skills and Instructions in CodeCraft.
 
 Rules have been replaced by [Skills](./skills.md) and [Instructions](./instructions.md).
 
-> **Note:** Starting in CodeCraft v1.4.0, on-demand Rules and the Rules Library have been replaced by [Skills](./skills.md). Skills are the recommended way to package reusable agent instructions.
-
 Use [Skills](./skills.md) for reusable task instructions that can be invoked by name or selected by the model. Use [Instructions](./instructions.md) for always-on personal and project context.
 
 ## `.rules` Files {#rules-files}
@@ -26,13 +24,3 @@ Other instruction filenames are also supported for compatibility with other agen
 - `AGENTS.md`
 - `CLAUDE.md`
 - `GEMINI.md`
-
-## Migrating to Skills {#migrating-to-skills}
-
-Existing Rules migrate automatically:
-
-- Non-default Rules become global Skills in `~/.agents/skills/`, each with `disable-model-invocation: true`. They remain user-invocable by slash command or `@`-mention.
-- Default Rules are appended to your global `AGENTS.md` file (`~/.config/codecraft/AGENTS.md` on macOS and Linux, `%APPDATA%\CodeCraft\AGENTS.md` on Windows).
-- Git commit prompt customizations are also appended to the global `AGENTS.md` file.
-
-Rules Library content is not deleted, so downgrading to an earlier version of CodeCraft leaves your Rules intact.

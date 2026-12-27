@@ -9,7 +9,7 @@ FreeBSD is not currently a supported platform, so this guide is a work in progre
 
 ## Repository
 
-Clone the [CodeCraft repository](https://github.com/zed-industries/zed).
+Get a copy of the CodeCraft source. The commands on this page run in its root directory.
 
 ## Dependencies
 
@@ -42,12 +42,6 @@ In release mode, the primary user interface is the `cli` crate. You can run it i
 ```sh
 cargo run -p cli
 ```
-
-### WebRTC Notice
-
-Building `webrtc-sys` on FreeBSD currently fails due to missing upstream support and unavailable prebuilt binaries. As a result, collaboration features that depend on WebRTC (audio calls and screen sharing) are temporarily disabled.
-
-See [Issue #15309: FreeBSD Support] and [Discussion #29550: Unofficial FreeBSD port for CodeCraft] for more.
 
 ## Troubleshooting
 

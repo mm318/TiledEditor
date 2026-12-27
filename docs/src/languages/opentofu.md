@@ -5,7 +5,7 @@ description: "Configure OpenTofu language support in CodeCraft, including langua
 
 # OpenTofu
 
-OpenTofu support is available through the [OpenTofu extension](https://github.com/ashpool37/codecraft-extension-opentofu).
+OpenTofu support is available through the [OpenTofu extension](https://github.com/ashpool37/zed-extension-opentofu).
 
 - Tree-sitter: [tree-sitter-grammars/tree-sitter-hcl](https://github.com/tree-sitter-grammars/tree-sitter-hcl)
 - Language Server: [opentofu/tofu-ls](https://github.com/opentofu/tofu-ls)

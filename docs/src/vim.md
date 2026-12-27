@@ -130,26 +130,26 @@ These commands help you manage multiple cursors in CodeCraft.
 | Skip latest word selection, and add next                                          | `g >`            |
 | Skip latest word selection, and add previous                                      | `g <`            |
 
-### Pane management
+### Window management
 
-These commands open new panes or jump to specific panes.
+These commands open new windows and tabs, or jump to specific ones. See [the canvas](./canvas.md) for the shortcuts that move between windows.
 
-| Command                                    | Default Shortcut   |
-| ------------------------------------------ | ------------------ |
-| Open a project-wide search                 | `g /`              |
-| Open the current search excerpt            | `g <space>`        |
-| Open the current search excerpt in a split | `<ctrl-w> <space>` |
-| Go to definition in a split                | `<ctrl-w> g d`     |
-| Go to type definition in a split           | `<ctrl-w> g D`     |
+| Command                                            | Default Shortcut   |
+| -------------------------------------------------- | ------------------ |
+| Open a project-wide search                         | `g /`              |
+| Open the current search excerpt                    | `g <space>`        |
+| Open the current search excerpt in a window beside | `<ctrl-w> <space>` |
+| Go to definition in a window beside                | `<ctrl-w> g d`     |
+| Go to type definition in a window beside           | `<ctrl-w> g D`     |
+| Go to the next or previous canvas window           | `g t` / `g T`      |
 
 ### In insert mode
 
-| Command                                                                      | Default Shortcut |
-| ---------------------------------------------------------------------------- | ---------------- |
-| Open the completion menu                                                     | `ctrl-x ctrl-o`  |
-| Request GitHub Copilot suggestion (requires GitHub Copilot to be configured) | `ctrl-x ctrl-c`  |
-| Open the code actions menu                                                   | `ctrl-x ctrl-l`  |
-| Hides all suggestions                                                        | `ctrl-x ctrl-z`  |
+| Command                    | Default Shortcut |
+| -------------------------- | ---------------- |
+| Open the completion menu   | `ctrl-x ctrl-o`  |
+| Open the code actions menu | `ctrl-x ctrl-l`  |
+| Hides all suggestions      | `ctrl-x ctrl-z`  |
 
 ### Supported plugins
 
@@ -157,7 +157,7 @@ CodeCraft's vim mode includes features commonly provided by plugins in the Vim e
 
 - You can surround text objects with `ys` (yank surround), change surrounding with `cs`, and delete surrounding with `ds`.
 - You can comment and uncomment selections with `gc` in visual mode and `gcc` in normal mode.
-- The project panel supports many shortcuts modeled after the Vim plugin `netrw`: navigation with `hjkl`, open file with `o`, open file in a new tab with `t`, etc.
+- The project panel supports many shortcuts modeled after the Vim plugin `netrw`: navigation with `hjkl`, open file with `o`, etc.
 - You can add key bindings to your keymap to navigate "camelCase" names. [Head down to the Optional key bindings](#optional-key-bindings) section to learn how.
 - You can use `gR` to do [ReplaceWithRegister](https://github.com/vim-scripts/ReplaceWithRegister).
 - You can use `cx` for [vim-exchange](https://github.com/tommcdo/vim-exchange) functionality. Note that it does not have a default binding in visual mode, but you can add one to your keymap (refer to the [optional key bindings](#optional-key-bindings) section).
@@ -241,34 +241,34 @@ Vim mode allows you to open CodeCraft's command palette with `:`. You can then t
 
 Below, you'll find tables listing the commands you can use in the command palette. We put optional characters in square brackets to indicate that you can omit them.
 
-> **Note**: We don't emulate the full power of Vim's command line yet. In particular, commands currently do not support arguments. Please [file issues on GitHub](https://github.com/zed-industries/zed) as you find things that are missing from the command palette.
+> **Note**: We don't emulate the full power of Vim's command line yet. Please [file issues on GitHub](https://github.com/zed-industries/zed) as you find things that are missing from the command palette.
 
 ### File and window management
 
-This table shows commands for managing windows, tabs, and panes. As commands don't support arguments currently, you cannot specify a filename when saving or creating a new file.
+This table shows commands for managing files and the windows they are shown in.
 
-| Command         | Description                                          |
-| --------------- | ---------------------------------------------------- |
-| `:w[rite][!]`   | Save the current file                                |
-| `:wq[!]`        | Save the file and close the buffer                   |
-| `:q[uit][!]`    | Close the buffer                                     |
-| `:wa[ll][!]`    | Save all open files                                  |
-| `:wqa[ll][!]`   | Save all open files and close all buffers            |
-| `:qa[ll][!]`    | Close all buffers                                    |
-| `:[e]x[it][!]`  | Close the buffer                                     |
-| `:up[date]`     | Save the current file                                |
-| `:cq`           | Quit completely (close all running instances of CodeCraft) |
-| `:bd[elete][!]` | Close the active file in all panes                   |
-| `:vs[plit]`     | Split the pane vertically                            |
-| `:sp[lit]`      | Split the pane horizontally                          |
-| `:new`          | Create a new file in a horizontal split              |
-| `:vne[w]`       | Create a new file in a vertical split                |
-| `:tabedit`      | Create a new file in a new tab                       |
-| `:tabnew`       | Create a new file in a new tab                       |
-| `:tabn[ext]`    | Go to the next tab                                   |
-| `:tabp[rev]`    | Go to previous tab                                   |
-| `:tabc[lose]`   | Close the current tab                                |
-| `:ls`           | Show all buffers                                     |
+| Command            | Description                                                |
+| ------------------ | ---------------------------------------------------------- |
+| `:w[rite][!]`      | Save the current file                                      |
+| `:wq[!]`           | Save the file and close the buffer                         |
+| `:q[uit][!]`       | Close the buffer                                           |
+| `:wa[ll][!]`       | Save all open files                                        |
+| `:wqa[ll][!]`      | Save all open files and close all buffers                  |
+| `:qa[ll][!]`       | Close all buffers                                          |
+| `:[e]x[it][!]`     | Close the buffer                                           |
+| `:up[date]`        | Save the current file                                      |
+| `:cq`              | Quit completely (close all running instances of CodeCraft) |
+| `:bd[elete][!]`    | Close the active file                                      |
+| `:vs[plit] <file>` | Open a file in a window to the right                       |
+| `:sp[lit] <file>`  | Open a file in a window below                              |
+| `:new`             | Create a new file in a window below                        |
+| `:vne[w]`          | Create a new file in a window to the right                 |
+| `:tabedit`         | Create a new file                                          |
+| `:tabnew`          | Create a new file                                          |
+| `:tabn[ext]`       | Go to the next canvas window                               |
+| `:tabp[rev]`       | Go to the previous canvas window                           |
+| `:tabc[lose]`      | Close the current window or tab                            |
+| `:ls`              | Show all open files and tabs                               |
 
 > **Note:** The `!` character is used to force the command to execute without saving changes or prompting before overwriting a file.
 
@@ -276,19 +276,11 @@ This table shows commands for managing windows, tabs, and panes. As commands don
 
 These ex commands open CodeCraft's various panels and windows.
 
-| Command                      | Default Shortcut |
-| ---------------------------- | ---------------- |
-| Open the project panel       | `:E[xplore]`     |
-| Open the collaboration panel | `:C[ollab]`      |
-| Open the chat panel          | `:Ch[at]`        |
-| Open the AI panel            | `:A[I]`          |
-| Open the git panel           | `:G[it]`         |
-| Open the debug panel         | `:D[ebug]`       |
-| Open the notifications panel | `:No[tif]`       |
-| Open the feedback window     | `:fe[edback]`    |
-| Open the diagnostics window  | `:cl[ist]`       |
-| Open the terminal            | `:te[rm]`        |
-| Open the extensions window   | `:Ext[ensions]`  |
+| Command                     | Default Shortcut |
+| --------------------------- | ---------------- |
+| Open the project panel      | `:E[xplore]`     |
+| Open the AI panel           | `:A[I]`          |
+| Open the diagnostics window | `:cl[ist]`       |
 
 ### Navigating diagnostics
 

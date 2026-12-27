@@ -4,13 +4,13 @@
 
 - [Getting Started](./getting-started.md)
 - [Installation](./installation.md)
-  - [Update](./update.md)
   - [Uninstall](./uninstall.md)
 - [Troubleshooting](./troubleshooting.md)
 
 # Working with Code
 
 - [Windows & Projects](./windows-and-projects.md)
+- [The Canvas](./canvas.md)
 - [Editing Code](./editing-code.md)
   - [Code Completions](./completions.md)
   - [Snippets](./snippets.md)
@@ -18,22 +18,11 @@
   - [Multibuffers](./multibuffers.md)
 - [Finding & Navigating](./finding-navigating.md)
   - [Command Palette](./command-palette.md)
-  - [Outline Panel](./outline-panel.md)
   - [Project Panel](./project-panel.md)
   - [Tab Switcher](./tab-switcher.md)
-- [Running & Testing](./running-testing.md)
-  - [Terminal](./terminal.md)
-  - [Tasks](./tasks.md)
-  - [Debugger](./debugger.md)
-  - [REPL](./repl.md)
+- [REPL](./repl.md)
 - [Git](./git.md)
 - [Modelines](./modelines.md)
-
-# Collaboration
-
-- [Overview](./collaboration/overview.md)
-  - [Channels](./collaboration/channels.md)
-  - [Contacts and Private Calls](./collaboration/contacts-and-private-calls.md)
 
 # Remote Development
 
@@ -45,7 +34,6 @@
 
 - [Overview](./ai/overview.md)
 - [AI Quick Start](./ai/quick-start.md)
-- [AI by Company](./ai/by-company.md)
 - [Agents](./ai/agents.md)
   - [CodeCraft Agent](./ai/codecraft-agent.md)
   - [External Agents](./ai/external-agents.md)
@@ -66,31 +54,11 @@
   - [Use an Existing Subscription](./ai/use-an-existing-subscription.md)
   - [Use a Gateway](./ai/use-a-gateway.md)
   - [Use a Local Model](./ai/use-a-local-model.md)
-- [Edit Prediction](./ai/edit-prediction.md)
 - [AI Privacy](./ai/privacy-and-security.md)
-  - [Feedback and Training Data](./ai/ai-improvement.md)
-
-# Account & Billing
-
-- [Authenticate](./authentication.md)
-- [Plans & Pricing](./account/plans-and-pricing.md)
-- [CodeCraft-Hosted Models](./account/codecraft-hosted-models.md)
-- [Billing](./account/billing.md)
-
-# CodeCraft Business
-
-- [Overview](./business/overview.md)
-- [Organizations](./business/organizations.md)
-- [Roles & Permissions](./roles.md)
-- [Admin Controls](./business/admin-controls.md)
-- [Business Support](./business/business-support.md)
 
 # Privacy & Security
 
 - [Worktree Trust](./worktree-trust.md)
-- [Privacy for Business](./business/privacy.md)
-- [Telemetry](./telemetry.md)
-- [SOC2](./soc2.md)
 
 # Platform Support
 
@@ -200,20 +168,11 @@
   - [Frequently Asked Questions](./extensions/publishing/faq.md)
 - [Extension Capabilities](./extensions/capabilities.md)
 - [Language Extensions](./extensions/languages.md)
-- [Debugger Extensions](./extensions/debugger-extensions.md)
 - [Theme Extensions](./extensions/themes.md)
 - [Icon Theme Extensions](./extensions/icon-themes.md)
 - [Snippets Extensions](./extensions/snippets.md)
 - [MCP Server Extensions](./extensions/mcp-extensions.md)
 - [Agent Server Extensions](./extensions/agent-servers.md)
-
-# Coming From…
-
-- [VS Code](./migrate/vs-code.md)
-- [IntelliJ IDEA](./migrate/intellij.md)
-- [PyCharm](./migrate/pycharm.md)
-- [WebStorm](./migrate/webstorm.md)
-- [RustRover](./migrate/rustrover.md)
 
 # Reference
 

@@ -7,6 +7,12 @@ description: Navigate your codebase in CodeCraft with file finder, project searc
 
 CodeCraft provides several ways to move around your codebase quickly. Here's an overview of the main navigation tools.
 
+## Canvas
+
+Your open files are windows on a canvas. Zoom and pan it to get an overview, or use the minimap to jump somewhere else.
+
+[Learn more about the Canvas →](./canvas.md)
+
 ## Command Palette
 
 The Command Palette ({#kb command_palette::Toggle}) is your gateway to almost everything in CodeCraft. Type a few characters to filter commands, then press Enter to execute.
@@ -51,21 +57,15 @@ This command has no default keybinding. You can assign one in your [keymap](./ke
 ## Call Hierarchy
 
 With the cursor on a function, {#action call_hierarchy::ShowIncomingCalls} ({#kb call_hierarchy::ShowIncomingCalls}) lists the functions that call it, and {#action call_hierarchy::ShowOutgoingCalls} lists the functions it calls.
-Both open a picker; selecting an entry jumps to the call site, and the secondary confirm opens it in an adjacent pane.
+Both open a picker; selecting an entry jumps to the call site, and the secondary confirm opens it in a window beside the current one.
 While the picker is open, {#action call_hierarchy::ToggleDirection} switches between callers and callees, {#action menu::SelectChild} re-roots the hierarchy at the selected function to explore one level deeper, and {#action menu::SelectParent} steps back up; the picker's footer shows the corresponding key bindings.
 Both actions are also available in the editor's right-click menu.
 The modal's width can be changed via the `call_hierarchy.modal_max_width` setting.
 This requires the language server to support call hierarchy.
 
-## Outline Panel
-
-The Outline Panel ({#kb outline_panel::ToggleFocus}) shows a persistent tree view of symbols in the current file. It's especially useful with [multibuffers](./multibuffers.md) for navigating search results or diagnostics.
-
-[Learn more about the Outline Panel →](./outline-panel.md)
-
 ## Tab Switcher
 
-Quickly switch between open tabs with {#kb tab_switcher::Toggle}. Tabs are sorted by recent use—keep holding Ctrl and press Tab to cycle through them.
+Quickly switch between open files and tabs with {#kb tab_switcher::Toggle}. They are sorted by recent use—keep holding Ctrl and press Tab to cycle through them.
 
 [Learn more about the Tab Switcher →](./tab-switcher.md)
 
@@ -81,6 +81,5 @@ Quickly switch between open tabs with {#kb tab_switcher::Toggle}. Tabs are sorte
 | Find references    | {#kb editor::FindAllReferences}      |
 | Symbol in file     | {#kb outline::Toggle}                |
 | Symbol in project  | {#kb project_symbols::Toggle}        |
-| Outline Panel      | {#kb outline_panel::ToggleFocus}     |
 | Tab Switcher       | {#kb tab_switcher::Toggle}           |
 | Project Panel      | {#kb project_panel::ToggleFocus}     |

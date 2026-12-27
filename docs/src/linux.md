@@ -1,105 +1,28 @@
 ---
 title: CodeCraft on Linux
-description: "The installation script on the download page is the fastest way to install CodeCraft:"
+description: "Install CodeCraft on Linux and fix common problems."
 ---
 
 # CodeCraft on Linux
 
-## Standard Installation
+## Installing CodeCraft
 
-The installation script on the [download](https://zed.dev/download) page is the fastest way to install CodeCraft:
-
-```sh
-curl -f https://zed.dev/install.sh | sh
-```
-
-We also offer a preview build of CodeCraft which receives updates about a week ahead of stable. You can install it with:
+CodeCraft has no published builds or packages, so you build it from source. This installs it into `~/.local`, with a `codecraft` command in `~/.local/bin` and an entry in the application menu:
 
 ```sh
-curl -f https://zed.dev/install.sh | CODECRAFT_CHANNEL=preview sh
+script/linux
+script/install-linux
 ```
 
-The CodeCraft installed by the script works best on systems that:
+See [Building CodeCraft for Linux](./development/linux.md) for details.
 
-- have a Vulkan compatible GPU available (for example Linux on an M-series MacBook)
-- have a system-wide glibc
-  - x86_64 (Intel/AMD): glibc version >= 2.31 (Ubuntu 20 and newer)
-  - aarch64 (ARM): glibc version >= 2.35 (Ubuntu 22 and newer)
-
-NixOS does not have a system-wide glibc by default. If you'd like to use our builds on NixOS, they may work if you install a glibc compatibility layer such as [nix-ld](https://github.com/Mic92/nix-ld).
-
-You will need to build from source for:
-
-- architectures other than 64-bit Intel or 64-bit ARM (for example a 32-bit or RISC-V machine)
-- Redhat Enterprise Linux 8.x, Rocky Linux 8, AlmaLinux 8, Amazon Linux 2 on all architectures
-- Redhat Enterprise Linux 9.x, Rocky Linux 9.3, AlmaLinux 8, Amazon Linux 2023 on aarch64 (x86_x64 OK)
-
-## Other ways to install CodeCraft on Linux
-
-CodeCraft is open source, and [you can install from source](./development/linux.md).
-
-### Installing via a package manager
-
-There are several third-party CodeCraft packages for various Linux distributions and package managers, sometimes under `codecraft-editor`. Availability varies by distribution, but you may be able to install CodeCraft using one of these packages:
-
-- Arch: [`codecraft`](https://archlinux.org/packages/extra/x86_64/codecraft/)
-- Arch (AUR): [`codecraft-git`](https://aur.archlinux.org/packages/codecraft-git), [`codecraft-preview`](https://aur.archlinux.org/packages/codecraft-preview), [`codecraft-preview-bin`](https://aur.archlinux.org/packages/codecraft-preview-bin)
-- Fedora/Ultramarine (Terra): [`codecraft`](https://github.com/terrapkg/packages/tree/frawhide/anda/devs/codecraft/stable), [`codecraft-preview`](https://github.com/terrapkg/packages/tree/frawhide/anda/devs/codecraft/preview), [`codecraft-nightly`](https://github.com/terrapkg/packages/tree/frawhide/anda/devs/codecraft/nightly)
-- Homebrew: [`codecraft`](https://formulae.brew.sh/cask/codecraft), [`codecraft@preview`](https://formulae.brew.sh/cask/codecraft@preview)
-- Manjaro: [`codecraft`](https://manjaristas.org/branch_compare?q=codecraft)
-- Conda: [`codecraft`](https://anaconda.org/conda-forge/codecraft)
-- Nix: `codecraft-editor` ([unstable](https://search.nixos.org/packages?channel=unstable&show=codecraft-editor))
-- Solus: [`codecraft`](https://github.com/getsolus/packages/tree/main/packages/z/codecraft)
-- Parabola: [`codecraft`](https://www.parabola.nu/packages/extra/x86_64/codecraft/)
-- ALT Linux (Sisyphus): [`codecraft`](https://packages.altlinux.org/en/sisyphus/srpms/codecraft/)
-- AOSC OS: [`codecraft`](https://packages.aosc.io/packages/codecraft)
-- Flathub: [`dev.codecraft.CodeCraft`](https://flathub.org/apps/dev.codecraft.CodeCraft)
-- Snap: [`codecraft`](https://snapcraft.io/codecraft)
-
-See [Repology](https://repology.org/project/codecraft-editor/versions) for a current list of CodeCraft packages in various repositories.
-
-### Community
-
-When installing a third-party package please be aware that it may not be completely up to date and may be slightly different from the CodeCraft we package (a common change is to rename the binary to `zedit` or `zeditor` to avoid conflicting with other packages).
-
-We'd love your help making CodeCraft available for everyone. If CodeCraft is not yet available for your package manager, and you would like to fix that, we have some notes on [how to do it](./development/linux.md#notes-for-packaging-codecraft).
-
-The packages in this section provide binary installs for CodeCraft but are not official packages within the associated distributions. These packages are maintained by community members and as such a higher level of caution should be taken when installing them.
-
-### Downloading manually
-
-If you'd prefer, you can install CodeCraft by downloading our pre-built .tar.gz. This is the same artifact that our install script uses, but you can customize the location of your installation by modifying the instructions below:
-
-Download the `.tar.gz` file:
-
-- [codecraft-linux-x86_64.tar.gz](https://cloud.zed.dev/releases/stable/latest/download?asset=zed&arch=x86_64&os=linux&source=docs)
-  ([preview](https://cloud.zed.dev/releases/preview/latest/download?asset=zed&arch=x86_64&os=linux&source=docs))
-- [codecraft-linux-aarch64.tar.gz](https://cloud.zed.dev/releases/stable/latest/download?asset=zed&arch=aarch64&os=linux&source=docs)
-  ([preview](https://cloud.zed.dev/releases/preview/latest/download?asset=zed&arch=aarch64&os=linux&source=docs))
-
-Then ensure that the `codecraft` binary in the tarball is on your path. The easiest way is to unpack the tarball and create a symlink:
-
-```sh
-mkdir -p ~/.local
-# extract codecraft to ~/.local/codecraft.app/
-tar -xvf <path/to/download>.tar.gz -C ~/.local
-# link the codecraft binary to ~/.local/bin (or another directory in your $PATH)
-ln -sf ~/.local/codecraft.app/bin/codecraft ~/.local/bin/codecraft
-```
-
-If you'd like integration with an XDG-compatible desktop environment, you will also need to install the `.desktop` file:
-
-```sh
-install -D ~/.local/codecraft.app/share/applications/dev.codecraft.CodeCraft.desktop -t ~/.local/share/applications
-sed -i "s|Icon=codecraft|Icon=$HOME/.local/codecraft.app/share/icons/hicolor/512x512/apps/codecraft.png|g" ~/.local/share/applications/dev.codecraft.CodeCraft.desktop
-sed -i "s|Exec=codecraft|Exec=$HOME/.local/codecraft.app/bin/codecraft|g" ~/.local/share/applications/dev.codecraft.CodeCraft.desktop
-```
+CodeCraft needs a GPU with a Vulkan driver.
 
 ## Uninstalling CodeCraft
 
 ### Standard Uninstall
 
-If CodeCraft was installed using the default installation script, it can be uninstalled by supplying the `--uninstall` flag to the `codecraft` shell command:
+If CodeCraft was installed with `script/install-linux`, it can be uninstalled by supplying the `--uninstall` flag to the `codecraft` shell command:
 
 ```sh
 codecraft --uninstall
@@ -125,17 +48,13 @@ The first case might fail if a symlink was not properly established between `$HO
 
 If CodeCraft was installed to a different location (such as the `codecraft-preview.app` variant), you must invoke the `codecraft` binary stored in that installation directory and pass the `--uninstall` flag to it in the same format as the previous commands.
 
-### Package Manager
-
-If CodeCraft was installed using a package manager, please consult the documentation for that package manager on how to uninstall a package.
-
 ## Troubleshooting
 
-Linux works on a large variety of systems configured in many different ways. We primarily test CodeCraft on a vanilla Ubuntu setup, as it is the most common distribution our users use. That said, we do expect it to work on a wide variety of machines.
+Linux works on a large variety of systems configured in many different ways. These are the problems that come up most.
 
 ### CodeCraft fails to start
 
-If you see an error like "/lib64/libc.so.6: version 'GLIBC_2.29' not found" it means that your distribution's version of glibc is too old. You can either upgrade your system, or [install CodeCraft from source](./development/linux.md).
+If you see an error like "/lib64/libc.so.6: version 'GLIBC_2.29' not found" it means that your distribution's version of glibc is too old. Build CodeCraft on the system you run it on, or on one with an older glibc.
 
 ### Graphics issues
 
@@ -263,7 +182,7 @@ This feature also requires XDG desktop portals, specifically:
 - `org.freedesktop.portal.Secret` or
 - `org.freedesktop.Secrets`
 
-CodeCraft needs a place to securely store secrets such as your CodeCraft login cookie or your OpenAI API Keys and we use a system provided keychain to do this. Examples of packages that provide this are `gnome-keyring`, `KWallet` and `keepassxc` among others.
+CodeCraft needs a place to securely store secrets such as your OpenAI API keys and we use a system provided keychain to do this. Examples of packages that provide this are `gnome-keyring`, `KWallet` and `keepassxc` among others.
 
 ### Could not start inotify
 

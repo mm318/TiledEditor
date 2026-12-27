@@ -7,12 +7,12 @@ description: "Configure R language support in CodeCraft, including language serv
 
 R support is available via multiple R CodeCraft extensions:
 
-- [ocsmit/codecraft-r](https://github.com/ocsmit/codecraft-r)
+- [ocsmit/zed-r](https://github.com/ocsmit/zed-r)
 
   - Tree-sitter: [r-lib/tree-sitter-r](https://github.com/r-lib/tree-sitter-r)
   - Language-Server: [REditorSupport/languageserver](https://github.com/REditorSupport/languageserver)
 
-- [posit-dev/air](https://github.com/posit-dev/air/tree/main/editors/codecraft)
+- [posit-dev/air](https://github.com/posit-dev/air/tree/main/editors/zed)
   - Formatter: [posit-dev/air](https://posit-dev.github.io/air/)
 
 ## Installation
@@ -25,7 +25,7 @@ install.packages("languageserver")
 install.packages("lintr")
 ```
 
-3. Install the [R](https://github.com/ocsmit/codecraft-r) extension through CodeCraft's extensions manager for basic R language support (syntax highlighting, tree-sitter support) and for [REditorSupport/languageserver](https://github.com/REditorSupport/languageserver) support.
+3. Install the [R](https://github.com/ocsmit/zed-r) extension through CodeCraft's extensions manager for basic R language support (syntax highlighting, tree-sitter support) and for [REditorSupport/languageserver](https://github.com/REditorSupport/languageserver) support.
 
 4. Install the [Air](https://posit-dev.github.io/air/) extension through CodeCraft's extensions manager for R code formatting via Air.
 
@@ -57,9 +57,9 @@ See [Using lintr](https://lintr.r-lib.org/articles/lintr.html) for a complete li
 
 ### Air
 
-[Air](https://posit-dev.github.io/air/) provides code formatting for R, including support for format-on-save. The [Air documentation for CodeCraft](https://posit-dev.github.io/air/editor-codecraft.html) contains the most up-to-date advice for running Air in CodeCraft.
+[Air](https://posit-dev.github.io/air/) provides code formatting for R, including support for format-on-save. The [Air documentation for Zed](https://posit-dev.github.io/air/editor-zed.html) contains the most up-to-date advice for running Air in CodeCraft.
 
-Ensure that you have installed both the [ocsmit/codecraft-r](https://github.com/ocsmit/codecraft-r) extension (for general R language awareness in CodeCraft) and the [Air](https://posit-dev.github.io/air/) extension.
+Ensure that you have installed both the [ocsmit/zed-r](https://github.com/ocsmit/zed-r) extension (for general R language awareness in CodeCraft) and the [Air](https://posit-dev.github.io/air/) extension.
 
 Configure language servers in Settings ({#kb codecraft::OpenSettings}) under Languages > R, or add to your settings file:
 

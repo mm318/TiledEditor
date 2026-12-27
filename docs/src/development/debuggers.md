@@ -5,14 +5,7 @@ description: "Guide to using a debugger for CodeCraft development."
 
 # Using a debugger
 
-> This page is not about [configuring CodeCraft's debugger](../debugger.md).
-> It covers how to use a debugger while developing CodeCraft itself.
-
-## Using CodeCraft's built-in debugger
-
-While the CodeCraft project is open you can open the `New Process Modal` and select the `Debug` tab. There you can see two debug configurations to debug CodeCraft with, one for GDB and one for LLDB. Select the configuration you want and CodeCraft will build and launch the binary.
-
-GDB is not supported on Apple Silicon Macs.
+This page covers how to use a debugger while developing CodeCraft itself.
 
 ## Release build profile considerations
 

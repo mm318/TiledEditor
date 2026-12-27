@@ -5,7 +5,7 @@ description: "Configure PowerShell language support in CodeCraft, including lang
 
 # PowerShell
 
-PowerShell language support in CodeCraft is provided by the community-maintained [CodeCraft PowerShell extension](https://github.com/wingyplus/codecraft-powershell). Please report issues to: [github.com/wingyplus/codecraft-powershell/issues](https://github.com/wingyplus/codecraft-powershell/issues)
+PowerShell language support in CodeCraft is provided by the community-maintained [Zed PowerShell extension](https://github.com/wingyplus/zed-powershell). Please report issues to: [github.com/wingyplus/zed-powershell/issues](https://github.com/wingyplus/zed-powershell/issues)
 
 - Tree-sitter: [airbus-cert/tree-sitter-powershell](https://github.com/airbus-cert/tree-sitter-powershell)
 - Language Server: [PowerShell/PowerShellEditorServices](https://github.com/PowerShell/PowerShellEditorServices)

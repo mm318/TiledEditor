@@ -9,28 +9,12 @@ This guide covers how to uninstall CodeCraft on different operating systems.
 
 ## macOS
 
-### Standard Installation
-
-If you installed CodeCraft by downloading it from the website:
+If you copied CodeCraft to your Applications folder:
 
 1. Quit CodeCraft if it's running
 2. Open Finder and go to your Applications folder
 3. Drag CodeCraft to the Trash (or right-click and select "Move to Trash")
 4. Empty the Trash
-
-### Homebrew Installation
-
-If you installed CodeCraft using Homebrew, use the following command:
-
-```sh
-brew uninstall --cask codecraft
-```
-
-Or for the preview version:
-
-```sh
-brew uninstall --cask codecraft@preview
-```
 
 ### Removing User Data (Optional)
 
@@ -51,7 +35,7 @@ To completely remove all CodeCraft configuration files and data:
 
 ### Standard Uninstall
 
-If CodeCraft was installed using the default installation script, run:
+If CodeCraft was installed with `script/install-linux`, run:
 
 ```sh
 codecraft --uninstall
@@ -70,10 +54,6 @@ or:
 ```sh
 $HOME/.local/codecraft.app/bin/codecraft --uninstall
 ```
-
-### Package Manager
-
-If you installed CodeCraft using a package manager (such as Flatpak, Snap, or a distribution-specific package manager), consult that package manager's documentation for uninstallation instructions.
 
 ### Manual Removal
 
@@ -118,4 +98,4 @@ If you encounter issues during uninstallation:
 - **Linux**: If the uninstall script fails, check the error message and consider manual removal of the directories listed above.
 - **All platforms**: If you want to start fresh while keeping CodeCraft installed, you can delete the configuration directories instead of uninstalling the application entirely.
 
-For additional help, see our [Linux-specific documentation](./linux.md) or visit the [CodeCraft community](https://zed.dev/community-links).
+For additional help, see our [Linux-specific documentation](./linux.md).

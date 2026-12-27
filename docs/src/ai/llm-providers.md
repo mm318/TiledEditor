@@ -1,12 +1,12 @@
 ---
 title: LLM Providers - CodeCraft
-description: Choose how CodeCraft gets language models: CodeCraft-hosted models, API access, subscriptions, gateways, or local models.
+description: Choose how CodeCraft gets language models: API access, subscriptions, gateways, or local models.
 ---
 
 # LLM Providers
 
 Use this page to choose which models power [the CodeCraft Agent](./codecraft-agent.md) and
-other CodeCraft-owned AI features, including Git commit generation, thread summaries, and similar model-backed features.
+other CodeCraft-owned AI features, including thread summaries and similar model-backed features.
 
 Model access paths do not configure [External Agents](./external-agents.md) or
 [Terminal Threads](./terminal-threads.md). External Agents and Terminal Threads
@@ -14,20 +14,15 @@ usually own their own model access, auth, and configuration.
 
 ## Choose a Model Access Path {#choose-a-model-access-path}
 
-| Model access path                                                 | Best when                                                             | Source of truth                       |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------- |
-| [Use CodeCraft-Hosted Models](../account/codecraft-hosted-models.md)          | You want models billed through CodeCraft                                    | Account & Billing > CodeCraft-Hosted Models |
-| [Use API Access](./use-api-access.md)                             | You have provider API access, credits, or usage billing               | Use API Access                        |
-| [Use an Existing Subscription](./use-an-existing-subscription.md) | You already pay for ChatGPT, Claude, Copilot, or another subscription | Use an Existing Subscription          |
-| [Use a Gateway](./use-a-gateway.md)                               | You route through OpenRouter, Bedrock, Vercel, or a similar platform  | Use a Gateway                         |
-| [Use a Local Model](./use-a-local-model.md)                       | You run models locally or self-hosted                                 | Use a Local Model                     |
+| Model access path                                                 | Best when                                                             | Source of truth              |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------- |
+| [Use API Access](./use-api-access.md)                             | You have provider API access, credits, or usage billing               | Use API Access               |
+| [Use an Existing Subscription](./use-an-existing-subscription.md) | You already pay for ChatGPT, Claude, Copilot, or another subscription | Use an Existing Subscription |
+| [Use a Gateway](./use-a-gateway.md)                               | You route through OpenRouter, Bedrock, Vercel, or a similar platform  | Use a Gateway                |
+| [Use a Local Model](./use-a-local-model.md)                       | You run models locally or self-hosted                                 | Use a Local Model            |
 
 Use the setup pages for provider-specific details. See [Agents](./agents.md) for
 the difference between the CodeCraft Agent, External Agents, and Terminal Threads.
-
-## Edit Prediction {#edit-prediction}
-
-[Edit Prediction](./edit-prediction.md) has its own provider setup under `edit_predictions`. LLM providers on this page apply to model-backed CodeCraft AI features such as CodeCraft Agent, Git commit generation, and thread summaries.
 
 ## Anthropic-Compatible Providers {#anthropic-api-compatible}
 

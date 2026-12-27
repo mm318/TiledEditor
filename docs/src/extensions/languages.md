@@ -32,7 +32,6 @@ line_comments = ["# "]
 - `tab_size` defines the indentation/tab size used for this language (default is `4`).
 - `hard_tabs` whether to indent with tabs (`true`) or spaces (`false`, the default).
 - `first_line_pattern` is a regular expression that can be used alongside `path_suffixes` (above) or `file_types` in settings to match files that should use this language. For example, CodeCraft uses this to identify Shell Scripts by matching [shebang lines](https://github.com/zed-industries/zed/blob/main/crates/grammars/src/bash/config.toml) in the first line of a script.
-- `debuggers` is an array of strings that are used to identify debuggers in the language. When launching a debugger's `New Process Modal`, CodeCraft will order available debuggers by the order of entries in this array.
 
 <!--
 TBD: Document `language_name/config.toml` keys
@@ -410,7 +409,7 @@ For example:
 
 ### Text redactions
 
-The `redactions.scm` file defines text redaction rules. When collaborating and sharing your screen, it makes sure that certain syntax nodes are rendered in a redacted mode to avoid them from leaking.
+The `redactions.scm` file defines text redaction rules. When the `redact_private_values` setting is on, the values these syntax nodes hold are hidden in the editor.
 
 Here's an example from a `redactions.scm` file for JSON:
 
@@ -426,48 +425,6 @@ This query marks number and string values in key-value pairs and arrays for reda
 | Capture | Description                    |
 | ------- | ------------------------------ |
 | @redact | Captures values to be redacted |
-
-### Runnable code detection
-
-The `runnables.scm` file defines rules for detecting runnable code.
-
-Here's an example from a `runnables.scm` file for JSON:
-
-```scheme
-(
-    (document
-        (object
-            (pair
-                key: (string
-                    (string_content) @_name
-                    (#eq? @_name "scripts")
-                )
-                value: (object
-                    (pair
-                        key: (string (string_content) @run @script)
-                    )
-                )
-            )
-        )
-    )
-    (#set! tag package-script)
-    (#set! tag composer-script)
-)
-```
-
-This query detects runnable scripts in package.json and composer.json files.
-
-The `@run` capture specifies where the run button should appear in the editor. Other captures, except those prefixed with an underscore, are exposed as environment variables with a prefix of `CODECRAFT_CUSTOM_$(capture_name)` when running the code.
-
-| Capture | Description                                            |
-| ------- | ------------------------------------------------------ |
-| @\_name | Captures the "scripts" key                             |
-| @run    | Captures the script name                               |
-| @script | Also captures the script name (for different purposes) |
-
-<!--
-TBD: `#set! tag`
--->
 
 ## Language Servers
 

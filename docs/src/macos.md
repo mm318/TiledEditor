@@ -1,37 +1,15 @@
 ---
 title: CodeCraft on macOS
-description: "CodeCraft is developed primarily on macOS, making it a first-class platform with full feature support."
+description: "Install CodeCraft on macOS and fix common problems."
 ---
 
 # CodeCraft on macOS
 
-CodeCraft is developed primarily on macOS, making it a first-class platform with full feature support.
+The macOS code is inherited from Zed. CodeCraft itself is developed on Linux and untested on macOS.
 
 ## Installing CodeCraft
 
-Download CodeCraft from the [download page](https://zed.dev/download). The download is a `.dmg` file—open it and drag CodeCraft to your Applications folder.
-
-For the preview build, which receives updates about a week ahead of stable, visit the [preview releases page](https://zed.dev/releases/preview).
-
-After installation, CodeCraft checks for updates automatically and prompts you when a new version is available.
-
-### Homebrew
-
-You can also install CodeCraft using Homebrew:
-
-```sh
-brew install --cask codecraft
-```
-
-For the preview version:
-
-```sh
-brew install --cask codecraft@preview
-```
-
-### Building from Source
-
-To build CodeCraft from source, see the [macOS development documentation](./development/macos.md).
+CodeCraft has no published builds, so you build it from source. See [Building CodeCraft for macOS](./development/macos.md).
 
 ## System Requirements
 
@@ -146,4 +124,4 @@ If CodeCraft uses more resources than expected:
 2. Try disabling extensions one by one to identify conflicts
 3. For large projects, consider using [project settings](./reference/all-settings.md#file-scan-exclusions) to exclude unnecessary folders from indexing
 
-For additional help, see the [Troubleshooting guide](./troubleshooting.md) or visit the [CodeCraft Discord](https://discord.gg/codecraft-community).
+For additional help, see the [Troubleshooting guide](./troubleshooting.md).

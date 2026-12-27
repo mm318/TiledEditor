@@ -5,7 +5,7 @@ description: "Configure Standard ML language support in CodeCraft, including lan
 
 # Standard ML
 
-Standard ML support is available through the community-maintained [Standard ML extension](https://github.com/omarjatoi/codecraft-sml).
+Standard ML support is available through the community-maintained [Standard ML extension](https://github.com/omarjatoi/zed-sml).
 
 - Tree-sitter: [MatthewFluet/tree-sitter-sml](https://github.com/MatthewFluet/tree-sitter-sml)
 - Language Server: [Millet](https://github.com/azdavis/millet)

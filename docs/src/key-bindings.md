@@ -121,7 +121,7 @@ It is possible to match against typing a modifier key on its own. For example, `
 
 If a binding group has a `"context"` key, it will be matched against the currently active contexts in CodeCraft.
 
-CodeCraft's contexts make up a tree, with the root being `Workspace`. Workspaces contain Panes and Panels, and Panes contain Editors, etc. The easiest way to see what contexts are active at a given moment is the key context view, which you can get to with the {#action dev::OpenKeyContextView} command in the command palette.
+CodeCraft's contexts make up a tree, with the root being `Workspace`. Workspaces contain the Canvas, Panes and Panels, and Panes contain Editors, etc. The easiest way to see what contexts are active at a given moment is the key context view, which you can get to with the {#action dev::OpenKeyContextView} command in the command palette.
 
 For example:
 
@@ -151,7 +151,7 @@ For example:
 - `"context": "!Editor && !Terminal"` - matches anywhere except where an Editor or Terminal is focused
 - `"context": "os == macos > Editor"` - matches any editor on macOS.
 
-It's worth noting that attributes are only available on the node they are defined on. This means that if you want to (for example) only enable a keybinding when the debugger is stopped in vim normal mode, you need to do `debugger_stopped > vim_mode == normal`.
+It's worth noting that attributes are only available on the node they are defined on. This means that if you want to (for example) only enable a keybinding on Linux in vim normal mode, you need to do `os == linux > vim_mode == normal`.
 
 > Note: Before CodeCraft v0.197.x, the `!` operator only looked at one node at a time, and `>` meant "parent" not "ancestor". This meant that `!Editor` would match the context `Workspace > Pane > Editor`, because (confusingly) the Pane matches `!Editor`, and that `os == macos > Editor` did not match the context `Workspace > Pane > Editor` because of the intermediate `Pane` node.
 
@@ -337,9 +337,9 @@ If the argument to `SendKeystrokes` contains the binding used to trigger it, it 
 
 ### Forward keys to terminal
 
-If you're on Linux or Windows, you might find yourself wanting to forward key combinations to the built-in terminal instead of them being handled by CodeCraft.
+If you're on Linux or Windows, you might find yourself wanting to forward key combinations to a [Terminal Thread](./ai/terminal-threads.md) instead of them being handled by CodeCraft.
 
-For example, `ctrl-n` creates a new tab in CodeCraft on Linux. If you want to send `ctrl-n` to the built-in terminal when it's focused, add the following to your keymap:
+For example, `ctrl-n` creates a new file in CodeCraft on Linux. If you want to send `ctrl-n` to the terminal when it's focused, add the following to your keymap:
 
 ```json [keymap]
 {
@@ -349,11 +349,6 @@ For example, `ctrl-n` creates a new tab in CodeCraft on Linux. If you want to se
   }
 }
 ```
-
-### Task Key bindings
-
-You can also bind keys to launch CodeCraft Tasks defined in your `tasks.json`.
-See the [tasks documentation](tasks.md#custom-keybindings-for-tasks) for more.
 
 ### Subword Navigation
 

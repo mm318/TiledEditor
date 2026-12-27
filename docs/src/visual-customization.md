@@ -125,13 +125,7 @@ To disable this behavior use:
   "line_indicator_format": "long"
 
   // Individual status bar icons can be hidden:
-  // "project_panel": {"button": false },
-  // "outline_panel": {"button": false },
-  // "collaboration_panel": {"button": false },
-  // "git_panel": {"button": false },
-
   // "agent": {"button": false },
-  // "debugger": {"button": false },
   // "diagnostics": {"button": false },
   // "search": {"button": false },
 }
@@ -147,10 +141,7 @@ To disable this behavior use:
     "show_branch_name": true,         // Show/hide branch name
     "show_worktree_name": true,       // Show/hide worktree name
     "show_project_items": true,       // Show/hide project host and name
-    "show_onboarding_banner": true,   // Show/hide onboarding banners
-    "show_user_picture": true,        // Show/hide user avatar
     "show_user_menu": true,           // Show/hide app user button
-    "show_sign_in": true,             // Show/hide sign-in button
     "show_menus": false,              // Show/hide menus
     "open_menus_on_hover": false      // Automatically open menus on hover
   },
@@ -165,38 +156,9 @@ To disable this behavior use:
   "use_system_path_prompts": true,
   // Force usage of CodeCraft built in confirmation prompts ("Do you want to save?")
   // instead of OS native prompts (false). On linux this is ignored (always false).
-  "use_system_prompts": true,
-
-  // Active pane styling settings.
-  "active_pane_modifiers": {
-    // Inset border size of the active pane, in pixels.
-    "border_size": 0.0,
-    // Opacity of the inactive panes. 0 means transparent, 1 means opaque.
-    "inactive_opacity": 1.0
-  },
-
-  // Layout mode of the bottom dock: contained, full, left_aligned, right_aligned
-  "bottom_dock_layout": "contained",
-
-  // Whether to resize all the panels in a dock when resizing the dock.
-  // Can be a combination of "left", "right" and "bottom".
-  "resize_all_panels_in_dock": ["left"]
+  "use_system_prompts": true
 }
 ```
-
-<!--
-TBD: Centered layout related settings
-```json [settings]
-    "centered_layout": {
-    // The relative width of the left padding of the central pane from the
-    // workspace when the centered layout is used.
-    "left_padding": 0.2,
-    // The relative width of the right padding of the central pane from the
-    // workspace when the centered layout is used.
-    "right_padding": 0.2
-    },
-```
--->
 
 ## Editor
 
@@ -237,8 +199,6 @@ TBD: Centered layout related settings
   // Gutter Settings
   "gutter": {
     "line_numbers": true,         // Show/hide line numbers in the gutter.
-    "runnables": true,            // Show/hide runnables buttons in the gutter.
-    "breakpoints": true,          // Show/hide show breakpoints in the gutter.
     "folds": true,                // Show/hide show fold buttons in the gutter.
     "min_line_number_digits": 4   // Reserve space for N digit line numbers
   },
@@ -258,18 +218,11 @@ TBD: Centered layout related settings
   }
 ```
 
-### Git Blame {#editor-blame}
+### Git Changes {#editor-git-changes}
 
 ```json [settings]
   "git": {
-    "inline_blame": {
-      "enabled": true,             // Show/hide inline blame
-      "delay_ms": 0,               // Show after delay (ms)
-      "location": "inline",        // inline, status_bar
-      "min_column": 0,             // Minimum column to inline display blame
-      "padding": 7,                // Padding between code and inline blame (em)
-      "show_commit_summary": false // Show/hide commit summary
-    },
+    "git_gutter": "tracked_files", // Show change bars in the gutter: tracked_files, hide
     "hunk_style": "staged_hollow"  // staged_hollow, unstaged_hollow
   }
 ```
@@ -324,25 +277,25 @@ TBD: Centered layout related settings
   "horizontal_scroll_margin": 5,
   // Scroll sensitivity multiplier
   "scroll_sensitivity": 1.0,
-  // Scroll sensitivity multiplier for fast scrolling (hold alt while scrolling)
-  "fast_scroll_sensitivity": 4.0,
 ```
 
 ### Editor Tabs
 
+The `tabs` settings also apply to the headers of the [canvas](./canvas.md) windows that files open in.
+
 ```json [settings]
-  // Maximum number of tabs per pane. Unset for unlimited.
+  // Maximum number of tabs. Unset for unlimited. Canvas windows are not limited.
   "max_tabs": null,
 
   // Customize the tab bar appearance
   "tab_bar": {
     "show": true,                     // Show/hide the tab bar
     "show_nav_history_buttons": true, // Show/hide history buttons on tab bar
-    "show_tab_bar_buttons": true      // Show hide buttons (new, split, zoom)
+    "show_tab_bar_buttons": true      // Show/hide the other buttons
   },
   "tabs": {
     "git_status": false,              // Color to show git status
-    "close_position": "right",        // Close button position (left, right, hidden)
+    "close_position": "right",        // Close button position (left, right)
     "show_close_button": "hover",     // Close button shown (hover, always, hidden)
     "file_icons": false,              // Icon showing file type
     // Show diagnostics in file icon (off, errors, all). Requires file_icons=true
@@ -429,15 +382,6 @@ TBD: Centered layout related settings
   "colorize_brackets": true,
 ```
 
-### Edit Predictions {#editor-ai}
-
-```json [settings]
-  "edit_predictions": {
-    "mode": "eager"                  // Automatically show (eager) or hold-alt (subtle)
-  },
-  "show_edit_predictions": true     // Show/hide predictions in editor
-```
-
 ### Editor Inlay Hints
 
 ```json [settings]
@@ -482,14 +426,12 @@ TBD: Centered layout related settings
 
 ## Project Panel
 
-[Project panel](./project-panel.md) can be shown/hidden with {#action project_panel::ToggleFocus} ({#kb project_panel::ToggleFocus}) or with {#action pane::RevealInProjectPanel} ({#kb pane::RevealInProjectPanel}).
+[Project panel](./project-panel.md) is always shown. Focus it with {#action project_panel::ToggleFocus} ({#kb project_panel::ToggleFocus}) or with {#action pane::RevealInProjectPanel} ({#kb pane::RevealInProjectPanel}).
 
 ```json [settings]
   // Project Panel Settings
   "project_panel": {
-    "button": true,                 // Show/hide button in the status bar
     "default_width": 240,           // Default panel width
-    "dock": "right",                // Position of the dock (left, right)
     "entry_spacing": "comfortable", // Vertical spacing (comfortable, standard)
     "file_icons": true,             // Show/hide file icons
     "folder_indicator": "icon",     // Dir glyph: icon, chevron, both
@@ -533,10 +475,8 @@ TBD: Centered layout related settings
   "agent": {
     "enabled": true, // Enable/disable the agent
     "button": true, // Show/hide the icon in the status bar
-    "dock": "right", // Where to dock: left, right, bottom
-    "flexible": true, // Use proportional sizing (left/right docked)
-    "default_width": 640, // Fixed width when flexible is false
-    "default_height": 320 // Default height (bottom docked)
+    "flexible": true, // Use proportional sizing
+    "default_width": 640 // Fixed width when flexible is false
   },
   // Controls the font family and size for agent responses in the agent panel.
   // If not specified, they fall back to the UI font family and size.
@@ -554,16 +494,13 @@ When `agent.flexible` is enabled, `agent.default_width` does not control the pan
 
 See [CodeCraft AI Documentation](./ai/overview.md) for additional non-visual AI settings.
 
-## Terminal Panel
+## Terminal
+
+These settings apply to [Terminal Threads](./ai/terminal-threads.md) and to the output of commands that agents run.
 
 ```json [settings]
-  // Terminal Panel Settings
+  // Terminal Settings
   "terminal": {
-    "dock": "bottom",                   // Where to dock: left, right, bottom
-    "button": true,                     // Show/hide status bar icon
-    "default_width": 640,               // Default width (left/right docked)
-    "default_height": 320,              // Default height (bottom docked)
-
     // Set the cursor blinking behavior in the terminal (on, off, terminal_controlled)
     "blinking": "terminal_controlled",
     // Default cursor shape for the terminal cursor (block, bar, underline, hollow)
@@ -590,60 +527,3 @@ See [CodeCraft AI Documentation](./ai/overview.md) for additional non-visual AI 
 ```
 
 See [Terminal settings](./reference/all-settings.md#terminal) for additional non-visual customization options.
-
-### Other Panels
-
-```json [settings]
-  // Git Panel
-  "git_panel": {
-    "button": true,               // Show/hide status bar icon
-    "dock": "left",               // Where to dock: left, right
-    "default_width": 360,         // Default width of the git panel.
-    "status_style": "icon",       // label_color, icon
-    "sort_by": "path",            // path, name
-    "group_by": "status",         // none, status, staging
-    "scrollbar": {
-      "show": null                // Show/hide: (auto, system, always, never)
-    }
-  },
-
-  // Debugger Panel
-  "debugger": {
-    "dock": "bottom",             // Where to dock: left, right, bottom
-    "button": true                // Show/hide status bar icon
-  },
-
-  // Outline Panel
-  "outline_panel": {
-    "button": true,               // Show/hide status bar icon
-    "default_width": 300,         // Default width of the git panel
-    "dock": "left",               // Where to dock: left, right
-    "file_icons": true,           // Show/hide file_icons
-    "folder_indicator": "icon",   // Dir glyph: icon, chevron, both
-    "git_status": true,           // Show git status
-    "indent_size": 20,            // Indentation for nested items (pixels)
-    "indent_guides": {
-      "show": "always"            // Show indent guides (always, never)
-    },
-    "auto_reveal_entries": true,  // Show file in panel when activating its buffer
-    "auto_fold_dirs": true,       // Fold dirs with single subdir
-    "scrollbar": {                // Project panel scrollbar settings
-      "show": null                // Show/hide: (auto, system, always, never)
-    },
-    "multi_buffer_hide_symbols": false  // Hide symbols in multi-buffer views (show only files)
-  }
-```
-
-## Collaboration Panels
-
-```json [settings]
-{
-  // Collaboration Panel
-  "collaboration_panel": {
-    "button": true, // Show/hide status bar icon
-    "dock": "left", // Where to dock: left, right
-    "default_width": 240 // Default width of the collaboration panel.
-  },
-  "show_call_status_icon": true // Shown call status in the OS status bar.
-}
-```

@@ -5,7 +5,7 @@ description: "Configure XML language support in CodeCraft, including language se
 
 # XML
 
-XML support is available through the [XML extension](https://github.com/sweetppro/codecraft-xml/).
+XML support is available through the [XML extension](https://github.com/sweetppro/zed-xml/).
 
 - Tree-sitter: [tree-sitter-grammars/tree-sitter-xml](https://github.com/tree-sitter-grammars/tree-sitter-xml)
 

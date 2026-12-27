@@ -14,7 +14,7 @@ Open it with {#action agent::NewThread} from [the Command Palette](../command-pa
 
 If you're using the Agent Panel for the first time, configure either a model for the [CodeCraft Agent](./codecraft-agent.md) or an [External Agent](./external-agents.md).
 
-- Use [LLM Providers](./llm-providers.md) for CodeCraft-hosted models, API access, subscriptions, gateways, and local models.
+- Use [LLM Providers](./llm-providers.md) for API access, subscriptions, gateways, and local models.
 - Use [External Agents](./external-agents.md) for ACP-integrated agents.
 - Use [AI Quick Start](./quick-start.md) if you are not sure which path to choose.
 
@@ -129,7 +129,9 @@ To see which files specifically have been edited, expand the accordion bar that 
 You can accept or reject each individual change hunk, or the whole set of changes made by the agent.
 
 Edit diffs can also appear inline in individual files with the same
-keep/reject hunk controls as the multi-buffer review pane. This temporarily overrides the buffer's git diff while review is active. Enable it by setting `agent.single_file_review` to `true` in your settings.
+keep/reject hunk controls as the multi-buffer review pane. This temporarily overrides the buffer's git diff while review is active. Turn it off by setting `agent.single_file_review` to `false` in your settings.
+
+While an agent works, the [canvas](../canvas.md) and its minimap mark the window of the file it is touching.
 
 ## Terminal Threads {#terminal-threads}
 
@@ -169,13 +171,13 @@ Configure automatic compaction with `agent.auto_compact`. See [Agent Settings](.
 
 ## Changing Models {#changing-models}
 
-After you've configured your LLM providers—either via [API access](./use-api-access.md) or through [CodeCraft-hosted models](../account/codecraft-hosted-models.md)—you can switch between their models by clicking on the model selector on the message editor or by using the {#kb agent::ToggleModelSelector} keybinding.
+After you've configured your LLM providers—for example via [API access](./use-api-access.md)—you can switch between their models by clicking on the model selector on the message editor or by using the {#kb agent::ToggleModelSelector} keybinding.
 
 Picking a model in the CodeCraft Agent also saves it as `agent.default_model`, so new threads start with it. Thinking, effort, and fast mode changes are saved too when the thread is on your default model.
 
 To change the model, profile, or thinking effort for the current thread only, pick it with {#kb menu::SecondaryConfirm} instead of `Enter`, or hold `Cmd` on macOS (`Ctrl` on Linux and Windows) while you click it. The thread is then thread-only: nothing you change in it is saved as a default, and a dot appears next to the selectors. To leave thread-only mode, click the dot and choose Reset to Defaults ({#action agent::ResetThreadToDefaults}) to go back to your defaults, or Save as Default ({#action agent::SaveThreadAsDefaults}) to make what the thread is on your new defaults.
 
-> The same model can be offered via multiple providers - for example, Claude Sonnet 4.5 is available via CodeCraft Pro, OpenRouter, Anthropic directly, and more.
+> The same model can be offered via multiple providers - for example, Claude Sonnet 4.5 is available via OpenRouter, Anthropic directly, and more.
 > Make sure you've selected the correct model **_provider_** for the model you'd like to use, delineated by the logo to the left of the model in the model selector.
 
 ### Favoriting Models
@@ -198,8 +200,6 @@ Tool calling needs to be individually supported by each model and model provider
 Therefore, despite the presence of built-in tools, some models may not have the ability to pick them up.
 You should see a "No tools" label if you select a model that falls into this case.
 
-All [CodeCraft-hosted models](../account/codecraft-hosted-models.md) support tool calling out-of-the-box.
-
 ### MCP Servers {#mcp-servers}
 
 Similarly to the built-in tools, some models may not support all tools included in a given MCP Server.
@@ -209,21 +209,4 @@ CodeCraft's UI will inform you about this via a warning icon that appears close 
 
 If you hit an error or unusual LLM behavior, open the thread as Markdown with {#action agent::OpenActiveThreadAsMarkdown} and attach it to your GitHub issue.
 
-You can also open threads as Markdown by clicking on the file icon button, to the right of the thumbs down button, when focused on the panel's editor.
-
-## Feedback {#feedback}
-
-You can rate agent responses to help improve CodeCraft's system prompt and tools.
-
-> **Warning:** Rating an AI response sends the conversation thread to CodeCraft. The
-> conversation thread includes your messages, AI responses, and thread metadata.
-> See [Feedback and Training Data](./ai-improvement.md) and
-> [AI Privacy](./privacy-and-security.md) for more information.
-> **_If you don't want data persisted on CodeCraft's servers, don't rate_**.
-> We will not collect data for improving CodeCraft's agent experience without you
-> explicitly rating responses.
-
-To help improve CodeCraft's system prompt and tools, rate responses with the thumbs up/down controls at the end of each response.
-In case of a thumbs down, a new text area will show up where you can add more specifics about what happened.
-
-You can provide feedback on the thread at any point after the agent responds, and multiple times within the same thread.
+You can also open threads as Markdown by clicking on the file icon button when focused on the panel's editor.

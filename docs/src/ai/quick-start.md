@@ -1,11 +1,11 @@
 ---
 title: AI Quick Start - CodeCraft
-description: Choose the right CodeCraft AI setup path for agents, models, subscriptions, local models, edit prediction, and privacy.
+description: Choose the right CodeCraft AI setup path for agents, models, subscriptions, local models, and privacy.
 ---
 
 # AI Quick Start
 
-Use this page to choose the right AI setup path in CodeCraft. If you already know the company, subscription, model provider, agent, or CLI you want to use, start with [AI by Company](./by-company.md).
+Use this page to choose the right AI setup path in CodeCraft.
 
 ## Use the CodeCraft Agent {#codecraft-agent}
 
@@ -29,10 +29,10 @@ Start in the [Agent Panel](./agent-panel.md) to prompt the agent, add context, r
 
 Use this path for Claude, Codex, OpenCode, Copilot, Cursor, Pi Coding Agent, Gemini CLI, or another coding agent.
 
-| If the agent...                 | Use                                       |
-| ------------------------------- | ----------------------------------------- |
+| If the agent...                       | Use                                       |
+| ------------------------------------- | ----------------------------------------- |
 | Integrates with CodeCraft through ACP | [External Agents](./external-agents.md)   |
-| Runs as a CLI or TUI            | [Terminal Threads](./terminal-threads.md) |
+| Runs as a CLI or TUI                  | [Terminal Threads](./terminal-threads.md) |
 
 External Agents and Terminal Threads usually own their own auth, model configuration, subscriptions, tools, instructions, and MCP configuration.
 
@@ -42,7 +42,6 @@ The CodeCraft Agent and other model-backed CodeCraft AI features use models conf
 
 | If you want to...                                                             | Use                                                               |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Use models billed through CodeCraft                                                 | [CodeCraft-Hosted Models](../account/codecraft-hosted-models.md)              |
 | Bring your own provider API key, credits, top-ups, or usage billing           | [Use API Access](./use-api-access.md)                             |
 | Use a subscription you already pay for                                        | [Use an Existing Subscription](./use-an-existing-subscription.md) |
 | Use OpenRouter, Vercel AI Gateway, Amazon Bedrock, or another gateway         | [Use a Gateway](./use-a-gateway.md)                               |
@@ -52,29 +51,24 @@ Provider keys saved through CodeCraft are stored in the system keychain, not in 
 
 ## Change AI Settings {#ai-settings}
 
-| If you want to...                                                           | Go to                                                                    |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Configure LLM providers, External Agents, or MCP servers                    | [Agent Settings](./agent-settings.md) with {#action agent::OpenSettings} |
-| Disable AI, configure tool permissions, or set up edit prediction providers | Settings Editor with {#action codecraft::OpenSettings}                         |
-| Edit advanced JSON-only settings                                            | Settings file with {#action codecraft::OpenSettingsFile}                       |
+| If you want to...                                        | Go to                                                                    |
+| -------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Configure LLM providers, External Agents, or MCP servers | [Agent Settings](./agent-settings.md) with {#action agent::OpenSettings} |
+| Disable AI or configure tool permissions                 | Settings Editor with {#action codecraft::OpenSettings}                   |
+| Edit advanced JSON-only settings                         | Settings file with {#action codecraft::OpenSettingsFile}                 |
 
 For general settings mechanics, see [Configuring CodeCraft](../configuring-codecraft.md).
 
 ## Use a Specific AI Feature {#features}
 
-| If you want to...                              | Use                                                  |
-| ---------------------------------------------- | ---------------------------------------------------- |
-| Prompt agents, add context, and review changes | [Agent Panel](./agent-panel.md)                      |
-| Accept AI completions while typing             | [Edit Prediction](./edit-prediction.md)              |
-| Run multiple AI tasks at once                  | [Parallel Agents](./parallel-agents.md)              |
-| Generate commit messages                       | [Git commit generation](../git.md#ai-support-in-git) |
+| If you want to...                              | Use                                     |
+| ---------------------------------------------- | --------------------------------------- |
+| Prompt agents, add context, and review changes | [Agent Panel](./agent-panel.md)         |
+| Run multiple AI tasks at once                  | [Parallel Agents](./parallel-agents.md) |
 
 ## Learn More {#learn-more}
 
-| If you want to...                    | Use                                                                                                                                            |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Understand privacy and data controls | [AI Privacy](./privacy-and-security.md) and [Feedback and Training Data](./ai-improvement.md)                                                  |
-| Understand plans, usage, and billing | [Plans & Pricing](../account/plans-and-pricing.md), [CodeCraft-Hosted Models](../account/codecraft-hosted-models.md), and [Billing](../account/billing.md) |
+See [AI Privacy](./privacy-and-security.md) to understand privacy and data controls.
 
 ## Turn AI Off {#turn-ai-off}
 
@@ -88,4 +82,4 @@ You can also add this to your settings file:
 }
 ```
 
-When AI is turned off, all AI features are disabled. This includes the Threads Sidebar, Agent Panel, and Edit Prediction.
+When AI is turned off, all AI features are disabled. This includes the Threads Sidebar and Agent Panel.

@@ -67,14 +67,14 @@ Like color themes, icon themes support separate light and dark variants:
 
 CodeCraft uses three font settings and their fallback counterparts for different contexts:
 
-| Setting                   | Used for                  |
-| ------------------------- | ------------------------- |
-| `buffer_font_family`      | Editor text               |
-| `buffer_font_fallbacks`   | Editor text               |
-| `ui_font_family`          | Interface elements        |
-| `ui_font_fallbacks`       | Interface elements        |
-| `terminal.font_family`    | [Terminal](./terminal.md) |
-| `terminal.font_fallbacks` | [Terminal](./terminal.md) |
+| Setting                   | Used for                                     |
+| ------------------------- | -------------------------------------------- |
+| `buffer_font_family`      | Editor text                                  |
+| `buffer_font_fallbacks`   | Editor text                                  |
+| `ui_font_family`          | Interface elements                           |
+| `ui_font_fallbacks`       | Interface elements                           |
+| `terminal.font_family`    | [Terminal Threads](./ai/terminal-threads.md) |
+| `terminal.font_fallbacks` | [Terminal Threads](./ai/terminal-threads.md) |
 
 Example configuration:
 
@@ -122,7 +122,7 @@ CodeCraft provides extensive control over UI elements including:
 - **Status bar** — Language selector, cursor position, line endings
 - **Scrollbar** — Visibility, git diff indicators, search results
 - **Minimap** — Code overview display
-- **Gutter** — Line numbers, fold indicators, breakpoints
+- **Gutter** — Line numbers, fold indicators, git changes
 - **Panels** — Project Panel, Terminal, Agent Panel sizing and docking
 
 → [Visual Customization documentation](./visual-customization.md) for all UI element settings

@@ -5,10 +5,10 @@ description: Navigate workspace files and directories with CodeCraft's project p
 
 # Project Panel
 
-The project panel shows a tree view of your workspace's files and directories.
-Toggle it with {#action project_panel::ToggleFocus} ({#kb
-project_panel::ToggleFocus}), or click the **Project Panel** button in the
-status bar.
+The project panel shows a tree view of your workspace's files and directories. It
+is always open on the right, with the [minimap](./canvas.md#the-minimap) of the
+canvas below it. Focus it with {#action project_panel::ToggleFocus} ({#kb
+project_panel::ToggleFocus}).
 
 ![Project Panel](https://images.zed.dev/docs/project-panel/panel.png)
 
@@ -19,13 +19,12 @@ project_panel::ExpandSelectedEntry} expands a directory and {#kb
 project_panel::CollapseSelectedEntry} collapses it. {#kb
 project_panel::CollapseAllEntries} collapses every directory at once. {#kb
 project_panel::ExpandAllEntries} expands every directory at once. Press {#kb
-project_panel::Open} or click to preview a selected file, without giving it a
-permanent tab. Editing the file or double-clicking it promotes it to a permanent tab.
-Middle-clicking a file skips the preview and opens it in a permanent, focused tab
-right away.
+project_panel::Open} or click to preview a selected file. The next file you preview
+replaces it, unless you edit the file or double-click it. Middle-clicking a file skips
+the preview and opens a permanent, focused window right away.
 
 Set [`preview_tabs.enable_preview_from_project_panel`](./reference/all-settings.md#enable-preview-from-project-panel)
-to `false` to open permanent tabs with a single click or {#action project_panel::Open}
+to `false` to open permanent windows with a single click or {#action project_panel::Open}
 ({#kb project_panel::Open}).
 
 On macOS, {#action project_panel::QuickLook} (<kbd>cmd-y</kbd>)
@@ -77,11 +76,6 @@ Directory** to collapse it again.
 Hold `shift` while pressing the up/down arrow keys to mark additional entries.
 Most file operations, like cut, copy, trash, delete and drag, apply to the full
 set of marked entries.
-
-When exactly two files are marked, {#action project_panel::CompareMarkedFiles}
-({#kb project_panel::CompareMarkedFiles}) opens a diff view comparing them.
-
-![Project Panel: Compare Marked Files](https://images.zed.dev/docs/project-panel/compare-marked-files.png)
 
 ## File Operations
 
@@ -248,10 +242,6 @@ single step, and a failure in one of the operations does not block the rest.
 
 ### Limitations
 
-- Undo and redo are not available when collaborating in a project shared by
-  someone else. The same applies to {#action project_panel::Trash}, so when
-  working as a guest in a shared project, files can only be permanently
-  deleted, and file operations cannot be undone.
 - Operations whose result is a path excluded from the project via the
   `file_scan_exclusions` setting are not recorded. For example, with
   `**/*.secret` excluded, creating a file named `token.secret`, or renaming an

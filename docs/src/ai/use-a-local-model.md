@@ -1,19 +1,18 @@
 ---
 title: Use a Local Model - CodeCraft
-description: Configure llama.cpp, Ollama, LM Studio, local OpenAI-compatible servers, and local edit prediction in CodeCraft.
+description: Configure llama.cpp, Ollama, LM Studio, and local OpenAI-compatible servers in CodeCraft.
 ---
 
 # Use a Local Model
 
 Use local models when you run the model on your machine or on infrastructure you control.
 
-| Local path                        | CodeCraft AI features      | External Agents | Terminal Threads | Notes                                              |
-| --------------------------------- | -------------------- | --------------- | ---------------- | -------------------------------------------------- |
-| llama.cpp                         | Yes                  | Separate config | Separate config  | Configure a llama.cpp server for CodeCraft AI features   |
-| LM Studio                         | Yes                  | Separate config | Separate config  | Configure LM Studio for CodeCraft AI features            |
-| Ollama                            | Yes                  | Separate config | Separate config  | Configure Ollama for CodeCraft AI features               |
-| Local OpenAI-compatible server    | Yes                  | Separate config | Separate config  | Configure base URL, model, and key if needed       |
-| Local/self-hosted edit prediction | Edit Prediction only | No              | No               | Uses [Edit Prediction](./edit-prediction.md) setup |
+| Local path                     | CodeCraft AI features | External Agents | Terminal Threads | Notes                                                  |
+| ------------------------------ | --------------------- | --------------- | ---------------- | ------------------------------------------------------ |
+| llama.cpp                      | Yes                   | Separate config | Separate config  | Configure a llama.cpp server for CodeCraft AI features |
+| LM Studio                      | Yes                   | Separate config | Separate config  | Configure LM Studio for CodeCraft AI features          |
+| Ollama                         | Yes                   | Separate config | Separate config  | Configure Ollama for CodeCraft AI features             |
+| Local OpenAI-compatible server | Yes                   | Separate config | Separate config  | Configure base URL, model, and key if needed           |
 
 ## llama.cpp {#llama-cpp}
 
@@ -158,10 +157,6 @@ If your LM Studio server requires a key, enter the key in the provider UI or set
 ## Local OpenAI-Compatible Servers {#openai-compatible}
 
 Use [OpenAI-compatible endpoints](./use-api-access.md#openai-compatible) for local or self-hosted servers that expose an OpenAI-compatible API.
-
-## Local Edit Prediction {#edit-prediction}
-
-Edit Prediction has its own provider setup. See [Edit Prediction](./edit-prediction.md) for local and self-hosted edit prediction options.
 
 ## Agent Path Boundaries {#agent-path-boundaries}
 

@@ -7,7 +7,7 @@ description: "Complete reference for all CodeCraft settings."
 
 This is the complete reference for all CodeCraft settings.
 
-You may also want to change your [theme](../themes.md), configure your [key bindings](../key-bindings.md), set up [tasks](../tasks.md), or install [extensions](../extensions.md).
+You may also want to change your [theme](../themes.md), configure your [key bindings](../key-bindings.md), or install [extensions](../extensions.md).
 
 # Settings
 
@@ -27,41 +27,6 @@ Defaults shown here are the top-level defaults; language, platform, and release-
 
 `boolean` values
 
-## Active Pane Modifiers
-
-- Description: Styling settings applied to the active pane.
-- Setting: `active_pane_modifiers`
-- Default:
-
-```json [settings]
-{
-  "active_pane_modifiers": {
-    "border_size": 0.0,
-    "inactive_opacity": 1.0
-  }
-}
-```
-
-### Border size
-
-- Description: Size of the border surrounding the active pane. When set to 0, the active pane doesn't have any border. The border is drawn inset.
-- Setting: `border_size`
-- Default: `0.0`
-
-**Options**
-
-Non-negative `float` values
-
-### Inactive Opacity
-
-- Description: Opacity of inactive panels. When set to 1.0, inactive panes have the same opacity as the active pane. If set to 0, inactive pane content is not visible. Values are clamped to the [0.0, 1.0] range.
-- Setting: `inactive_opacity`
-- Default: `1.0`
-
-**Options**
-
-`float` values
-
 ## Zoomed Padding {#zoomed-padding}
 
 - Description: Add padding around zoomed center panes and along the inner edge of zoomed dock panels.
@@ -72,59 +37,19 @@ Non-negative `float` values
 
 `boolean` values
 
-## Bottom Dock Layout
-
-- Description: Control the layout of the bottom dock, relative to the left and right docks.
-- Setting: `bottom_dock_layout`
-- Default: `"contained"`
-
-**Options**
-
-1. Contain the bottom dock, giving the full height of the window to the left and right docks.
-
-```json [settings]
-{
-  "bottom_dock_layout": "contained"
-}
-```
-
-2. Give the bottom dock the full width of the window, truncating the left and right docks.
-
-```json [settings]
-{
-  "bottom_dock_layout": "full"
-}
-```
-
-3. Left align the bottom dock, truncating the left dock and giving the right dock the full height of the window.
-
-```json [settings]
-{
-  "bottom_dock_layout": "left_aligned"
-}
-```
-
-4. Right align the bottom dock, giving the left dock the full height of the window and truncating the right dock.
-
-```json [settings]
-{
-  "bottom_dock_layout": "right_aligned"
-}
-```
-
 ## Agent Panel {#agent-panel}
 
 To configure panel sizing, open the Settings Editor and search for “Agent Panel Default Width” or “Agent Panel Flexible Sizing”.
 
 ### Default Width {#agent-panel-default-width}
 
-- Description: Default fixed width in pixels when the agent panel is docked to the left or right and `agent.flexible` is `false`.
+- Description: Default fixed width in pixels of the agent panel when `agent.flexible` is `false`.
 - Setting: `agent.default_width`
 - Default: `640`
 
 ### Flexible Sizing {#agent-panel-flexible-sizing}
 
-- Description: Whether the agent panel uses flexible (proportional) sizing when docked to the left or right. When enabled, `agent.default_width` does not control the panel width, and double-clicking the panel's outer resize handle restores the default proportion.
+- Description: Whether the agent panel uses flexible (proportional) sizing. When enabled, `agent.default_width` does not control the panel width, and double-clicking the panel's outer resize handle restores the default proportion.
 - Setting: `agent.flexible`
 - Default: `true`
 
@@ -144,28 +69,6 @@ To use a fixed reset width, disable flexible sizing in the Settings Editor. Or a
 ```
 
 See [Agent Panel visual customization](../visual-customization.md#agent-panel) for other panel appearance settings.
-
-### Threads Sidebar Position {#agent-threads-sidebar-position}
-
-- Description: Which side of the window displays the [Threads Sidebar](../ai/parallel-agents.md#threads-sidebar).
-- Setting: `agent.threads_sidebar.position`
-- Default: `"left"`
-
-**Options**
-
-`"left"` or `"right"`.
-
-Open the Settings Editor and search for “Threads Sidebar Position”. Or add this to your `settings.json`:
-
-```json [settings]
-{
-  "agent": {
-    "threads_sidebar": {
-      "position": "right"
-    }
-  }
-}
-```
 
 ### Threads Sidebar Default Width {#agent-threads-sidebar-default-width}
 
@@ -389,28 +292,6 @@ Define extensions which should be installed (`true`) or never installed (`false`
 }
 ```
 
-## Auto Update extensions
-
-- Description: Disable auto-updates for specific extensions.
-- Setting: `auto_update_extensions`
-- Default: `{}`
-
-**Options**
-
-By default, every installed extension is auto-updated when CodeCraft starts.
-Add an extension here with `false` to pin it to its currently installed version.
-
-```json [settings]
-{
-  "auto_update_extensions": {
-    "html": false
-  }
-}
-```
-
-Selecting **Install Another Version…** from an extension's `⋯` menu on the Extensions
-page ({#action codecraft::Extensions}) does this automatically.
-
 ## Granted Extension Capabilities {#granted-extension-capabilities}
 
 - Description: Restrict what extensions are allowed to do: run processes, download files, and install npm packages.
@@ -434,27 +315,6 @@ By default, no limitations are applied to extensions.
 
 Patterns are not globs: `*` matches exactly one whole value, such as a command, host, package, argument, or path segment, and `**` as the last element matches all remaining ones.
 See [Restricting Capabilities](../extensions/capabilities.md#restricting-capabilities) for examples.
-
-## Audio {#audio}
-
-- Description: Select audio devices for calls.
-- Setting: `audio`
-- Default:
-
-```json [settings]
-{
-  "audio": {
-    "experimental.output_audio_device": null,
-    "experimental.input_audio_device": null
-  }
-}
-```
-
-Select devices in the Settings Editor, which stores their device IDs in these fields.
-Use `null` for the system default.
-Unavailable devices fall back to the system default.
-The dots are part of the literal property names, not nested objects.
-See [Audio Settings](../collaboration/overview.md#audio-settings) for more information.
 
 ## Autosave
 
@@ -710,26 +570,6 @@ A font size from `6` to `100` pixels (inclusive)
 
 `"standard"`, `"comfortable"` or `{ "custom": float }` (`1` is compact, `2` is loose)
 
-## Centered Layout
-
-- Description: Configuration for the centered layout mode.
-- Setting: `centered_layout`
-- Default:
-
-```json [settings]
-{
-  "centered_layout": {
-    "left_padding": 0.2,
-    "right_padding": 0.2
-  }
-}
-```
-
-**Options**
-
-The `left_padding` and `right_padding` options define the relative width of the
-left and right padding of the central pane from the workspace when the centered layout mode is activated. Valid values range is from `0` to `0.4`.
-
 ## Close on File Delete
 
 - Description: Whether to automatically close editor tabs when their corresponding files are deleted from disk.
@@ -907,8 +747,6 @@ See [Copilot Enterprise](../ai/use-an-existing-subscription.md#copilot-enterpris
 - `"unified"`: Show changes inline with added and deleted lines stacked vertically
 - `"split"`: Display old and new versions side by side in separate panes (default)
 
-See [Git documentation](../git.md#diff-view-styles) for more details.
-
 ## Minimum Split Diff Width {#minimum-split-diff-width}
 
 - Description: Minimum editor width, in em-widths, for split diffs before switching to unified view.
@@ -919,7 +757,6 @@ See [Git documentation](../git.md#diff-view-styles) for more details.
 
 Non-negative numbers.
 `0` disables the automatic fallback to unified view.
-See [Diff View Styles](../git.md#diff-view-styles).
 
 ## Word Diff Enabled {#word-diff-enabled}
 
@@ -947,7 +784,7 @@ See [Word Diff Highlighting](../git.md#word-diff-highlighting).
 
 - Description: Settings for [direnv](https://direnv.net/) integration. Requires `direnv` to be installed.
   `direnv` integration makes it possible to use the environment variables set by a `direnv` configuration to detect some language servers in `$PATH` instead of installing them.
-  It also allows for those environment variables to be used in tasks.
+  It also allows for those environment variables to be used by agents and in Terminal Threads.
 - Setting: `load_direnv`
 - Default: `"direct"`
 
@@ -984,289 +821,6 @@ There are three options to choose from:
 ```
 
 For the case of "open", regular selection behavior can be achieved by holding `alt` when double clicking.
-
-## Drop Target Size
-
-- Description: Relative size of the drop target in the editor that will open dropped file as a split pane (0-0.5). For example, 0.25 means if you drop onto the top/bottom quarter of the pane a new vertical split will be used, if you drop onto the left/right quarter of the pane a new horizontal split will be used.
-- Setting: `drop_target_size`
-- Default: `0.2`
-
-**Options**
-
-`float` values between `0` and `0.5`
-
-## Edit Predictions
-
-- Description: Settings for edit predictions.
-- Setting: `edit_predictions`
-- Default:
-
-```json [settings]
-{
-  "edit_predictions": {
-    "disabled_globs": [
-      "**/.env*",
-      "**/*.pem",
-      "**/*.key",
-      "**/*.cert",
-      "**/*.crt",
-      "**/.dev.vars",
-      "**/secrets.yml",
-      "**/.codecraft/settings.json",
-      "/**/codecraft/settings.json",
-      "/**/codecraft/keymap.json"
-    ]
-  }
-}
-```
-
-**Options**
-
-### Edit Prediction Provider
-
-- Description: Which edit prediction provider to use
-- Setting: `provider`
-- Default: `"codecraft"`
-
-**Options**
-
-1. Use Zeta as the edit prediction provider:
-
-```json [settings]
-{
-  "edit_predictions": {
-    "provider": "codecraft"
-  }
-}
-```
-
-2. Use Copilot as the edit prediction provider:
-
-```json [settings]
-{
-  "edit_predictions": {
-    "provider": "copilot"
-  }
-}
-```
-
-3. Turn off edit predictions across all providers
-
-```json [settings]
-{
-  "edit_predictions": {
-    "provider": "none"
-  }
-}
-```
-
-Other provider values are `"codestral"`, `"ollama"`, and `"open_ai_compatible_api"`.
-See [Other Providers](../ai/edit-prediction.md#other-providers) for setup.
-
-### Display and Data Collection {#edit-prediction-display-and-data-collection}
-
-These settings belong inside the `edit_predictions` object.
-
-| Setting                 | Default     | Description                                                                                         |
-| ----------------------- | ----------- | --------------------------------------------------------------------------------------------------- |
-| `mode`                  | `"eager"`   | Use `"eager"` for inline predictions, or `"subtle"` to preview with a modifier key where supported. |
-| `allow_data_collection` | `"default"` | Training-data preference for CodeCraft's edit predictions: `"default"`, `"yes"`, or `"no"`.               |
-
-`"default"` uses the preference saved from the status bar, or disabled if none is saved.
-`"yes"` opts in and `"no"` opts out, subject to account and organization policy.
-Only open-source projects are eligible.
-Other providers' data policies are not affected.
-See [Switching Modes](../ai/edit-prediction.md#switching-modes) and [Edit Prediction Training Data](../ai/ai-improvement.md#edit-predictions).
-
-### Copilot Predictions {#edit-predictions-copilot}
-
-- Description: GitHub Copilot settings for edit predictions.
-- Setting: `copilot`
-- Default:
-
-```json [settings]
-{
-  "edit_predictions": {
-    "copilot": {
-      "proxy": null,
-      "proxy_no_verify": null,
-      "enable_next_edit_suggestions": true
-    }
-  }
-}
-```
-
-**Options**
-
-- `proxy`: HTTP or HTTPS proxy URL for the Copilot language server.
-- `proxy_no_verify`: Skip certificate verification for the proxy when `true`; not recommended.
-- `enable_next_edit_suggestions`: Enable Copilot Next Edit Suggestions.
-
-### Codestral Predictions {#edit-predictions-codestral}
-
-- Description: Settings for a server implementing the Codestral fill-in-the-middle API.
-- Setting: `codestral`
-- Default:
-
-```json [settings]
-{
-  "edit_predictions": {
-    "codestral": {
-      "api_url": null,
-      "model": "codestral-latest",
-      "max_tokens": 150
-    }
-  }
-}
-```
-
-**Options**
-
-- `api_url`: Base URL of your server. Configure this to enable Codestral edit predictions.
-- `model`: Model used for completions.
-- `max_tokens`: Maximum generated tokens per completion.
-
-### Ollama Predictions {#edit-predictions-ollama}
-
-- Description: Ollama settings for edit predictions.
-- Setting: `ollama`
-- Default:
-
-```json [settings]
-{
-  "edit_predictions": {
-    "ollama": {
-      "api_url": "http://localhost:11434",
-      "model": "qwen2.5-coder:7b-base",
-      "prompt_format": "infer",
-      "max_output_tokens": 64
-    }
-  }
-}
-```
-
-**Options**
-
-- `api_url`: URL of your Ollama server.
-- `model`: Ollama model used for predictions.
-- `prompt_format`: Prompt format for the model; `"infer"` picks one from the model name.
-- `max_output_tokens`: Maximum generated tokens.
-
-### OpenAI-Compatible API Predictions {#edit-predictions-open-ai-compatible-api}
-
-- Description: Settings for edit predictions from a self-hosted, OpenAI-compatible server.
-- Setting: `open_ai_compatible_api`
-- Default:
-
-```json [settings]
-{
-  "edit_predictions": {
-    "open_ai_compatible_api": {
-      "api_url": "",
-      "model": "",
-      "prompt_format": "infer",
-      "max_output_tokens": 64
-    }
-  }
-}
-```
-
-**Options**
-
-- `api_url`: Completion endpoint of your server; required.
-- `model`: Model identifier sent to the server; required.
-- `prompt_format`: Prompt format for the model; `"infer"` picks one from the model name.
-- `max_output_tokens`: Maximum generated tokens.
-
-The [Local and Self-Hosted Models](../ai/edit-prediction.md#local-and-self-hosted-models) guide lists the supported prompt formats and has complete Ollama and OpenAI-compatible examples.
-
-### Disabled Globs
-
-- Description: Disable edit predictions for files matching these glob patterns.
-- Setting: `disabled_globs`
-- Default: `["**/.env*", "**/*.pem", "**/*.key", "**/*.cert", "**/*.crt", "**/.dev.vars", "**/secrets.yml", "**/.codecraft/settings.json", "/**/codecraft/settings.json", "/**/codecraft/keymap.json"]`
-
-**Options**
-
-List of `string` values.
-
-Use `"..."` to add patterns without repeating CodeCraft's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list.
-
-```json [settings]
-{
-  "edit_predictions": {
-    "disabled_globs": ["**/build/**", "..."]
-  }
-}
-```
-
-Inherited patterns are inserted at `"..."`, and duplicates keep their first occurrence.
-
-Set `[]` to clear the inherited list. Omit this setting to inherit it unchanged.
-
-Relative patterns are matched against paths relative to the worktree root. Absolute patterns are matched against absolute paths. A leading `~` is expanded to your home folder.
-
-### Prediction Debounce
-
-- Description: How long CodeCraft waits after you stop typing before automatically requesting an edit prediction.
-- Setting: `edit_predictions.<provider>.prediction_debounce`
-- Default: `75` for GitHub Copilot, `150` for Codestral, and `0` for CodeCraft, Ollama, and OpenAI-compatible APIs.
-
-**Options**
-
-Non-negative integer values representing milliseconds. Set this to `0` to disable the additional delay. Configure the value under the settings object for the selected provider:
-
-```json [settings]
-{
-  "edit_predictions": {
-    "provider": "open_ai_compatible_api",
-    "open_ai_compatible_api": {
-      "prediction_debounce": 500
-    }
-  }
-}
-```
-
-See [Configuring the Prediction Debounce](../ai/edit-prediction.md#configuring-the-prediction-debounce) for more information.
-
-### Edit Prediction Button
-
-- Description: Whether to show the edit prediction button in the status bar. Hiding the button does not disable edit predictions.
-- Setting: `edit_predictions.button`
-- Default: `true`
-
-**Options**
-
-`boolean` values
-
-## Edit Predictions Disabled in
-
-- Setting: `edit_predictions_disabled_in`
-- Description: Disable edit predictions in these language scopes, such as "comment" and "string".
-- Default:
-
-```json [settings]
-{
-  "edit_predictions_disabled_in": []
-}
-```
-
-Use `"..."` to add scopes without repeating the inherited list. In project settings, it extends the user or parent configuration value. In language-specific settings, it extends the scopes inherited by that language. Omit `"..."` to replace the inherited list.
-
-```json [settings]
-{
-  "edit_predictions_disabled_in": ["comment"],
-  "languages": {
-    "Go": {
-      "edit_predictions_disabled_in": ["string", "..."]
-    }
-  }
-}
-```
-
-Inherited scopes are inserted at `"..."`, and duplicates keep their first occurrence.
-
-Set `[]` to clear the inherited list. Omit this setting to inherit it unchanged.
 
 ## Current Line Highlight
 
@@ -1404,9 +958,7 @@ Numbers from `0` to `106`, with `0` disabling contrast adjustment.
 {
   "gutter": {
     "line_numbers": true,
-    "runnables": true,
     "bookmarks": true,
-    "breakpoints": true,
     "folds": true,
     "min_line_number_digits": 4,
     "git_gutter_width": "default"
@@ -1417,9 +969,7 @@ Numbers from `0` to `106`, with `0` disabling contrast adjustment.
 **Options**
 
 - `line_numbers`: Whether to show line numbers in the gutter
-- `runnables`: Whether to show runnable buttons in the gutter
 - `bookmarks`: Whether to show bookmarks in the gutter
-- `breakpoints`: Whether to show breakpoints in the gutter
 - `folds`: Whether to show fold buttons in the gutter
 - `min_line_number_digits`: Minimum number of characters to reserve space for in the gutter
 - `git_gutter_width`: The width, in pixels, of the git diff hunk indicators in the gutter. When `default`, the width scales with the buffer font size
@@ -1597,7 +1147,7 @@ Numbers from `0` to `106`, with `0` disabling contrast adjustment.
 - Setting: `cursors`
 - Default: `true`
 
-Cursor indicators appear as small marks on the scrollbar showing where other collaborators' cursors are positioned in the file.
+Cursor indicators appear as small marks on the scrollbar showing where your cursors are positioned in the file.
 
 **Options**
 
@@ -2658,7 +2208,7 @@ An action's `open_results_in` argument overrides this setting.
 
 ### Enabled
 
-- Description: Whether hovering over a dock or pane moves focus to it.
+- Description: Whether hovering over a dock, pane or canvas window moves focus to it.
 - Setting: `enabled`
 - Default: `false`
 
@@ -3165,12 +2715,6 @@ project's `.codecraft/settings.json`.
 {
   "git": {
     "git_gutter": "tracked_files",
-    "inline_blame": {
-      "enabled": true
-    },
-    "branch_picker": {
-      "show_author_name": true
-    },
     "hunk_style": "staged_hollow"
   }
 }
@@ -3180,50 +2724,12 @@ project's `.codecraft/settings.json`.
 
 These settings belong inside the `git` object.
 
-| Setting                      | Default             | Description                                                            |
-| ---------------------------- | ------------------- | ---------------------------------------------------------------------- |
-| `disable_git`                | `false`             | Disable all Git integration, overriding the individual switches.       |
-| `enable_status`              | `true`              | Enable Git status tracking.                                            |
-| `enable_diff`                | `true`              | Enable Git diff display.                                               |
-| `blame.show_avatar`          | `true`              | Show the commit author's avatar in blame information.                  |
-| `file_diff.show_full_file`   | `true`              | Show the full file when opening a file diff, rather than changes only. |
-| `path_style`                 | `"file_name_first"` | Use `"file_name_first"` or `"file_path_first"` in Git views.           |
-| `show_stage_restore_buttons` | `true`              | Show stage and restore buttons on diff hunks.                          |
-
-### Git Dates
-
-In the Settings Editor, open **Version Control** to set **Date Format** and each
-view's **Date Style**. The Git Panel's date style is under **Panels**.
-
-`git.date_format` controls absolute dates across Git views:
-
-- `"locale"` (default): keep each view's existing date format.
-- `"iso"`: `YYYY-MM-DD HH:MM`.
-- A [strftime format](https://man7.org/linux/man-pages/man3/strftime.3.html), such as
-  `"%Y-%m-%d %H:%M:%S %z"`.
-
-Dates use your local time zone. Empty or invalid formats fall back to `"locale"`.
-Hovers, tooltips, and commit views always show absolute dates using this format.
-
-Each view has its own `date_style`, either `"relative"` or `"absolute"`. The default
-is `"relative"` for blame, inline blame (including the status bar), branch and stash
-pickers, and Git Panel history. Git Graph rows default to `"absolute"`.
-
-Or add this to your settings.json:
-
-```json [settings]
-{
-  "git": {
-    "date_format": "%Y-%m-%d %H:%M",
-    "blame": { "date_style": "relative" },
-    "inline_blame": { "date_style": "relative" },
-    "branch_picker": { "date_style": "relative" },
-    "stash_picker": { "date_style": "relative" }
-  },
-  "git_panel": { "date_style": "relative" },
-  "git_graph": { "date_style": "absolute" }
-}
-```
+| Setting                      | Default | Description                                                      |
+| ---------------------------- | ------- | ---------------------------------------------------------------- |
+| `disable_git`                | `false` | Disable all Git integration, overriding the individual switches. |
+| `enable_status`              | `true`  | Enable Git status tracking.                                      |
+| `enable_diff`                | `true`  | Enable Git diff display.                                         |
+| `show_stage_restore_buttons` | `true`  | Show stage and restore buttons on diff hunks.                    |
 
 ### Git Gutter
 
@@ -3273,127 +2779,6 @@ Example:
 }
 ```
 
-### Inline Git Blame
-
-- Description: Whether or not to show git blame information inline, on the currently focused line.
-- Setting: `inline_blame`
-- Default:
-
-```json [settings]
-{
-  "git": {
-    "inline_blame": {
-      "enabled": true,
-      "location": "inline"
-    }
-  }
-}
-```
-
-**Options**
-
-1. Disable inline git blame:
-
-```json [settings]
-{
-  "git": {
-    "inline_blame": {
-      "enabled": false
-    }
-  }
-}
-```
-
-2. Only show inline git blame after a delay (that starts after cursor stops moving):
-
-```json [settings]
-{
-  "git": {
-    "inline_blame": {
-      "delay_ms": 500
-    }
-  }
-}
-```
-
-3. Show git blame in the status bar at the bottom of the window:
-
-```json [settings]
-{
-  "git": {
-    "inline_blame": {
-      "location": "status_bar"
-    }
-  }
-}
-```
-
-4. Show a commit summary next to the commit date and author:
-
-```json [settings]
-{
-  "git": {
-    "inline_blame": {
-      "show_commit_summary": true
-    }
-  }
-}
-```
-
-5. Use this as the minimum column at which to display inline blame information:
-
-```json [settings]
-{
-  "git": {
-    "inline_blame": {
-      "min_column": 80
-    }
-  }
-}
-```
-
-6. Set the padding between the end of the line and the inline blame hint, in ems:
-
-```json [settings]
-{
-  "git": {
-    "inline_blame": {
-      "padding": 10
-    }
-  }
-}
-```
-
-### Branch Picker
-
-- Description: Configuration related to the branch picker.
-- Setting: `branch_picker`
-- Default:
-
-```json [settings]
-{
-  "git": {
-    "branch_picker": {
-      "show_author_name": true
-    }
-  }
-}
-```
-
-**Options**
-
-1. Hide the author name in the branch picker:
-
-```json [settings]
-{
-  "git": {
-    "branch_picker": {
-      "show_author_name": false
-    }
-  }
-}
-```
-
 ### Hunk Style
 
 - Description: What styling we should use for the diff hunks.
@@ -3429,81 +2814,6 @@ Example:
   }
 }
 ```
-
-### Diff Base
-
-- Description: Whether git features show changes relative to HEAD (uncommitted changes) or to the default branch (all changes on the current branch). Also available in the editor controls menu as "Diff Against Default Branch".
-- Setting: `diff_base`
-- Default:
-
-```json [settings]
-{
-  "git": {
-    "diff_base": "head"
-  }
-}
-```
-
-**Options**
-
-1. Show working changes relative to HEAD:
-
-```json [settings]
-{
-  "git": {
-    "diff_base": "head"
-  }
-}
-```
-
-2. Show all branch changes relative to the merge base with the repository's default branch:
-
-```json [settings]
-{
-  "git": {
-    "diff_base": "default_branch"
-  }
-}
-```
-
-### Auto Fetch
-
-- Description: Whether and how often to automatically fetch the default branch's remote and the current branch's upstream remote in the background. If the default branch is local, its upstream remote is used. If both refer to the same remote, it is fetched only once. Other remotes are not fetched. Auto-fetch never prompts for credentials, so it relies on credentials that can be supplied without interaction, such as an SSH agent or a credential helper answering from a keychain. It is also disabled for repositories in worktrees you have not trusted.
-- Setting: `auto_fetch`
-- Default:
-
-```json [settings]
-{
-  "git": {
-    "auto_fetch": {
-      "enabled": false,
-      "interval_secs": 60
-    }
-  }
-}
-```
-
-**Options**
-
-- `enabled`: Whether to automatically fetch in the background. Disabling it stops future fetches without interrupting a fetch already queued or running.
-- `interval_secs`: How long to wait between automatic fetches, in seconds, starting after the previous fetch completes. Only applies when `enabled` is `true`. Values below 15 are clamped to 15.
-
-In remote development, auto-fetch runs on the host that owns the checkout and
-sends repository updates to your local CodeCraft window. Your user settings are forwarded
-to the SSH server; server settings override them. In a shared project, the host's
-settings control auto-fetch for all collaborators. Configure `git.auto_fetch` in
-user or server settings; Git settings are not read from project `.codecraft/settings.json`
-files.
-
-## Git Commit Buffer Font Size {#git-commit-buffer-font-size}
-
-- Description: Font size for commit messages in the Git Panel and commit modal, in pixels.
-- Setting: `git_commit_buffer_font_size`
-- Default: `12`
-
-**Options**
-
-Numbers from `6` to `100` pixels, inclusive.
 
 ## Go to Definition Fallback
 
@@ -4031,7 +3341,6 @@ The following settings can be overridden for each specific language:
 - [`preferred_line_length`](#preferred-line-length)
 - [`remove_trailing_whitespace_on_save`](#remove-trailing-whitespace-on-save)
 - [`semantic_tokens`](#semantic-tokens)
-- [`show_edit_predictions`](#show-edit-predictions)
 - [`show_whitespaces`](#show-whitespaces)
 - [`whitespace_map`](#whitespace-map)
 - [`soft_wrap`](#soft-wrap)
@@ -4127,8 +3436,7 @@ See [Choosing Language Servers](../configuring-languages.md#choosing-language-se
     },
     "x_ai": {
       "api_url": "https://api.x.ai/v1"
-    },
-    "zed.dev": {}
+    }
   }
 }
 ```
@@ -4552,15 +3860,13 @@ Examples:
 ## Preview tabs
 
 - Description:
-  Preview tabs allow you to open files in preview mode. A pane keeps at most one preview tab at a time, so opening another file in preview mode takes over that slot. Switching to a file that is already open does not close the preview tab. This is useful for quickly viewing files without cluttering your workspace. Preview tabs display their file names in italics. \
-  There are several ways to convert a preview tab into a regular tab:
+  Preview tabs allow you to open files in preview mode. The [canvas](../canvas.md) keeps at most one preview window at a time, so opening another file in preview mode replaces its contents. Switching to a file that is already open does not close the preview window. This is useful for quickly viewing files without cluttering your workspace. Their file names are displayed in italics. \
+  There are several ways to keep a previewed file open:
 
   - Double-clicking on the file
-  - Double-clicking on the tab header
+  - Double-clicking on the window header
   - Using the {#action project_panel::OpenPermanent} action
   - Editing the file
-  - Dragging the file to a different pane
-  - Pinning the tab with the {#action pane::TogglePinTab} action
   - Using the {#action pane::TogglePreviewTab} action
 
 - Setting: `preview_tabs`
@@ -4684,16 +3990,6 @@ These settings belong inside the `file_finder` object.
 - `"indexed"`: Exclude ignored files unless explicitly included, such as through `file_scan_inclusions`.
 - `"smart"`: Include ignored files for each searched worktree whose root is itself ignored.
 
-### Include Channels {#file-finder-include-channels}
-
-- Description: Include text channels in file finder results.
-- Setting: `include_channels`
-- Default: `false`
-
-**Options**
-
-`boolean` values
-
 ### Prefill Query from Selection {#file-finder-prefill-query-from-selection}
 
 - Description: Prefill the file finder query with text selected in the focused item, such as an editor or terminal.
@@ -4703,54 +3999,6 @@ These settings belong inside the `file_finder` object.
 **Options**
 
 `boolean` values
-
-## Pane Split Direction Horizontal
-
-- Description: The direction that you want to split panes horizontally
-- Setting: `pane_split_direction_horizontal`
-- Default: `"down"`
-
-**Options**
-
-1. Split upward:
-
-```json [settings]
-{
-  "pane_split_direction_horizontal": "up"
-}
-```
-
-2. Split downward:
-
-```json [settings]
-{
-  "pane_split_direction_horizontal": "down"
-}
-```
-
-## Pane Split Direction Vertical
-
-- Description: The direction that you want to split panes vertically
-- Setting: `pane_split_direction_vertical`
-- Default: `"right"`
-
-**Options**
-
-1. Split to the left:
-
-```json [settings]
-{
-  "pane_split_direction_vertical": "left"
-}
-```
-
-2. Split to the right:
-
-```json [settings]
-{
-  "pane_split_direction_vertical": "right"
-}
-```
 
 ## Preferred Line Length
 
@@ -4880,33 +4128,9 @@ Optional fields include `username`, `port`, `args`, `nickname`, `projects`, `por
 
 `boolean` values
 
-## Resize All Panels In Dock
-
-- Description: Whether to resize all the panels in a dock when resizing the dock. Can be a combination of "left", "right" and "bottom".
-- Setting: `resize_all_panels_in_dock`
-- Default: `["left"]`
-
-**Options**
-
-List of strings containing any combination of:
-
-- `"left"`: Resize left dock panels together
-- `"right"`: Resize right dock panels together
-- `"bottom"`: Resize bottom dock panels together
-
-## Reveal if Open {#reveal-if-open}
-
-- Description: Reveal an already-open file in its existing pane instead of opening it in the active pane, unless the operation explicitly selects a destination pane.
-- Setting: `reveal_if_open`
-- Default: `false`
-
-**Options**
-
-`boolean` values
-
 ## Restore on File Reopen
 
-- Description: Whether to attempt to restore previous file's state when opening it again. The state is stored per pane.
+- Description: Whether to attempt to restore previous file's state when opening it again.
 - Setting: `restore_on_file_reopen`
 - Default: `true`
 
@@ -4999,16 +4223,6 @@ List of strings containing any combination of:
 **Options**
 
 Positive `float` values
-
-### Mouse Wheel Zoom
-
-- Description: Whether to zoom the editor font size with the mouse wheel while holding the primary modifier key (Cmd on macOS, Ctrl on other platforms).
-- Setting: `mouse_wheel_zoom`
-- Default: `false`
-
-**Options**
-
-`boolean` values
 
 ### Fast Scroll Sensitivity
 
@@ -5257,16 +4471,6 @@ Examples:
 - Searching for "function" would match "function", "Function", "FUNCTION", etc.
 - Searching for "Function" would only match "Function", not "function" or "FUNCTION"
 
-## Show Call Status Icon
-
-- Description: Whether or not to show the call status icon in the status bar.
-- Setting: `show_call_status_icon`
-- Default: `true`
-
-**Options**
-
-`boolean` values
-
 ## Completions
 
 - Description: Controls how completions are processed for this language.
@@ -5355,16 +4559,6 @@ Positive integer values
 
 - Description: Whether to display inline and alongside documentation for items in the completions menu.
 - Setting: `show_completion_documentation`
-- Default: `true`
-
-**Options**
-
-`boolean` values
-
-## Show Edit Predictions
-
-- Description: Whether to show edit predictions as you type or manually by triggering `editor::ShowEditPrediction`.
-- Setting: `show_edit_predictions`
 - Default: `true`
 
 **Options**
@@ -5495,79 +4689,9 @@ List of `integer` column numbers
 
 `integer` values
 
-## Tasks
-
-- Description: Configuration for tasks that can be run within CodeCraft
-- Setting: `tasks`
-- Default:
-
-```json [settings]
-{
-  "tasks": {
-    "variables": {},
-    "enabled": true,
-    "prefer_lsp": true
-  }
-}
-```
-
-**Options**
-
-- `variables`: Custom variables for task configuration
-- `enabled`: Whether tasks are enabled
-- `prefer_lsp`: Whether to prefer LSP-provided tasks over CodeCraft language extension ones
-
-## Telemetry
-
-- Description: Control what info is collected by CodeCraft.
-- Setting: `telemetry`
-- Default:
-
-```json [settings]
-{
-  "telemetry": {
-    "diagnostics": true,
-    "metrics": true,
-    "anthropic_retention": false
-  }
-}
-```
-
-**Options**
-
-### Diagnostics
-
-- Description: Setting for sending debug-related data, such as crash reports.
-- Setting: `diagnostics`
-- Default: `true`
-
-**Options**
-
-`boolean` values
-
-### Metrics
-
-- Description: Setting for sending anonymized usage data, such as what languages you're using CodeCraft with.
-- Setting: `metrics`
-- Default: `true`
-
-**Options**
-
-`boolean` values
-
-### Anthropic Retention {#telemetry-anthropic-retention}
-
-- Description: Allow requests to Anthropic models that cannot be offered with Zero Data Retention.
-- Setting: `anthropic_retention`
-- Default: `false`
-
-**Options**
-
-`boolean` values
-
 ## Terminal
 
-- Description: Configuration for the terminal.
+- Description: Configuration for [Terminal Threads](../ai/terminal-threads.md) and the output of commands that agents run.
 - Setting: `terminal`
 - Default:
 
@@ -5579,10 +4703,6 @@ List of `integer` column numbers
     "copy_on_select": false,
     "keep_selection_on_copy": true,
     "open_links_in_mouse_mode": true,
-    "dock": "bottom",
-    "starts_open": false,
-    "default_width": 640,
-    "default_height": 320,
     "detect_venv": {
       "on": {
         "directories": [".env", "env", ".venv", "venv"],
@@ -5597,12 +4717,8 @@ List of `integer` column numbers
     "line_height": "standard",
     "minimum_contrast": 45,
     "option_as_meta": false,
-    "button": true,
     "shell": "system",
     "scroll_multiplier": 1.0,
-    "toolbar": {
-      "breadcrumbs": false
-    },
     "working_directory": "current_project_directory",
     "scrollbar": {
       "show": null
@@ -5611,47 +4727,15 @@ List of `integer` column numbers
 }
 ```
 
-### Terminal: Sizing and Behavior {#terminal-sizing-and-behavior}
+### Terminal: Behavior {#terminal-behavior}
 
 These settings belong inside the `terminal` object.
 
-| Setting                    | Default | Description                                                                                                                          |
-| -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `flexible`                 | `true`  | Use flexible, proportional width when docked to the left or right.                                                                   |
-| `default_width`            | `640`   | Default width in pixels when docked to the left or right with fixed sizing.                                                          |
-| `default_height`           | `320`   | Default height in pixels when docked to the bottom.                                                                                  |
-| `font_weight`              | `400`   | Font weight in CSS units, from `100` to `900`.                                                                                       |
-| `max_scroll_history_lines` | `10000` | Scrollback line limit for non-task terminals, capped at `100000`; `0` disables scrollback. Changes apply to newly created terminals. |
-| `show_count_badge`         | `false` | Show the number of open terminals on the panel icon.                                                                                 |
-| `bell`                     | `"off"` | Use `"system"` to play the OS alert sound for the terminal bell, or `"off"` for silence.                                             |
-
-### Terminal: Dock
-
-- Description: Control the position of the dock
-- Setting: `dock`
-- Default: `bottom`
-
-**Options**
-
-`"bottom"`, `"left"` or `"right"`
-
-### Terminal: Starts Open
-
-- Description: Whether the terminal panel should open on startup.
-- Setting: `starts_open`
-- Default: `false`
-
-**Options**
-
-`boolean` values
-
-```json [settings]
-{
-  "terminal": {
-    "starts_open": true
-  }
-}
-```
+| Setting                    | Default | Description                                                                                                   |
+| -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| `font_weight`              | `400`   | Font weight in CSS units, from `100` to `900`.                                                                |
+| `max_scroll_history_lines` | `10000` | Scrollback line limit, capped at `100000`; `0` disables scrollback. Changes apply to newly created terminals. |
+| `bell`                     | `"off"` | Use `"system"` to play the OS alert sound for the terminal bell, or `"off"` for silence.                      |
 
 ### Terminal: Alternate Scroll
 
@@ -6104,50 +5188,6 @@ Positive floating point values. Values less than or equal to 0 will be clamped t
 }
 ```
 
-## Terminal: Toolbar
-
-- Description: Whether or not to show various elements in the terminal toolbar.
-- Setting: `toolbar`
-- Default:
-
-```json [settings]
-{
-  "terminal": {
-    "toolbar": {
-      "breadcrumbs": false
-    }
-  }
-}
-```
-
-**Options**
-
-At the moment, only the `breadcrumbs` option is available, it controls displaying of the terminal title that can be changed via `PROMPT_COMMAND`.
-
-If the terminal title is empty, the breadcrumbs won't be shown.
-
-The shell running in the terminal needs to be configured to emit the title.
-
-Example command to set the title: `echo -e "\e]2;New Title\007";`
-
-### Terminal: Button
-
-- Description: Control to show or hide the terminal button in the status bar
-- Setting: `button`
-- Default: `true`
-
-**Options**
-
-`boolean` values
-
-```json [settings]
-{
-  "terminal": {
-    "button": false
-  }
-}
-```
-
 ### Terminal: Working Directory
 
 - Description: What working directory to use when launching the terminal.
@@ -6456,10 +5496,7 @@ Run the {#action theme_selector::Toggle} action in the command palette to see a 
     "show_branch_name": true,
     "show_worktree_name": true,
     "show_project_items": true,
-    "show_onboarding_banner": true,
-    "show_user_picture": true,
     "show_user_menu": true,
-    "show_sign_in": true,
     "show_menus": false,
     "open_menus_on_hover": false,
     "button_layout": "platform_default"
@@ -6474,10 +5511,7 @@ Run the {#action theme_selector::Toggle} action in the command palette to see a 
 - `show_branch_name`: Whether to show the branch name button in the titlebar
 - `show_worktree_name`: Whether to show the worktree name button in the titlebar
 - `show_project_items`: Whether to show the project host and name in the titlebar
-- `show_onboarding_banner`: Whether to show onboarding banners in the titlebar
-- `show_user_picture`: Whether to show user picture in the titlebar
-- `show_user_menu`: Whether to show the user menu button in the titlebar (the one that displays your avatar by default and contains options like Settings, Keymap, Themes, etc.)
-- `show_sign_in`: Whether to show the sign in button in the titlebar
+- `show_user_menu`: Whether to show the user menu button in the titlebar (the one that contains options like Settings, Keymap, Themes, etc.)
 - `show_menus`: Whether to show the menus in the titlebar
 - `open_menus_on_hover`: Whether to open title-bar menus on hover. Once a menu is open, hovering always switches between menus.
 - `button_layout`: The layout of window control buttons in the title bar (Linux only). Can be set to `"platform_default"` to follow the system setting, `"standard"` to use CodeCraft's built-in layout, or a custom format like `"close:minimize,maximize"`
@@ -6485,27 +5519,25 @@ Run the {#action theme_selector::Toggle} action in the command palette to see a 
 ## Window Title Format
 
 - Description: Template for the window title. Use `${separator}` to insert a
-  separator that is omitted when adjacent variables are empty. The collaboration
-  indicator, when present, is appended after the rendered template. If the
-  template renders to nothing (for example `${branch}` outside a Git
+  separator that is omitted when adjacent variables are empty. If the template renders to nothing (for example `${branch}` outside a Git
   repository), the default template is used instead.
 - Setting: `window_title_format`
 - Default: `"${projectName}${separator}${fileName}"`
 
 Available variables:
 
-| Variable       | Description                                           |
-| -------------- | ----------------------------------------------------- |
-| `projectName`  | Name of the current project                           |
-| `fileName`     | Name of the active file (e.g. `main.rs`)              |
-| `filePath`     | Absolute path of the active file                      |
-| `relativePath` | Path of the active file relative to its worktree root |
-| `fileStem`     | File name without extension (e.g. `main`)             |
-| `remoteName`   | Display name of the remote connection, if any         |
-| `remoteHost`   | Host of the remote connection, if any                 |
-| `appName`      | CodeCraft release channel name (e.g. `CodeCraft`, `CodeCraft Nightly`)  |
-| `branch`       | Git branch checked out in the active repository       |
-| `separator`    | Separator string, omitted when neighbors are empty    |
+| Variable       | Description                                                            |
+| -------------- | ---------------------------------------------------------------------- |
+| `projectName`  | Name of the current project                                            |
+| `fileName`     | Name of the active file (e.g. `main.rs`)                               |
+| `filePath`     | Absolute path of the active file                                       |
+| `relativePath` | Path of the active file relative to its worktree root                  |
+| `fileStem`     | File name without extension (e.g. `main`)                              |
+| `remoteName`   | Display name of the remote connection, if any                          |
+| `remoteHost`   | Host of the remote connection, if any                                  |
+| `appName`      | CodeCraft release channel name (e.g. `CodeCraft`, `CodeCraft Nightly`) |
+| `branch`       | Git branch checked out in the active repository                        |
+| `separator`    | Separator string, omitted when neighbors are empty                     |
 
 ```json [settings]
 {
@@ -6575,7 +5607,6 @@ Available variables:
     "gdefault": false,
     "highlight_on_yank_duration": 200,
     "custom_digraphs": {},
-    "show_edit_predictions_in_normal_mode": false,
     "cursor_shape": {
       "normal": "block",
       "replace": "underline",
@@ -6652,9 +5683,7 @@ See [Changing Vim Mode Settings](../vim.md#changing-vim-mode-settings) for a mor
 ```json [settings]
 {
   "project_panel": {
-    "button": true,
     "default_width": 240,
-    "dock": "right",
     "entry_spacing": "comfortable",
     "file_icons": true,
     "folder_indicator": "icon",
@@ -6681,7 +5710,6 @@ See [Changing Vim Mode Settings](../vim.md#changing-vim-mode-settings) for a mor
     "git_status_indicator": false,
     "hide_root": false,
     "hide_hidden": false,
-    "starts_open": true,
     "auto_open": {
       "on_create": true,
       "on_paste": true,
@@ -6701,34 +5729,6 @@ These settings belong inside the `project_panel` object.
 | `title_tooltip_delay`  | `"default"` | Title tooltip delay: `"default"` for 1500 ms, `"disabled"`, or `{"custom": 500}` for a custom delay in milliseconds. |
 | `diagnostic_badges`    | `false`     | Show error and warning count badges next to file names.                                                              |
 | `git_status_indicator` | `false`     | Show Git status indicators next to file names.                                                                       |
-
-### Dock
-
-- Description: Control the position of the dock
-- Setting: `dock`
-- Default: `right`
-
-**Options**
-
-1. Default dock position to left
-
-```json [settings]
-{
-  "project_panel": {
-    "dock": "left"
-  }
-}
-```
-
-2. Default dock position to right
-
-```json [settings]
-{
-  "project_panel": {
-    "dock": "right"
-  }
-}
-```
 
 ### Entry Spacing
 
@@ -7077,40 +6077,33 @@ Visit [AI Quick Start](../ai/quick-start.md) under the AI section to learn more 
 These settings belong inside the `agent` object.
 See [Agent Panel](#agent-panel) for width, flexible sizing, and Threads Sidebar settings.
 
-| Setting                                | Default                                         | Description                                                                                                       |
-| -------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `enabled`                              | `true`                                          | Enable the Agent Panel, unless `disable_ai` is enabled.                                                           |
-| `button`                               | `true`                                          | Show the Agent Panel button in the status bar.                                                                    |
-| `dock`                                 | `"left"`                                        | Dock on the `"left"`, `"right"`, or `"bottom"`.                                                                   |
-| `default_height`                       | `320`                                           | Default height in pixels when bottom-docked.                                                                      |
-| `max_idle_retained_threads`            | `5`                                             | Maximum eligible idle, reloadable threads retained in memory; `0` unloads every eligible idle thread.             |
-| `limit_content_width`                  | `true`                                          | Constrain and center panel content using `max_content_width`.                                                     |
-| `max_content_width`                    | `850`                                           | Content-width limit in pixels when `limit_content_width` is enabled.                                              |
-| `default_model.provider`               | `"zed.dev"`                                     | Provider of the default model for new threads.                                                                    |
-| `default_model.model`                  | `"claude-sonnet-4"`                             | Default model for new threads.                                                                                    |
-| `default_model.enable_thinking`        | `false`                                         | Enable thinking for the default model.                                                                            |
-| `model_parameters`                     | `[]`                                            | Temperature overrides with optional provider/model filters; the last matching entry wins.                         |
-| `tool_permissions.default`             | `"confirm"`                                     | Fallback tool permission: `"allow"`, `"deny"`, or `"confirm"`.                                                    |
-| `tool_permissions.tools`               | `{}`                                            | Per-tool permissions and input-matching rules.                                                                    |
-| `default_profile`                      | `"write"`                                       | Default CodeCraft Agent profile.                                                                                        |
-| `profiles`                             | Built-in `write`, `ask`, and `minimal` profiles | Named profiles controlling models and available tools.                                                            |
-| `single_file_review`                   | `false`                                         | Show edit-review controls in individual files as well as the review multibuffer.                                  |
-| `auto_compact.enabled`                 | `true`                                          | Summarize earlier messages automatically at the configured context threshold.                                     |
-| `auto_compact.threshold`               | `"90%"`                                         | Percentage of context capacity, positive tokens-used count, or negative tokens-remaining count.                   |
-| `enable_feedback`                      | `true`                                          | Show feedback controls where supported and permitted by organization policy.                                      |
-| `commit_message_include_project_rules` | `true`                                          | Include project instruction files when generating Git commit messages.                                            |
-| `notify_when_agent_waiting`            | `"primary_screen"`                              | Notification display: `"primary_screen"`, `"all_screens"`, or `"never"`.                                          |
-| `play_sound_when_agent_done`           | `"never"`                                       | Completion and input-required sounds: `"never"`, `"when_hidden"`, or `"always"`.                                  |
-| `expand_edit_card`                     | `true`                                          | Expand new edit cards to show diffs.                                                                              |
-| `expand_terminal_card`                 | `true`                                          | Expand new terminal cards to show output.                                                                         |
-| `terminal_init_command`                | `""`                                            | Command run when creating or recreating a Terminal Thread shell, or an empty string to disable.                   |
-| `terminal_output_limit_bytes`          | `16384`                                         | Maximum bytes of terminal tool command output sent to the agent; `head_lines` or `tail_lines` bypasses the limit. |
-| `thinking_display`                     | `"auto"`                                        | Thinking-block presentation: `"auto"`, `"preview"`, `"always_expanded"`, or `"always_collapsed"`.                 |
-| `cancel_generation_on_terminal_stop`   | `true`                                          | Cancel generation when clicking the terminal tool's Stop button.                                                  |
-| `use_modifier_to_send`                 | `false`                                         | Require the platform's primary modifier with Enter to send messages.                                              |
-| `message_editor_min_lines`             | `4`                                             | Minimum message-editor height in lines.                                                                           |
-| `show_turn_stats`                      | `false`                                         | Show generation time and completed-turn duration.                                                                 |
-| `show_merge_conflict_indicator`        | `true`                                          | Show the status-bar merge-conflict indicator for agent-assisted resolution.                                       |
+| Setting                              | Default                                         | Description                                                                                                                                                  |
+| ------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `enabled`                            | `true`                                          | Enable the Agent Panel, unless `disable_ai` is enabled.                                                                                                      |
+| `button`                             | `true`                                          | Show the Agent Panel button in the status bar.                                                                                                               |
+| `max_idle_retained_threads`          | `5`                                             | Maximum eligible idle, reloadable threads retained in memory; `0` unloads every eligible idle thread.                                                        |
+| `limit_content_width`                | `true`                                          | Constrain and center panel content using `max_content_width`.                                                                                                |
+| `max_content_width`                  | `850`                                           | Content-width limit in pixels when `limit_content_width` is enabled.                                                                                         |
+| `default_model`                      | `null`                                          | Default model for new threads, as an object with `provider`, `model` and `enable_thinking`. When `null`, the default model of a configured provider is used. |
+| `model_parameters`                   | `[]`                                            | Temperature overrides with optional provider/model filters; the last matching entry wins.                                                                    |
+| `tool_permissions.default`           | `"confirm"`                                     | Fallback tool permission: `"allow"`, `"deny"`, or `"confirm"`.                                                                                               |
+| `tool_permissions.tools`             | `{}`                                            | Per-tool permissions and input-matching rules.                                                                                                               |
+| `default_profile`                    | `"write"`                                       | Default CodeCraft Agent profile.                                                                                                                             |
+| `profiles`                           | Built-in `write`, `ask`, and `minimal` profiles | Named profiles controlling models and available tools.                                                                                                       |
+| `single_file_review`                 | `true`                                          | Show edit-review controls in individual files as well as the review multibuffer.                                                                             |
+| `auto_compact.enabled`               | `true`                                          | Summarize earlier messages automatically at the configured context threshold.                                                                                |
+| `auto_compact.threshold`             | `"90%"`                                         | Percentage of context capacity, positive tokens-used count, or negative tokens-remaining count.                                                              |
+| `notify_when_agent_waiting`          | `"always"`                                      | Whether to notify you when an agent finished or needs input: `"always"` or `"never"`.                                                                        |
+| `play_sound_when_agent_done`         | `"never"`                                       | Completion and input-required sounds: `"never"`, `"when_hidden"`, or `"always"`.                                                                             |
+| `expand_edit_card`                   | `true`                                          | Expand new edit cards to show diffs.                                                                                                                         |
+| `expand_terminal_card`               | `true`                                          | Expand new terminal cards to show output.                                                                                                                    |
+| `terminal_init_command`              | `""`                                            | Command run when creating or recreating a Terminal Thread shell, or an empty string to disable.                                                              |
+| `terminal_output_limit_bytes`        | `16384`                                         | Maximum bytes of terminal tool command output sent to the agent; `head_lines` or `tail_lines` bypasses the limit.                                            |
+| `thinking_display`                   | `"auto"`                                        | Thinking-block presentation: `"auto"`, `"preview"`, `"always_expanded"`, or `"always_collapsed"`.                                                            |
+| `cancel_generation_on_terminal_stop` | `true`                                          | Cancel generation when clicking the terminal tool's Stop button.                                                                                             |
+| `use_modifier_to_send`               | `false`                                         | Require the platform's primary modifier with Enter to send messages.                                                                                         |
+| `message_editor_min_lines`           | `4`                                             | Minimum message-editor height in lines.                                                                                                                      |
+| `show_turn_stats`                    | `false`                                         | Show generation time and completed-turn duration.                                                                                                            |
 
 Several of these settings have their own documentation with complete examples: [Model Temperature](../ai/agent-settings.md#model-temperature), [Automatic Compaction](../ai/agent-settings.md#automatic-compaction), [Agent Profiles](../ai/agent-profiles.md#settings), [Tool Permissions](../ai/tool-permissions.md#configuration), [Notifications](../ai/agent-panel.md#get-notified), and [Terminal Thread Initialization](../ai/terminal-threads.md#terminal-thread-init-command).
 
@@ -7196,141 +6189,6 @@ Both types also accept:
 - `default_config_options`: Default values for the agent's session options, keyed by option ID.
 - `favorite_config_option_values`: Favorited values for the agent's session options, keyed by option ID.
 
-## Collaboration Panel
-
-- Description: Customizations for the collaboration panel.
-- Setting: `collaboration_panel`
-- Default:
-
-```json [settings]
-{
-  "collaboration_panel": {
-    "button": true,
-    "dock": "right",
-    "default_width": 240
-  }
-}
-```
-
-**Options**
-
-- `button`: Whether to show the collaboration panel button in the status bar
-- `dock`: Where to dock the collaboration panel. Can be `left` or `right`
-- `default_width`: Default width of the collaboration panel
-
-## Debuggers {#debuggers}
-
-- Description: Preferred debug adapters for automatically generated debug scenarios.
-- Setting: `debuggers`
-- Default: `[]`
-
-Use a list of adapter names, usually within `languages.<Language>`.
-CodeCraft uses the first listed adapter.
-With an empty list, CodeCraft falls back to the language's preferred adapter.
-See [Automatic Scenario Creation](../debugger.md#automatic-scenario-creation).
-
-## Debug Adapter Configuration {#debug-adapter-configuration}
-
-- Description: Override debug-adapter launch commands, arguments, and environment variables by adapter name.
-- Setting: `dap`
-- Default:
-
-```json [settings]
-{
-  "dap": {
-    "CodeLLDB": {
-      "env": {
-        "RUST_LOG": "info"
-      }
-    }
-  }
-}
-```
-
-Each adapter accepts optional `binary`, `args`, and `env` fields to customize how CodeCraft launches it, as described in [Customizing Debug Adapters](../debugger.md#customizing-debug-adapters).
-
-## Debugger
-
-- Description: Configuration for debugger panel and settings
-- Setting: `debugger`
-- Default:
-
-```json [settings]
-{
-  "debugger": {
-    "stepping_granularity": "line",
-    "save_breakpoints": true,
-    "timeout": 2000,
-    "log_dap_communications": true,
-    "format_dap_log_messages": true,
-    "dock": "bottom",
-    "button": true
-  }
-}
-```
-
-**Options**
-
-- `timeout`: Timeout for establishing a TCP connection to a debug adapter, in milliseconds.
-- `log_dap_communications`: Whether to log messages between CodeCraft and active debug adapters.
-- `format_dap_log_messages`: Whether to format messages in the debug-adapter log.
-
-See the [debugger page](../debugger.md) for more information about debugging support within CodeCraft.
-
-## Git Panel
-
-- Description: Setting to customize the behavior of the git panel.
-- Setting: `git_panel`
-- Default:
-
-```json [settings]
-{
-  "git_panel": {
-    "button": true,
-    "dock": "right",
-    "default_width": 360,
-    "status_style": "icon",
-    "file_icons": false,
-    "folder_indicator": "icon",
-    "fallback_branch_name": "main",
-    "sort_by": "path",
-    "group_by": "status",
-    "collapse_untracked_diff": false,
-    "tree_view": false,
-    "scrollbar": {
-      "show": null
-    },
-    "starts_open": false,
-    "show_count_badge": false,
-    "diff_stats": true,
-    "commit_title_max_length": 0,
-    "entry_primary_click_action": "project_diff",
-    "commit_editor": "expanded"
-  }
-}
-```
-
-**Options**
-
-- `button`: Whether to show the git panel button in the status bar
-- `dock`: Where to dock the git panel. Can be `left` or `right`
-- `default_width`: Default width of the git panel
-- `status_style`: How to display git status. Can be `label_color` or `icon`
-- `file_icons`: Whether to show file icons in the git panel
-- `folder_indicator`: What to show for directories in the git panel. Can be `icon`, `chevron`, or `both`
-- `fallback_branch_name`: What branch name to use if `init.defaultBranch` is not set
-- `sort_by`: How to sort entries in the git panel. Can be `path` or `name`
-- `group_by`: How to group entries in the git panel. Can be `none` or `status`
-- `collapse_untracked_diff`: Whether to collapse untracked files in the diff panel
-- `tree_view`: Whether to show entries in tree or flat view in the panel
-- `scrollbar`: When to show the scrollbar in the git panel
-- `starts_open`: Whether the git panel should open on startup
-- `commit_editor`: Whether the commit message editor is shown in the git panel by default. Can be `expanded` or `collapsed`
-- `show_count_badge`: Whether to show a badge on the git panel icon with the count of uncommitted changes
-- `diff_stats`: Whether to show the addition/deletion change count next to each file in the git panel
-- `commit_title_max_length`: Maximum length of the commit message title before a warning is shown. Set to `0` to disable
-- `entry_primary_click_action`: Default action when clicking a changed file in the git panel. Can be `project_diff`, `file_diff`, or `view_file`
-
 ## Git Worktree Directory
 
 - Description: Directory where git worktrees are created, relative to the repository working directory.
@@ -7382,57 +6240,6 @@ You can define these in user or project settings; project settings are merged on
       "base_url": "https://git.example.corp"
     }
   ]
-}
-```
-
-## Outline Panel
-
-- Description: Customize outline panel
-- Setting: `outline_panel`
-- Default:
-
-```json [settings]
-{
-  "outline_panel": {
-    "button": true,
-    "default_width": 300,
-    "dock": "right",
-    "file_icons": true,
-    "folder_indicator": "icon",
-    "git_status": true,
-    "indent_size": 20,
-    "auto_reveal_entries": true,
-    "auto_fold_dirs": true,
-    "indent_guides": {
-      "show": "always"
-    },
-    "scrollbar": {
-      "show": null
-    },
-    "multi_buffer_hide_symbols": false,
-    "expand_outlines_with_depth": 100
-  }
-}
-```
-
-**Options**
-
-- `expand_outlines_with_depth`: Collapse outline items with children at this depth or deeper; `0` collapses all of them.
-
-## Calls
-
-- Description: Customize behavior when participating in a call
-- Setting: `calls`
-- Default:
-
-```json [settings]
-{
-  "calls": {
-    // Join calls with the microphone live by default
-    "mute_on_join": false,
-    // Share your project when you are the first to join a channel
-    "share_on_join": false
-  }
 }
 ```
 

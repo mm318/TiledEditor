@@ -140,32 +140,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 After building your project, CMake will generate the `compile_commands.json` file in the build directory and clangd will automatically pick it up.
 
-## Debugging
-
-You can use CodeLLDB or GDB to [debug](../debugger.md) native binaries. (Make sure that your build process passes `-g` to the C++ compiler, so that debug information is included in the resulting binary.) See below for examples of debug configurations that you can add to `.codecraft/debug.json`.
-
-- [CodeLLDB configuration documentation](https://github.com/vadimcn/codelldb/blob/master/MANUAL.md#starting-a-new-debug-session)
-- [GDB configuration documentation](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Debugger-Adapter-Protocol.html)
-  - GDB needs to be at least v14.1
-
-### Build and Debug Binary
-
-```json [debug]
-[
-  {
-    "label": "Debug native binary",
-    "build": {
-      "command": "make",
-      "args": ["-j8"],
-      "cwd": "$CODECRAFT_WORKTREE_ROOT"
-    },
-    "program": "$CODECRAFT_WORKTREE_ROOT/build/prog",
-    "request": "launch",
-    "adapter": "CodeLLDB"
-  }
-]
-```
-
 ## Protocol Extensions
 
 CodeCraft currently implements the following `clangd` [extensions](https://clangd.llvm.org/extensions):

@@ -11,17 +11,12 @@ For example, in Python projects, virtual environments define dependencies and in
 With the toolchain selector, you can pick the right virtual environment from a dropdown instead of configuring language server paths manually.
 
 You can even select different toolchains for different subprojects within your CodeCraft project. A definition of a subproject is language-specific.
-In collaborative scenarios, only the project owner can see and modify an active toolchain.
 
-In [remote projects](./remote-development.md), you can use the toolchain selector to control the active toolchain on the SSH host. When [sharing your project](./collaboration/overview.md), the toolchain selector is not available to guests.
+In [remote projects](./remote-development.md), you can use the toolchain selector to control the active toolchain on the SSH host.
 
 ## Why do we need toolchains?
 
 The active toolchain is used when launching language servers. Without the correct toolchain, language servers may fail to resolve dependencies, and features like "Go to Definition" or "Code Completions" may not work.
-
-The active toolchain is also relevant when launching a shell in the terminal panel: some toolchains provide "activation scripts" for shells, which make those toolchains available in the shell environment for your convenience. CodeCraft will run these activation scripts automatically when you create a new terminal.
-
-This also applies to [tasks](./tasks.md). CodeCraft runs tasks as if you opened a new terminal tab and ran the task command yourself, so task execution is also affected by the active toolchain and its activation script.
 
 ## Selecting toolchains
 

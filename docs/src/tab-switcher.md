@@ -1,15 +1,13 @@
 ---
 title: Tab Switcher
-description: "The Tab Switcher provides a quick way to navigate between open tabs in CodeCraft. It displays a list of your open tabs sorted by recent usage, making it easy to ju..."
+description: "The Tab Switcher provides a quick way to navigate between the files on the canvas and other tabs, sorted by recent usage."
 ---
 
 # Tab Switcher
 
-The Tab Switcher provides a quick way to navigate between open tabs in CodeCraft. It
-displays a list of your open tabs sorted by recent usage, making it easy to jump
-back to whatever you were just working on.
-
-![Tab Switcher with multiple panes](https://zed.dev/img/features/tab-switcher.png)
+The Tab Switcher provides a quick way to navigate between the files on the
+[canvas](./canvas.md) and the other open tabs in CodeCraft. It lists them by recent
+usage, making it easy to jump back to whatever you were just working on.
 
 ## Quick Switching
 
@@ -30,20 +28,18 @@ or {#action tab_switcher::ToggleAll} ({#kb tab_switcher::ToggleAll}).
 
 While the Tab Switcher is open, you can:
 
-- Press {#kb menu::SelectNext} to move to the next tab in the list
-- Press {#kb menu::SelectPrevious} to move to the previous tab
-- Press {#kb menu::Confirm} to confirm the selected tab and close the switcher
-- Press {#kb menu::Cancel} to close the switcher and return to the original tab from which
-  the switcher was opened
-- Press {#kb tab_switcher::CloseSelectedItem} to close the currently selected tab
+- Press {#kb menu::SelectNext} to move to the next item in the list
+- Press {#kb menu::SelectPrevious} to move to the previous item
+- Press {#kb menu::Confirm} to confirm the selected item and close the switcher
+- Press {#kb menu::Cancel} to close the switcher and return to where you were
+- Press {#kb tab_switcher::CloseSelectedItem} to close the selected file or tab
 
-As you navigate through the list, CodeCraft will update the pane's active item to
-match the selected tab.
+As you navigate through the list, CodeCraft shows the selected item.
 
 ## Action Reference
 
-| Action                                    | Description                                       |
-| ----------------------------------------- | ------------------------------------------------- |
-| {#action tab_switcher::Toggle}            | Open the Tab Switcher for the current pane        |
-| {#action tab_switcher::ToggleAll}         | Open the Tab Switcher showing tabs from all panes |
-| {#action tab_switcher::CloseSelectedItem} | Close the selected tab in the Tab Switcher        |
+| Action                                    | Description                                 |
+| ----------------------------------------- | ------------------------------------------- |
+| {#action tab_switcher::Toggle}            | Open the Tab Switcher                       |
+| {#action tab_switcher::ToggleAll}         | Open the Tab Switcher with a search field   |
+| {#action tab_switcher::CloseSelectedItem} | Close the selected item in the Tab Switcher |

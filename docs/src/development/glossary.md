@@ -79,12 +79,12 @@ h_flex()
 - `Modal`: A UI element that floats on top of the rest of the UI
 - `Picker`: A struct representing a list of items floating on top of the UI (Modal). You can select an item and confirm. What happens on select or confirm is determined by the picker's delegate. (The 'Modal' in the image below is a picker.)
 - `PickerDelegate`: A trait used to specialize behavior for a `Picker`. The `Picker` stores the `PickerDelegate` in the field delegate.
-- `Center`: The middle of the codecraft window, the center is split into multiple `Pane`s. In the codebase this is a field on the `Workspace` struct. (see image below).
-- `Pane`: An area in the `Center` where we can place items, such as an editor, multi-buffer or terminal (see image below).
-- `Panel`: An `Entity` implementing the `Panel` trait. Panels can be placed in a `Dock`. In the image below: `ProjectPanel` is in the left dock, `DebugPanel` is in the bottom dock, and `AgentPanel` is in the right dock. `Editor` does not implement `Panel`.
-- `Dock`: A UI element similar to a `Pane` that can be opened and hidden. Up to three docks can be open at once: left, right, and bottom. A dock contains one or more `Panel`s, not `Pane`s.
-
-<img width="1921" height="auto" alt="Screenshot for the Pane and Dock features" src="https://github.com/user-attachments/assets/2cb1170e-2850-450d-89bb-73622b5d07b2" />
+- `Main pane`: The `Pane` in the middle of the CodeCraft window that holds the tabs. Its first tab is always the `Canvas`.
+- `Canvas`: The uncloseable tab that shows every open file as a window on a grid. The user can pan and zoom it.
+- `CanvasWindow`: A window on the `Canvas`. It contains a `Pane` with exactly one file.
+- `Pane`: An area where we can place items, such as an editor or multi-buffer.
+- `Panel`: An `Entity` implementing the `Panel` trait. Every panel has a fixed place in a `Dock`: the `AgentPanel` is in the left dock and the `ProjectPanel` is in the right dock. `Editor` does not implement `Panel`.
+- `Dock`: A UI element at the left or right side of the window that contains one or more `Panel`s, not `Pane`s. The right dock also shows the `Minimap` of the canvas.
 
 - `Project`: One or more `Worktree`s
 - `Worktree`: Represents either local or remote files.
@@ -97,26 +97,8 @@ h_flex()
 
 ## Editor
 
-- `Editor`: The text editor type. Most editable surfaces in CodeCraft are an `Editor`, including single-line inputs. Each pane in the image above contains one or more `Editor` instances.
+- `Editor`: The text editor type. Most editable surfaces in CodeCraft are an `Editor`, including single-line inputs.
 - `Workspace`: The root of the window
 - `Entry`: A file, dir, pending dir or unloaded dir.
 - `Buffer`: The in-memory representation of a 'file' together with relevant data such as syntax trees, git status and diagnostics.
 - `pending selection`: You have mouse down and you're dragging but you have not yet released.
-
-## Collab
-
-- `Collab session`: Multiple users working in a shared `Project`
-- `Upstream client`: The codecraft client which has shared their workspace
-- `Downstream client`: The codecraft client joining a shared workspace
-
-## Debugger
-
-- `DapStore`: Is an entity that manages debugger sessions
-- `debugger::Session`: An entity that manages the lifecycle of a debug session and communication with DAPs.
-- `BreakpointStore`: Is an entity that manages breakpoint states in local and remote instances of CodeCraft
-- `DebugSession`: Manages a debug session's UI and running state
-- `RunningState`: Directly manages all the views of a debug session
-- `VariableList`: The variable and watch list view of a debug session
-- `Console`: TODO
-- `Terminal`: TODO
-- `BreakpointList`: TODO

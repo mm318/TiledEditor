@@ -7,16 +7,14 @@ description: "How CodeCraft handles multiple projects in windows, including the 
 
 CodeCraft lets you work on multiple projects in a single window. Projects appear in the threads sidebar on the left, and you can switch between them while keeping your context intact.
 
-Use **Panel Layout > Agentic** from the user menu in the title bar (or the {#action workspace::UseAgenticLayout} action) to keep the Threads Sidebar and [Agent Panel](./ai/agent-panel.md) together on the left. Use **Panel Layout > Classic** (or {#action workspace::UseClassicLayout}) to restore the editor-oriented layout.
-
 ## How Projects Open
 
 By default, when you open a folder in CodeCraft, it opens as a new project in your current window's threads sidebar rather than creating a new window. This keeps related work together and preserves your agent threads and layout.
 
-| Action             | Result                                    |
-| ------------------ | ----------------------------------------- |
-| File > Open        | Opens in current window (threads sidebar) |
-| File > Open Recent | Opens in current window (threads sidebar) |
+| Action                   | Result                                    |
+| ------------------------ | ----------------------------------------- |
+| File > Open              | Opens in current window (threads sidebar) |
+| File > Open Recent       | Opens in current window (threads sidebar) |
 | Drag folder to CodeCraft | Opens in current window (threads sidebar) |
 | `codecraft ~/project`    | Opens in current window (threads sidebar) |
 
@@ -27,7 +25,7 @@ When you have multiple projects open:
 - Click a project header to collapse or expand its threads; Cmd+click (macOS) or Ctrl+click (Linux/Windows) to switch to that project
 - Each project has its own file tree, git state, and search scope
 - Agent threads are tied to their project context
-- Your workspace layout (splits, tabs) is preserved per project
+- The windows on the [canvas](./canvas.md) and other tabs are preserved per project
 
 Think of projects in the threads sidebar like browser tabs, but for repositories.
 
@@ -94,4 +92,3 @@ This adds the folder as an additional root in your current project's file tree, 
 
 - [Threads Sidebar](./ai/parallel-agents.md#threads-sidebar): Managing threads across projects
 - [Getting Started](./getting-started.md): Essential commands and setup
-- [VS Code Migration](./migrate/vs-code.md): How CodeCraft's project model differs from VS Code

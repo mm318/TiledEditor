@@ -9,8 +9,8 @@ _**Note**: The following only applies to CodeCraft 0.152.0 and later._
 
 Multiple features in CodeCraft are affected by environment variables:
 
-- [Tasks](./tasks.md)
-- [Built-in terminal](./terminal.md)
+- Commands run by [agents](./ai/agents.md)
+- [Terminal Threads](./ai/terminal-threads.md)
 - Look-up of language servers
 - Language servers
 
@@ -31,7 +31,7 @@ $ export MY_ENV_VAR=hello
 $ codecraft .
 ```
 
-the environment variable `MY_ENV_VAR` is now available inside CodeCraft. For example, in the built-in terminal.
+the environment variable `MY_ENV_VAR` is now available inside CodeCraft. For example, in a [Terminal Thread](./ai/terminal-threads.md).
 
 Starting with CodeCraft 0.152.0, the CLI `codecraft` will _always_ pass along its environment to CodeCraft, regardless of whether a CodeCraft instance was previously running or not. Prior to CodeCraft 0.152.0 this was not the case and only the first CodeCraft instance would inherit the environment variables.
 
@@ -41,7 +41,7 @@ When CodeCraft has been launched via the macOS Dock, or a GNOME or KDE icon on L
 
 To still have a useful environment, CodeCraft spawns a login shell in the user's home directory and reads its environment. This environment is then set on the CodeCraft _process_, so all CodeCraft windows and projects inherit it.
 
-Since that can lead to problems for users who need different environment variables per project (for example with `direnv`, `asdf`, or `mise`), CodeCraft spawns another login shell when opening a project. This second shell runs in the project's directory. The environment from that shell is _not_ set on the process, because opening a new project would otherwise change the environment for all CodeCraft windows. Instead, that environment is stored and passed along when running tasks, opening terminals, or spawning language servers.
+Since that can lead to problems for users who need different environment variables per project (for example with `direnv`, `asdf`, or `mise`), CodeCraft spawns another login shell when opening a project. This second shell runs in the project's directory. The environment from that shell is _not_ set on the process, because opening a new project would otherwise change the environment for all CodeCraft windows. Instead, that environment is stored and passed along when agents run commands, when Terminal Threads open, or when language servers start.
 
 ## Where and how are environment variables used?
 
@@ -50,22 +50,13 @@ There are two sets of environment variables:
 1. Environment variables of the CodeCraft process
 2. Environment variables stored per project
 
-The variables from (1) are always used, since they are stored on the process itself and every spawned process (tasks, terminals, language servers, ...) will inherit them by default.
+The variables from (1) are always used, since they are stored on the process itself and every spawned process (agent commands, terminals, language servers, ...) will inherit them by default.
 
 The variables from (2) are used explicitly, depending on the feature.
 
-### Tasks
+### Agent commands and Terminal Threads
 
-Tasks are spawned with a combined environment. In order of precedence (low to high, with the last overwriting the first):
-
-- the CodeCraft process environment
-- if the project was opened from the CLI: the CLI environment
-- if the project was not opened from the CLI: the project environment variables obtained by running a login shell in the project's root folder
-- optional, explicitly configured environment in settings
-
-### Built-in terminal
-
-Built-in terminals, like tasks, are spawned with a combined environment. In order of precedence (low to high):
+Agent commands and Terminal Threads are spawned with a combined environment. In order of precedence (low to high, with the last overwriting the first):
 
 - the CodeCraft process environment
 - if the project was opened from the CLI: the CLI environment

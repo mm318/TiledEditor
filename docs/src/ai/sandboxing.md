@@ -20,8 +20,7 @@ sandbox?](#trust) for more details.
 - Tool permissions restrict the agent's ability to run certain tool actions in the first place
 - Once a tool action is actually running, sandboxing restricts what it can do
 
-Sandboxing applies only to CodeCraft Agent. It does not sandbox CodeCraft itself, language servers, extensions, tasks, your normal
-terminal tabs, [External Agents](./external-agents.md), or [Terminal Threads](./terminal-threads.md).
+Sandboxing applies only to CodeCraft Agent. It does not sandbox CodeCraft itself, language servers, extensions, [External Agents](./external-agents.md), or [Terminal Threads](./terminal-threads.md).
 
 ## Sandboxed Tools {#sandboxed-tools}
 
@@ -55,10 +54,10 @@ By default, sandboxed CodeCraft Agent tool actions have these restrictions:
 | Access type         | Default behavior                                                                                                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Filesystem reads    | Terminal commands can read most of the filesystem, including protected Git metadata.                                                                                                   |
-| Project writes      | Terminal commands can write inside open project directories, except for protected Git metadata and project `.codecraft` and `.agents/skills` folders.                                        |
+| Project writes      | Terminal commands can write inside open project directories, except for protected Git metadata and project `.codecraft` and `.agents/skills` folders.                                  |
 | Git metadata        | `.git` directories and linked worktree Git metadata remain readable but are not writable while sandboxed.                                                                              |
-| Project settings    | CodeCraft protects the [`.codecraft` folder](#project-settings) at the root of each open project folder. On Linux and Windows, only existing folders are protected.                                |
-| Project skills      | CodeCraft protects [`.agents/skills` folders](#project-skills) at the root of each open project folder. On Linux and Windows, only existing folders are protected.                           |
+| Project settings    | CodeCraft protects the [`.codecraft` folder](#project-settings) at the root of each open project folder. On Linux and Windows, only existing folders are protected.                    |
+| Project skills      | CodeCraft protects [`.agents/skills` folders](#project-skills) at the root of each open project folder. On Linux and Windows, only existing folders are protected.                     |
 | Temporary files     | Terminal commands receive a writable temporary location. The exact behavior differs by platform.                                                                                       |
 | Other writes        | Writes outside the default writable locations are blocked unless you approve a broader sandbox request.                                                                                |
 | Outbound networking | Network access is blocked unless you approve a host-specific or unrestricted network sandbox request.                                                                                  |
@@ -164,11 +163,11 @@ If you want to pre-approve common sandbox requests, add persistent permissions t
 
 The available options are:
 
-| Setting              | Description                                                                                                            |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `network_hosts`      | Hosts that sandboxed tools may reach without prompting. Entries can be exact hostnames or leading-`*.` wildcards.      |
-| `allow_all_hosts`    | Allow sandboxed tools to reach any host without prompting.                                                             |
-| `write_paths`        | Directory subtrees that sandboxed terminal commands may write to without prompting. Paths are absolute.                |
+| Setting              | Description                                                                                                                  |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `network_hosts`      | Hosts that sandboxed tools may reach without prompting. Entries can be exact hostnames or leading-`*.` wildcards.            |
+| `allow_all_hosts`    | Allow sandboxed tools to reach any host without prompting.                                                                   |
+| `write_paths`        | Directory subtrees that sandboxed terminal commands may write to without prompting. Paths are absolute.                      |
 | `allow_fs_write_all` | Allow writes anywhere except protected Git metadata and project `.codecraft` and `.agents/skills` folders without prompting. |
 | `allow_unsandboxed`  | Turn sandboxing off entirely for CodeCraft Agent terminal commands. The fetch tool will have no restrictions.                |
 

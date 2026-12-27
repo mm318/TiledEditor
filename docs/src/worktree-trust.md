@@ -30,8 +30,7 @@ This feature works locally and on SSH and WSL remote hosts. CodeCraft tracks tru
 Restricted Mode prevents:
 
 - Project settings (`.codecraft/settings.json`) from being parsed and applied
-- Project tasks (`.codecraft/tasks.json`, `.vscode/tasks.json`) and debug configurations (`.codecraft/debug.json`, `.vscode/launch.json`) from being applied
-- Automatic task hooks from running, including hooks defined in global tasks
+- The [`create_worktree` hook](./git.md#worktree-setup) from running, including when it is defined globally
 - Language servers from being installed and spawned
 - MCP servers from being installed and spawned
 - [Dev containers](./dev-containers.md) from being built or started, including their `initializeCommand`, which runs on the host

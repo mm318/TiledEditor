@@ -5,7 +5,7 @@ description: "Configure Ansible language support in CodeCraft, including languag
 
 # Ansible
 
-Support for Ansible in CodeCraft is provided via a community-maintained [Ansible extension](https://github.com/kartikvashistha/codecraft-ansible).
+Support for Ansible in CodeCraft is provided via a community-maintained [Ansible extension](https://github.com/kartikvashistha/zed-ansible).
 
 - Tree-sitter: [zed-industries/tree-sitter-yaml](https://github.com/zed-industries/tree-sitter-yaml)
 - Language Server: [ansible/vscode-ansible](https://github.com/ansible/vscode-ansible/tree/main/packages/ansible-language-server)

@@ -139,19 +139,6 @@ If you are using `rustup`, you can find a list of available target triples (`aar
 rustup target list --installed
 ```
 
-## LSP tasks
-
-CodeCraft provides tasks using tree-sitter, but rust-analyzer has an LSP extension method for querying file-related tasks via LSP.
-This is enabled by default and can be configured as
-
-```json [settings]
-"lsp": {
-  "rust-analyzer": {
-    "enable_lsp_tasks": true,
-  }
-}
-```
-
 ## Manual Cargo Diagnostics fetch
 
 By default, rust-analyzer has `checkOnSave: true` enabled, which causes every buffer save to trigger a `cargo check --workspace --all-targets` command.
@@ -189,7 +176,7 @@ Which would mean that every time CodeCraft saves, a `cargo check --workspace --a
 
 While that works fine on small projects, it does not scale well.
 
-The alternatives would be to use [tasks](../tasks.md), as CodeCraft already provides a `cargo check --workspace --all-targets` task and the ability to cmd/ctrl-click on the terminal output to navigate to the error, and limit or turn off the check on save feature entirely.
+The alternative is to limit or turn off the check on save feature entirely.
 
 Check on save feature is responsible for returning part of the diagnostics based on cargo check output, so turning it off will limit rust-analyzer with its own [diagnostics](https://rust-analyzer.github.io/book/diagnostics.html).
 
@@ -295,51 +282,4 @@ There's a way to get custom completion items from rust-analyzer, that will trans
     }
   }
 }
-```
-
-## Debugging
-
-CodeCraft supports debugging Rust binaries and tests out of the box with `CodeLLDB` and `GDB`. Run {#action debugger::Start} ({#kb debugger::Start}) to launch one of these preconfigured debug tasks.
-
-For more control, you can add debug configurations to `.codecraft/debug.json`. See the examples below.
-
-- [CodeLLDB configuration documentation](https://github.com/vadimcn/codelldb/blob/master/MANUAL.md#starting-a-new-debug-session)
-- [GDB configuration documentation](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Debugger-Adapter-Protocol.html)
-
-### Build binary then debug
-
-```json [debug]
-[
-  {
-    "label": "Build & Debug native binary",
-    "build": {
-      "command": "cargo",
-      "args": ["build"]
-    },
-    "program": "$CODECRAFT_WORKTREE_ROOT/target/debug/binary",
-    // sourceLanguages is required for CodeLLDB (not GDB) when using Rust
-    "sourceLanguages": ["rust"],
-    "request": "launch",
-    "adapter": "CodeLLDB"
-  }
-]
-```
-
-### Automatically locate a debug target based on build command
-
-When you use `cargo build` or `cargo test` as the build command, CodeCraft can infer the path to the output binary.
-
-```json [debug]
-[
-  {
-    "label": "Build & Debug native binary",
-    "adapter": "CodeLLDB",
-    "build": {
-      "command": "cargo",
-      "args": ["build"]
-    },
-    // sourceLanguages is required for CodeLLDB (not GDB) when using Rust
-    "sourceLanguages": ["rust"]
-  }
-]
 ```

@@ -5,8 +5,8 @@ description: "Configure Scala language support in CodeCraft, including language 
 
 # Scala
 
-Scala language support in CodeCraft is provided by the community-maintained [Scala extension](https://github.com/scalameta/metals-codecraft).
-Report issues to: [https://github.com/scalameta/metals-codecraft/issues](https://github.com/scalameta/metals-codecraft/issues)
+Scala language support in CodeCraft is provided by the community-maintained [Scala extension](https://github.com/scalameta/metals-zed).
+Report issues to: [https://github.com/scalameta/metals-zed/issues](https://github.com/scalameta/metals-zed/issues)
 
 - Tree-sitter: [tree-sitter/tree-sitter-scala](https://github.com/tree-sitter/tree-sitter-scala)
 - Language Server: [scalameta/metals](https://github.com/scalameta/metals)

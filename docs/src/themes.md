@@ -17,7 +17,7 @@ Navigating through the theme list by moving up and down will change the theme in
 
 You can find hundreds of different theme options in CodeCraft's extensions store, which you can access via the command palette with {#action codecraft::Extensions} or the [CodeCraft website](https://zed.dev/extensions?filter=themes).
 
-Many popular themes have been ported to CodeCraft, and if you're struggling to choose one, visit [codecraft-themes.com](https://codecraft-themes.com), a third-party gallery with visible previews for many of them.
+Many popular themes have been ported to CodeCraft, and if you're struggling to choose one, visit [zed-themes.com](https://zed-themes.com), a third-party gallery with visible previews for many of them.
 
 ## Build Your Theme
 

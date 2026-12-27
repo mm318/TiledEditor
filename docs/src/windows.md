@@ -1,23 +1,15 @@
 ---
 title: CodeCraft on Windows
-description: "Get the latest stable builds via the download page. If you want to download our preview build, you can find it on its [releases p..."
+description: "Install CodeCraft on Windows and fix common problems."
 ---
 
 # CodeCraft on Windows
 
+The Windows code is inherited from Zed. CodeCraft itself is developed on Linux and untested on Windows.
+
 ## Installing CodeCraft
 
-Get the latest stable builds via [the download page](https://zed.dev/download). If you want to download our preview build, you can find it on its [releases page](https://zed.dev/releases/preview). After the first manual installation, CodeCraft will periodically check for install updates.
-
-You can also build codecraft from source, see [these docs](https://zed.dev/docs/development/windows) for instructions.
-
-### Package managers
-
-Additionally, you can install CodeCraft using winget:
-
-```sh
-winget install -e --id CodeCraft.CodeCraft
-```
+CodeCraft has no published builds, so you build it from source. See [Building CodeCraft for Windows](./development/windows.md).
 
 ## Uninstall
 

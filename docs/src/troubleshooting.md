@@ -17,7 +17,6 @@ When reporting issues or seeking help, it's useful to know your CodeCraft versio
 
 - {#action codecraft::About}: Find your CodeCraft version number
 - {#action codecraft::CopySystemSpecsIntoClipboard}: Populate your clipboard with CodeCraft version number, operating system version, and hardware specs
-- {#action codecraft::CopyInstalledExtensionsIntoClipboard}: Populate your clipboard with a list of your installed extensions and versions
 
 ## CodeCraft Log
 
@@ -31,10 +30,10 @@ You'll find the CodeCraft log in the respective location on each operating syste
 - Windows: `C:\Users\YOU\AppData\Local\CodeCraft\logs\CodeCraft.log`
 - Linux: `~/.local/share/codecraft/logs/CodeCraft.log` or `$XDG_DATA_HOME`
 
-> **Note:** In some cases, it might be useful to monitor the log live, such as when [developing a CodeCraft extension](https://zed.dev/docs/extensions/developing-extensions).
+> **Note:** In some cases, it might be useful to monitor the log live, such as when [developing a CodeCraft extension](./extensions/developing-extensions.md).
 > Example: `tail -f ~/Library/Logs/CodeCraft/CodeCraft.log`
 
-The log may contain enough context to help you debug the issue yourself, or you may find specific errors that are useful when filing a [GitHub issue](https://github.com/zed-industries/zed/issues/new/choose) or when talking to CodeCraft staff in our [Discord server](https://zed.dev/community-links#forums-and-discussions).
+The log may contain enough context to help you debug the issue yourself.
 
 ## Performance Issues (Profiling)
 
@@ -63,7 +62,7 @@ Xcode Instruments (which comes bundled with your [Xcode](https://apps.apple.com/
 
 ## Startup and Workspace Issues
 
-CodeCraft creates local SQLite databases to persist data relating to its workspace and your projects. These databases store, for instance, the tabs and panes you have open in a project, the scroll position of each open file, the list of all projects you've opened (for the recent projects modal picker), etc. You can find and explore these databases in the following locations:
+CodeCraft creates local SQLite databases to persist data relating to its workspace and your projects. These databases store, for instance, the canvas windows and tabs you have open in a project, the scroll position of each open file, the list of all projects you've opened (for the recent projects modal picker), etc. You can find and explore these databases in the following locations:
 
 - macOS: `~/Library/Application Support/CodeCraft/db`
 - Linux and FreeBSD: `~/.local/share/codecraft/db` (or within `XDG_DATA_HOME` or `FLATPAK_XDG_DATA_HOME`)

@@ -11,7 +11,7 @@ Use [Terminal Threads](./terminal-threads.md) instead when you want to run a CLI
 
 External Agents run through their own process and provider relationship. Billing, legal terms, retention, and data handling are between you and the agent provider. CodeCraft does not charge for External Agents.
 
-For CodeCraft-hosted models and CodeCraft-managed AI features, see [AI Privacy](./privacy-and-security.md) and [Feedback and Training Data](./ai-improvement.md).
+See [AI Privacy](./privacy-and-security.md) for how requests travel.
 
 ## Install from the ACP Registry {#registry}
 
@@ -39,8 +39,6 @@ Common External Agents include:
 - Pi Coding Agent
 
 This list is curated, not exhaustive. Open the ACP Registry in CodeCraft for the current list of available agents.
-
-For company-specific setup paths, including Claude, Codex, Gemini, OpenCode, Copilot, Cursor, Pi, and Poolside, see [AI by Company](./by-company.md).
 
 ## Claude Agent {#claude-agent}
 
@@ -76,7 +74,7 @@ Install OpenCode from the [ACP Registry](#registry), then start an OpenCode thre
 
 Use Copilot External Agents where available when you want Copilot running as an ACP-integrated External Agent in CodeCraft.
 
-Copilot agent auth is owned by the Copilot integration. To use Copilot Chat models in CodeCraft Agent or Copilot for edit prediction, see [Use an Existing Subscription](./use-an-existing-subscription.md#github-copilot).
+Copilot agent auth is owned by the Copilot integration. To use Copilot Chat models in CodeCraft Agent, see [Use an Existing Subscription](./use-an-existing-subscription.md#github-copilot).
 
 ## Cursor {#cursor}
 
@@ -118,7 +116,7 @@ To configure it manually, install the [Poolside Agent CLI](https://github.com/po
 }
 ```
 
-See [Poolside's CodeCraft documentation](https://docs.poolside.ai/tools/codecraft) for more setup details.
+See [Poolside's Zed documentation](https://docs.poolside.ai/tools/zed) for more setup details.
 
 ## Start an External Agent Thread {#start-thread}
 
@@ -130,16 +128,16 @@ You can also create keybindings for specific agents with {#action agent::NewExte
 
 External Agents run as separate processes that communicate with CodeCraft over ACP. This creates a boundary between CodeCraft configuration and agent-native configuration.
 
-| Capability                                | Behavior in External Agent threads                                                         |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Model/provider config                     | Usually owned by the External Agent                                                        |
-| Auth/API keys/subscriptions               | Usually owned by the External Agent                                                        |
-| [CodeCraft Agent profiles](./agent-profiles.md) | Do not apply unless the integration says otherwise                                         |
+| Capability                                      | Behavior in External Agent threads                                                               |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Model/provider config                           | Usually owned by the External Agent                                                              |
+| Auth/API keys/subscriptions                     | Usually owned by the External Agent                                                              |
+| [CodeCraft Agent profiles](./agent-profiles.md) | Do not apply unless the integration says otherwise                                               |
 | CodeCraft Skills                                | Do not apply as CodeCraft Skills                                                                 |
-| Native agent skills/instructions          | Depends on the agent                                                                       |
-| CodeCraft MCP servers                           | May be forwarded over ACP                                                                  |
-| Native MCP config                         | May also be read by the agent                                                              |
-| Tool permissions                          | CodeCraft ACP/tool forwarding permissions may apply; native tool permissions depend on the agent |
+| Native agent skills/instructions                | Depends on the agent                                                                             |
+| CodeCraft MCP servers                           | May be forwarded over ACP                                                                        |
+| Native MCP config                               | May also be read by the agent                                                                    |
+| Tool permissions                                | CodeCraft ACP/tool forwarding permissions may apply; native tool permissions depend on the agent |
 
 For CodeCraft's native agent configuration, see [CodeCraft Agent](./codecraft-agent.md).
 

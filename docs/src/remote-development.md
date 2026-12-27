@@ -5,10 +5,7 @@ description: Use remote development in CodeCraft to edit code over SSH with loca
 
 # Remote Development
 
-Remote Development lets you edit code on a remote server while running CodeCraft locally. The UI stays responsive because it runs on your machine, while language servers, tasks, and terminals run on the server.
-
-For day-to-day workflows, pair remote development with [Tasks](./tasks.md),
-[Terminal](./terminal.md), and [Debugger](./debugger.md).
+Remote Development lets you edit code on a remote server while running CodeCraft locally. The UI stays responsive because it runs on your machine, while language servers and the commands agents run stay on the server.
 
 ## Overview
 
@@ -18,14 +15,12 @@ Remote development requires two computers, your local machine that runs the Code
 
 On your local machine, CodeCraft runs its UI, talks to language models, uses Tree-sitter to parse and syntax-highlight code, and stores unsaved changes and recent projects. The source code, language servers, tasks, and the terminal all run on the remote server. [AI features](./ai/overview.md) work in remote sessions, including the Agent Panel.
 
-> **Note:** The original version of remote development sent traffic via CodeCraft's servers. As of CodeCraft v0.157 you can no longer use that mode.
-
 ## Setup
 
-1. Download and install the latest [CodeCraft](https://zed.dev/releases). You need at least CodeCraft v0.159.
+1. [Install CodeCraft](./installation.md).
 1. Use {#kb projects::OpenRemote} to open the "Remote Projects" dialog.
 1. Click "Connect New Server" and enter the command you use to SSH into the server. See [Supported SSH options](#supported-ssh-options) for options you can pass.
-1. Your local machine will attempt to connect to the remote server using the `ssh` binary on your path. Assuming the connection is successful, CodeCraft will download the server on the remote host and start it.
+1. Your local machine will attempt to connect to the remote server using the `ssh` binary on your path. Assuming the connection is successful, CodeCraft will copy its server to the remote host and start it.
 1. Once the CodeCraft server is running, you will be prompted to choose a path to open on the remote server.
    > **Note:** CodeCraft does not currently handle opening very large directories (for example, `/` or `~` that may have >100,000 files) very well. We are working on improving this, but suggest in the meantime opening only specific projects, or subfolders of very large mono-repos.
 
@@ -179,12 +174,6 @@ When opening a remote project there are three relevant settings locations:
 Both the local CodeCraft and the server CodeCraft read supported project settings. CodeCraft forwards
 your local user settings to the server, where server settings override them.
 
-Git auto-fetch runs on the server and sends updated branch information to your
-local CodeCraft window. Enable `git.auto_fetch` in your user settings or the server's
-settings. Git settings are not read from project `.codecraft/settings.json` files. See
-[Auto Fetch](./reference/all-settings.md#auto-fetch) for configuration and credential
-requirements.
-
 Which settings file you should use depends on the kind of setting you want to make:
 
 - Project settings should be used for things that affect the project: indentation settings, which formatter / language server to use, etc.
@@ -283,8 +272,6 @@ Note that we deliberately disallow some options (for example `-t` or `-T`) that 
 
 ## See also
 
-- [Running & Testing](./running-testing.md): Run tasks, terminal commands, and
-  debugger sessions while you work remotely.
 - [Git Worktrees](./git.md#git-worktrees): Create and switch between linked
   Git worktrees. CodeCraft supports the worktree picker in remote projects when the
   remote connection is active.

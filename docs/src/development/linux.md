@@ -7,7 +7,7 @@ description: "Guide to building codecraft for linux for CodeCraft development."
 
 ## Repository
 
-Clone the [CodeCraft repository](https://github.com/zed-industries/zed).
+Get a copy of the CodeCraft source. The commands on this page run in its root directory.
 
 ## Dependencies
 
@@ -70,18 +70,13 @@ CodeCraft has two main binaries:
 - If you are going to provide a `.desktop` file you can find a template in `crates/codecraft/resources/codecraft.desktop.in`, and use `envsubst` to populate it with the values required. This file should also be renamed to `$APP_ID.desktop` so that the file [follows the FreeDesktop standards](https://github.com/zed-industries/zed/issues/12707#issuecomment-2168742761). You should also make this desktop file executable (`chmod 755`).
 - You will need to ensure that the necessary libraries are installed. You can get the current list by [inspecting the built binary](https://github.com/zed-industries/zed/blob/935cf542aebf55122ce6ed1c91d0fe8711970c82/script/bundle-linux#L65-L67) on your system.
 - For an example of a complete build script, see [script/bundle-linux](https://github.com/zed-industries/zed/blob/935cf542aebf55122ce6ed1c91d0fe8711970c82/script/bundle-linux).
-- You can disable CodeCraft's auto updates and provide instructions for users who try to update CodeCraft manually by building (or running) CodeCraft with the environment variable `CODECRAFT_UPDATE_EXPLANATION`. For example: `CODECRAFT_UPDATE_EXPLANATION="Please use flatpak to update codecraft."`.
-- Make sure to update the contents of the `crates/codecraft/RELEASE_CHANNEL` file to 'nightly', 'preview', or 'stable', with no newline. This will cause CodeCraft to use the credentials manager to remember a user's login.
+- Make sure to update the contents of the `crates/codecraft/RELEASE_CHANNEL` file to 'nightly', 'preview', or 'stable', with no newline. This will cause CodeCraft to use the credentials manager to remember a user's provider API keys.
 
 ### Other things to note
 
-CodeCraft moves quickly, and distribution maintainers often have different constraints and priorities. The points below describe current trade-offs:
-
-- CodeCraft is a fast-moving project. We typically publish 2-3 builds per week to address reported issues and ship larger changes.
-- There are a couple of other `codecraft` binaries that may be present on Linux systems ([1](https://openzfs.github.io/openzfs-docs/man/v2.2/8/codecraft.8.html), [2](https://codecraft.brimdata.io/docs/commands/codecraft)). If you want to rename our CLI binary because of these issues, we suggest `zedit`, `zeditor`, or `codecraft-cli`.
 - CodeCraft automatically installs versions of common developer tools, similar to rustup/rbenv/pyenv. This behavior is discussed [here](https://github.com/zed-industries/zed/issues/12589).
 - Users can install extensions locally and from [zed-industries/extensions](https://github.com/zed-industries/extensions). Extensions may install additional tools such as language servers. Planned safety improvements are tracked [here](https://github.com/zed-industries/zed/issues/12358).
-- CodeCraft connects to several online services by default (AI, telemetry, collaboration). AI and our telemetry can be disabled by your users with their codecraft settings or by patching our [default settings file](https://github.com/zed-industries/zed/blob/main/assets/settings/default.json).
+- CodeCraft connects to online services for the extension store, language server downloads, and the AI providers a user configures. It sends no telemetry.
 - Because of the points above, CodeCraft currently does not work well with sandboxes. See [this discussion](https://github.com/zed-industries/zed/pull/12006#issuecomment-2130421220).
 
 ## Flatpak
@@ -137,17 +132,11 @@ Use this when CodeCraft is using a lot of CPU. It is not useful for hangs.
 - Get build info:
   Run codecraft again and type {#action codecraft::About} in the command pallet to get the exact commit.
 
-The `perf.data` file can be sent to CodeCraft together with the exact commit.
-
 ### Later
 
-This can be done by CodeCraft staff.
+`script/bundle-linux` strips the binaries it packages, but leaves the symbols in `codecraft.dbg` in the target directory. If you still have that file, continue with the `perf buildid-cache` step below. Stripping preserves the build ID, so the file matches `perf.data`.
 
-Released Linux binaries are stripped, but the unstripped binary for every release is archived in Sentry (uploaded by `script/bundle-linux`).
-Download it from the Sentry project's Debug Files page (search by the release version or the binary's build id), then continue with the `perf buildid-cache` step below.
-Stripping preserves the build id, so the downloaded binary matches the user's `perf.data`.
-
-Alternatively, rebuild the binary with symbols:
+Otherwise, rebuild the binary with symbols:
 
 - Check out the commit found previously and modify `Cargo.toml`.
   Apply the following diff, then make a release build.

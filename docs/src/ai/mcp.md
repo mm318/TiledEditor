@@ -18,11 +18,11 @@ CodeCraft also handles the `notifications/tools/list_changed` notification from 
 
 ## Agent Path Support {#agent-path-support}
 
-| Agent path                                | MCP behavior                                                                            |
-| ----------------------------------------- | --------------------------------------------------------------------------------------- |
-| [CodeCraft Agent](./codecraft-agent.md)               | Uses CodeCraft-configured MCP servers directly                                                |
+| Agent path                                | MCP behavior                                                                                  |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [CodeCraft Agent](./codecraft-agent.md)   | Uses CodeCraft-configured MCP servers directly                                                |
 | [External Agents](./external-agents.md)   | CodeCraft can forward configured MCP servers over ACP; agents may also read native MCP config |
-| [Terminal Threads](./terminal-threads.md) | Native CLIs/TUIs read their own MCP configuration                                       |
+| [Terminal Threads](./terminal-threads.md) | Native CLIs/TUIs read their own MCP configuration                                             |
 
 ## Installing MCP Servers
 
@@ -44,7 +44,7 @@ Popular servers available as an extension include:
 - [Puppeteer](https://zed.dev/extensions/mcp-server-puppeteer)
 - [Gem](https://zed.dev/extensions/gem)
 - [Brave Search](https://zed.dev/extensions/mcp-server-brave-search)
-- [Prisma](https://github.com/aqrln/prisma-mcp-codecraft)
+- [Prisma](https://github.com/aqrln/prisma-mcp-zed)
 - [Framelink Figma](https://zed.dev/extensions/mcp-server-figma)
 - [Resend](https://zed.dev/extensions/mcp-server-resend)
 
@@ -98,7 +98,7 @@ Mentioning the MCP server by name can help the model pick tools from that server
 
 However, if you want to _ensure_ a given MCP server will be used, you can create [a custom profile](./agent-profiles.md) where all built-in tools (or the ones that could cause conflicts with the server's tools) are turned off and only the tools coming from the MCP server are turned on.
 
-As an example, [the Dagger team suggests](https://container-use.com/agent-integrations#codecraft) doing that with their [Container Use MCP server](https://zed.dev/extensions/mcp-server-container-use):
+As an example, [the Dagger team suggests](https://container-use.com/agent-integrations#zed) doing that with their [Container Use MCP server](https://zed.dev/extensions/mcp-server-container-use):
 
 ```json [settings]
 "agent": {
