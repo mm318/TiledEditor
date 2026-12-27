@@ -31,7 +31,6 @@ members = [
     "crates/component_preview",
     "crates/context_server",
     "crates/copilot_chat",
-    "crates/crashes",
     "crates/credentials_provider",
     "crates/db",
     "crates/deepseek",
@@ -55,7 +54,6 @@ members = [
     "crates/extensions_ui",
     "crates/feature_flags",
     "crates/feature_flags_macros",
-    "crates/feedback",
     "crates/file_content",
     "crates/file_finder",
     "crates/file_icons",
@@ -71,7 +69,6 @@ members = [
     "crates/google_ai",
     "crates/gpui_tokio",
     "crates/grammars",
-    "crates/hang_telemetry",
     "crates/html_to_markdown",
     "crates/http_client_tls",
     "crates/http_proxy",
@@ -170,8 +167,6 @@ members = [
     "crates/tab_switcher",
     "crates/tabular_data_preview",
     "crates/task",
-    "crates/telemetry",
-    "crates/telemetry_events",
     "crates/terminal",
     "crates/terminal_view",
     "crates/text",
@@ -269,7 +264,6 @@ component_preview = { path = "crates/component_preview" }
 context_server = { path = "crates/context_server" }
 copilot_chat = { path = "crates/copilot_chat" }
 copilot_ui = { path = "crates/copilot_ui" }
-crashes = { path = "crates/crashes" }
 crates_io_client = { path = "tooling/crates_io_client" }
 credentials_provider = { path = "crates/credentials_provider" }
 db = { path = "crates/db" }
@@ -287,7 +281,6 @@ extension_suggest = { path = "crates/extension_suggest" }
 extensions_ui = { path = "crates/extensions_ui" }
 feature_flags = { path = "crates/feature_flags" }
 feature_flags_macros = { path = "crates/feature_flags_macros" }
-feedback = { path = "crates/feedback" }
 file_content = { path = "crates/file_content" }
 file_finder = { path = "crates/file_finder" }
 file_icons = { path = "crates/file_icons" }
@@ -302,7 +295,6 @@ go_to_line = { path = "crates/go_to_line" }
 google_ai = { path = "crates/google_ai" }
 gpui_tokio = { path = "crates/gpui_tokio" }
 grammars = { path = "crates/grammars" }
-hang_telemetry = { path = "crates/hang_telemetry" }
 html_to_markdown = { path = "crates/html_to_markdown" }
 http_client_tls = { path = "crates/http_client_tls" }
 http_proxy = { path = "crates/http_proxy" }
@@ -400,8 +392,6 @@ system_specs = { path = "crates/system_specs" }
 tab_switcher = { path = "crates/tab_switcher" }
 tabular_data_preview = { path = "crates/tabular_data_preview"}
 task = { path = "crates/task" }
-telemetry = { path = "crates/telemetry" }
-telemetry_events = { path = "crates/telemetry_events" }
 terminal = { path = "crates/terminal" }
 terminal_view = { path = "crates/terminal_view" }
 text = { path = "crates/text" }
@@ -473,7 +463,6 @@ async-fs = "2.1"
 async-io = "2.6.0"
 async-lock = { version = "3.4", default-features = false }
 async-pipe = { git = "https://github.com/zed-industries/async-pipe-rs", rev = "82d00a04211cf4e1236029aa03e6b6ce2a74c553" }
-async-process = "2.5.0"
 async-recursion = "1.0.0"
 async-tar = "0.7"
 async-task = "4.8.0"
@@ -520,7 +509,6 @@ core-foundation = "0.10"
 core-foundation-sys = "0.8.6"
 core-services = "1"
 cpal = "0.18.2"
-crash-handler = "0.8"
 criterion = { version = "0.8.2", features = ["html_reports"] }
 ctor = "1.0.12"
 derive_more = { version = "2.1", features = ["deref", "deref_mut", "from_str"] }
@@ -592,7 +580,6 @@ markup5ever_rcdom = "0.39"
 mdbook = { version = "=0.4.40", default-features = false, features = ["search"] }
 merman = { version = "=0.12.2", default-features = false }
 mime = "0.3.17"
-minidumper = "0.11"
 moka = { version = "0.12.10", features = ["sync"] }
 nbformat = "3.0.0"
 nix = "0.30"
@@ -806,8 +793,6 @@ notify-types = { git = "https://github.com/zed-industries/notify", rev = "d842f1
 # Avoid panicking when a failed EGL call reports EGL_SUCCESS.
 # https://github.com/timothee-haudebourg/khronos-egl/pull/37
 khronos-egl = { git = "https://github.com/zed-industries/khronos-egl", rev = "42214b36347b108fd9630ca6254b96dde59e04fe" }
-# Includes https://github.com/rust-minidump/minidump-writer/pull/249 to fix crashes on `cmd-q` (https://github.com/zed-industries/zed/issues/57664)
-crash-context = { git = "https://github.com/rust-minidump/minidump-writer", rev = "911b04e09b79b736cc15cbe712e83e2d3f348bb9" }
 
 [profile.dev]
 split-debuginfo = "unpacked"
@@ -851,7 +836,6 @@ wasmtime = { opt-level = 3 }
 cranelift-codegen = { opt-level = 3 }
 wasmtime-environ = { opt-level = 3 }
 wasmtime-internal-cranelift = { opt-level = 3 }
-minidumper = { opt-level = 3 }
 serde_json = { opt-level = 3 }
 # Build single-source-file crates with cg=1 as it helps make `cargo build` of a whole workspace a bit faster
 activity_indicator = { codegen-units = 1 }
@@ -884,7 +868,6 @@ session = { codegen-units = 1 }
 sidebar = { codegen-units = 1 }
 snippet = { codegen-units = 1 }
 snippets_ui = { codegen-units = 1 }
-telemetry_events = { codegen-units = 1 }
 theme_selector = { codegen-units = 1 }
 time_format = { codegen-units = 1 }
 ui_input = { codegen-units = 1 }

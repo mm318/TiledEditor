@@ -164,10 +164,7 @@ where
         window: &mut Window,
         callback: impl Fn(&mut V, &mut Window, &mut Context<V>) + Send + Sync + 'static,
     ) {
-        if self
-            .try_global::<FeatureFlagStore>()
-            .is_some_and(|f| f.has_flag::<T>(self))
-        {
+        if self.has_flag::<T>() {
             self.defer_in(window, move |view, window, cx| {
                 callback(view, window, cx);
             });
@@ -177,8 +174,7 @@ where
         let inner = self.observe_global_in::<FeatureFlagStore>(window, {
             let subscription = subscription.clone();
             move |v, window, cx| {
-                let has_flag = cx.global::<FeatureFlagStore>().has_flag::<T>(cx);
-                if has_flag {
+                if cx.has_flag::<T>() {
                     callback(v, window, cx);
                     subscription.take();
                 }
@@ -198,15 +194,12 @@ pub trait FeatureFlagAppExt {
 
 impl FeatureFlagAppExt for App {
     fn has_flag<T: FeatureFlag>(&self) -> bool {
-        self.try_global::<FeatureFlagStore>()
-            .map(|store| store.has_flag::<T>(self))
-            .unwrap_or_else(|| FeatureFlagStore::has_flag_default::<T>())
+        FeatureFlagStore::try_flag_value::<T>(self)
+            .is_some_and(|value| value == T::Value::on_variant())
     }
 
     fn flag_value<T: FeatureFlag>(&self) -> T::Value {
-        self.try_global::<FeatureFlagStore>()
-            .and_then(|store| store.try_flag_value::<T>(self))
-            .unwrap_or_default()
+        FeatureFlagStore::try_flag_value::<T>(self).unwrap_or_default()
     }
 
     fn observe_flag<T: FeatureFlag, F>(&mut self, mut callback: F) -> Subscription

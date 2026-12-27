@@ -14,7 +14,7 @@ pub mod subagents;
 mod submission;
 mod terminal;
 pub use ::terminal::HeadlessTerminal;
-use action_log::{ActionLog, ActionLogTelemetry};
+use action_log::ActionLog;
 use agent_client_protocol::{
     schema::{MaybeUndefined, ProtocolVersion},
     v1::schema as acp_v1,
@@ -4062,15 +4062,6 @@ impl StreamingTextBuffer {
     }
 }
 
-impl From<&AcpThread> for ActionLogTelemetry {
-    fn from(value: &AcpThread) -> Self {
-        Self {
-            agent_telemetry_id: value.connection().telemetry_id(),
-            session_id: value.session_id().0.clone(),
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ReportedTokenUsage {
     activity_generation: u64,
@@ -6720,30 +6711,7 @@ impl AcpThread {
         cx: &mut Context<Self>,
     ) -> Result<(), acp_v1::Error> {
         let status = ToolCallStatus::from_reported(tool_status_from_v1(tool_call.status).as_ref());
-        if let Some(status) = status {
-            self.report_tool_call_completed(status);
-        }
         self.upsert_tool_call_inner(tool_call.into(), status, cx)
-    }
-
-    fn report_tool_call_completed(&self, status: ToolCallStatus) {
-        let agent_telemetry_id = self.connection().telemetry_id();
-        let session = self.session_id();
-        let parent_session_id = self.parent_session_id();
-        if let ToolCallStatus::Completed | ToolCallStatus::Failed = status {
-            let status = if matches!(status, ToolCallStatus::Completed) {
-                "completed"
-            } else {
-                "failed"
-            };
-            telemetry::event!(
-                "Agent Tool Call Completed",
-                agent_telemetry_id,
-                session,
-                parent_session_id,
-                status
-            );
-        }
     }
 
     fn upsert_tool_call_inner(
@@ -6861,9 +6829,6 @@ impl AcpThread {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let locations_changed = !patch.locations.is_undefined();
-        if let Some(status) = ToolCallStatus::from_reported(patch.status.value()) {
-            self.report_tool_call_completed(status);
-        }
         let languages = self.project.read(cx).languages().clone();
         let terminals = ToolTerminalResolver {
             terminals: &self.terminals,
@@ -8506,7 +8471,6 @@ impl AcpThread {
         };
 
         self.flush_streaming_text(cx);
-        let telemetry = ActionLogTelemetry::from(&*self);
         cx.spawn(async move |this, cx| {
             cx.update(|cx| truncate.run(client_id.clone(), cx)).await?;
             this.update(cx, |this, cx| {
@@ -8514,9 +8478,8 @@ impl AcpThread {
                 if let Some((ix, _)) = this.user_message_mut(&client_id) {
                     this.rewind_entries(ix, cx);
                 }
-                this.action_log().update(cx, |action_log, cx| {
-                    action_log.reject_all_edits(Some(telemetry), cx)
-                })
+                this.action_log()
+                    .update(cx, |action_log, cx| action_log.reject_all_edits(cx))
             })?
             .await;
             Ok(())
@@ -22463,10 +22426,6 @@ mod tests {
     impl AgentConnection for FakeAgentConnection {
         fn agent_id(&self) -> AgentId {
             AgentId::new("fake")
-        }
-
-        fn telemetry_id(&self) -> SharedString {
-            "fake".into()
         }
 
         fn auth_methods(&self) -> &[acp_v2::AuthMethod] {

@@ -235,7 +235,6 @@ impl AnthropicCompatibleLanguageModelProvider {
                 LanguageModelName::from(model.display_name.clone()),
                 self.id.clone(),
                 self.name.clone(),
-                format!("anthropic/{}", model.id),
                 model.max_input_tokens,
             )
         }

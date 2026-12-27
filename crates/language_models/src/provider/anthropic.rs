@@ -1072,7 +1072,6 @@ fn language_model(model: &anthropic::Model) -> LanguageModel {
             LanguageModelName::from(model.display_name.clone()),
             PROVIDER_ID,
             PROVIDER_NAME,
-            format!("anthropic/{}", model.id),
             model.max_input_tokens,
         )
     }

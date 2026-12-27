@@ -282,37 +282,13 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
             name: "Help".into(),
             disabled: false,
             items: vec![
-                MenuItem::action("View Telemetry", codecraft_actions::OpenTelemetryLog),
                 MenuItem::action("View Dependency Licenses", codecraft_actions::OpenLicenses),
                 MenuItem::action("Show Welcome", onboarding::ShowWelcome),
-                MenuItem::separator(),
-                MenuItem::action(
-                    "File Bug Report...",
-                    codecraft_actions::feedback::FileBugReport,
-                ),
-                MenuItem::action(
-                    "Request Feature...",
-                    codecraft_actions::feedback::RequestFeature,
-                ),
-                MenuItem::action("Email Us...", codecraft_actions::feedback::EmailCodecraft),
                 MenuItem::separator(),
                 MenuItem::action(
                     "Documentation",
                     super::OpenBrowser {
                         url: "https://zed.dev/docs".into(),
-                    },
-                ),
-                MenuItem::action("CodeCraft Repository", feedback::OpenCodecraftRepo),
-                MenuItem::action(
-                    "CodeCraft Twitter",
-                    super::OpenBrowser {
-                        url: "https://twitter.com/zeddotdev".into(),
-                    },
-                ),
-                MenuItem::action(
-                    "Join the Team",
-                    super::OpenBrowser {
-                        url: "https://zed.dev/jobs".into(),
                     },
                 ),
             ],

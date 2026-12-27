@@ -61,8 +61,6 @@ actions!(
         OpenDocs,
         /// Views open source licenses.
         OpenLicenses,
-        /// Opens the telemetry log.
-        OpenTelemetryLog,
         /// Opens the performance profiler.
         OpenPerformanceProfiler,
         /// Opens the onboarding view.
@@ -380,22 +378,6 @@ pub mod project_panel {
             Toggle,
             /// Toggles focus on the project panel.
             ToggleFocus
-        ]
-    );
-}
-
-pub mod feedback {
-    use gpui::actions;
-
-    actions!(
-        feedback,
-        [
-            /// Opens email client to send feedback to CodeCraft support.
-            EmailCodecraft,
-            /// Opens the bug report form.
-            FileBugReport,
-            /// Opens the feature request form.
-            RequestFeature
         ]
     );
 }

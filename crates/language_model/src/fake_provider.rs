@@ -162,7 +162,6 @@ impl FakeLanguageModelProvider {
                         LanguageModelName::from(id.to_string()),
                         self.id.clone(),
                         self.name.clone(),
-                        "fake",
                         1_000_000,
                     )
                 });

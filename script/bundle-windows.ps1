@@ -20,7 +20,7 @@ $buildSuccess = $false
 $canCodeSign = $false
 $prebuilt = $PrebuiltDev -or $PrebuiltRelease -or $Rehearsal
 if ($Rehearsal -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
-    $env:AZURE_CLIENT_SECRET -or $env:SENTRY_AUTH_TOKEN)) {
+    $env:AZURE_CLIENT_SECRET)) {
     throw 'Rehearsals require a disposable hosted runner without release credentials'
 }
 
@@ -64,7 +64,7 @@ if ($Help) {
     Write-Output "  -Architecture, -a Which architecture to build (x86_64 or aarch64)"
     Write-Output "  -Install, -i      Run the installer after building."
     Write-Output "  -PrebuiltDev      Package unsigned, prebuilt CodeCraft Dev binaries."
-    Write-Output "  -PrebuiltRelease  Package trusted release binaries with Azure signing and Sentry."
+    Write-Output "  -PrebuiltRelease  Package trusted release binaries with Azure signing."
     Write-Output "  -Shadow           Use the separate opt-in Nightly installer name."
     Write-Output "  -Rehearsal        Test-sign only the Explorer package; never publish symbols."
     Write-Output "  -Help, -h         Show this help message."
@@ -231,33 +231,6 @@ function ZipCodecraftAndItsFriendsDebug {
     Compress-Archive -Path $items -DestinationPath ".\$CargoOutDir\codecraft-$env:RELEASE_VERSION-$env:CODECRAFT_RELEASE_CHANNEL.dbg.zip" -Force
 }
 
-
-function UploadToSentry {
-    if (-not (Get-Command "sentry-cli" -ErrorAction SilentlyContinue)) {
-        Write-Output "sentry-cli not found. skipping sentry upload."
-        Write-Output "install with: 'winget install -e --id=Sentry.sentry-cli'"
-        return
-    }
-    if ([string]::IsNullOrWhiteSpace($env:SENTRY_AUTH_TOKEN)) {
-        Write-Output "missing SENTRY_AUTH_TOKEN. skipping sentry upload."
-        return
-    }
-    Write-Output "Uploading codecraft debug symbols to sentry..."
-    for ($i = 1; $i -le 3; $i++) {
-        try {
-            sentry-cli debug-files upload --include-sources --wait -p codecraft -o codecraft-dev $CargoOutDir
-            break
-        }
-        catch {
-            Write-Output "Sentry upload attempt $i failed: $_"
-            if ($i -eq 3) {
-                Write-Output "All sentry upload attempts failed"
-                throw
-            }
-            Start-Sleep -Seconds 2
-        }
-    }
-}
 
 function MakeAppx {
     New-Item -Path "$innoDir\make_appx" -ItemType Directory -Force
@@ -433,9 +406,8 @@ $debugStoreKey = "$env:CODECRAFT_RELEASE_CHANNEL/codecraft-$env:RELEASE_VERSION-
 
 if (-not $PrebuiltDev -and -not $Rehearsal) {
     CheckEnvironmentVariables
-    if ($PrebuiltRelease -and (!$canCodeSign -or [string]::IsNullOrWhiteSpace($env:SENTRY_AUTH_TOKEN) -or
-        !(Get-Command sentry-cli -ErrorAction SilentlyContinue) -or !(Get-Command Invoke-TrustedSigning -ErrorAction SilentlyContinue))) {
-        throw 'Prebuilt releases require Azure signing and Sentry credentials and tools'
+    if ($PrebuiltRelease -and (!$canCodeSign -or !(Get-Command Invoke-TrustedSigning -ErrorAction SilentlyContinue))) {
+        throw 'Prebuilt releases require Azure signing credentials and tools'
     }
     if ($PrebuiltRelease) {
         Assert-ReleaseSource
@@ -469,9 +441,6 @@ BuildInstaller
 if ($PrebuiltRelease) {
     if (!$buildSuccess) { throw 'Release installer assembly failed' }
     Assert-ReleaseSignature "$env:CODECRAFT_WORKSPACE\target\$appSetupName.exe"
-}
-if($env:CI -and -not $PrebuiltDev -and -not $Rehearsal) {
-    UploadToSentry
 }
 
 if ($buildSuccess) {

@@ -463,7 +463,6 @@ fn language_model(model: &AvailableModel) -> LanguageModel {
             ),
             PROVIDER_ID,
             PROVIDER_NAME,
-            format!("vercel_ai_gateway/{}", model.name),
             model.max_tokens,
         )
     }

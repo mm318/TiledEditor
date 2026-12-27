@@ -21,9 +21,6 @@ if [[ $1 == prepare ]]; then
         curl -fsSL --retry 3 https://github.com/zed-industries/corgi/releases/download/v0.1.142/corgi-x86_64-unknown-linux-gnu.tar.gz -o corgi.tar.gz
         echo '68090a99ae7e8ecc8f136e2beefc0e08d0bc434afa28a2199e2585be3604855c  corgi.tar.gz' | sha256sum -c -
         tar -xf corgi.tar.gz corgi
-        curl -fsSL --retry 3 https://github.com/getsentry/sentry-cli/releases/download/3.8.4/sentry-cli-Linux-x86_64 -o sentry-cli
-        echo 'a5adb21837465fad4ac0b12648d2f8b82456cd55f2a80c293f6a342ee8b51374  sentry-cli' | sha256sum -c -
-        chmod +x sentry-cli
         curl -fsSL --retry 3 https://github.com/EmbarkStudios/cargo-about/releases/download/0.8.2/cargo-about-0.8.2-x86_64-unknown-linux-musl.tar.gz -o about.tar.gz
         echo '3d0a79ce63391a9aa49504d347af03cb716ce9abe6a12673d005ccdf3d9a03f6  about.tar.gz' | sha256sum -c -
         tar --strip-components=1 -xf about.tar.gz cargo-about-0.8.2-x86_64-unknown-linux-musl/cargo-about
@@ -39,8 +36,8 @@ fi
 
 [[ $1 == x86_64 || $1 == aarch64 ]]
 [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
-: "${CODECRAFT_CLIENT_CHECKSUM_SEED:?}" "${CODECRAFT_MINIDUMP_ENDPOINT:?}" "${GITHUB_RUN_NUMBER:?}"
-export RELEASE_CHANNEL CODECRAFT_WINDOWS_BUILD_PIPELINE=cross
+: "${GITHUB_RUN_NUMBER:?}"
+export RELEASE_CHANNEL
 RELEASE_CHANNEL=$(cat crates/codecraft/RELEASE_CHANNEL)
 case "$RELEASE_CHANNEL" in
     nightly|preview|stable) ;;
@@ -76,17 +73,8 @@ build=(corgi build --locked --release --no-incremental --target "$target")
 cd "target/$target/release"
 # ARM Windows can emulate x64 binaries, so a successful launch isn't sufficient.
 python3 - "$1" <<'PY'
-import json
-from pathlib import Path
 import struct
-import subprocess
 import sys
-
-def debug_info(path):
-    info = json.loads(subprocess.check_output(["sentry-cli", "debug-files", "check", "--json", path]))
-    assert info["is_usable"], (path, info)
-    variant, = info["variants"]
-    return variant["arch"], variant["debug_id"]
 
 expected = {"aarch64": 0xaa64, "x86_64": 0x8664}[sys.argv[1]]
 for name in ("codecraft.exe", "cli.exe", "explorer-extension-helper.exe", "remote-server.exe", "explorer_command.dll"):
@@ -96,9 +84,6 @@ for name in ("codecraft.exe", "cli.exe", "explorer-extension-helper.exe", "remot
         image.seek(struct.unpack("<I", image.read(4))[0])
         signature, machine = struct.unpack("<4sH", image.read(6))
         assert signature == b"PE\0\0" and machine == expected, (name, hex(machine))
-    pdb = Path(name.replace("-", "_")).with_suffix(".pdb")
-    image_id = debug_info(name)
-    assert image_id[1] and image_id == debug_info(pdb), (name, pdb)
-    print(f"{name}: PE machine {machine:#x}, Sentry debug ID {image_id}")
+    print(f"{name}: PE machine {machine:#x}")
 PY
 printf '%s\n' "$RELEASE_VERSION" > version.txt

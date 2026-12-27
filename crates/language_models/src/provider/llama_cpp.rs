@@ -476,10 +476,6 @@ fn display_name_for(id: &str) -> String {
     base.trim_suffix(".gguf").to_string()
 }
 
-fn telemetry_id_for(id: &str) -> String {
-    format!("{PROVIDER_ID}/{}", display_name_for(id))
-}
-
 impl LlamaCppLanguageModelProvider {
     pub fn new(
         http_client: Arc<dyn HttpClient>,
@@ -610,7 +606,6 @@ impl LlamaCppLanguageModelProvider {
                 name,
                 PROVIDER_ID,
                 PROVIDER_NAME,
-                telemetry_id_for(&model.name),
                 capabilities.max_tokens,
             )
         }
@@ -1529,19 +1524,6 @@ mod tests {
             "Qwen2.5-Coder-7B-Instruct-Q4_K_M"
         );
         assert_eq!(display_name_for("my-alias"), "my-alias");
-    }
-
-    #[test]
-    fn telemetry_id_strips_local_model_paths() {
-        assert_eq!(
-            telemetry_id_for("/Users/alice/models/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf"),
-            "llama.cpp/Qwen2.5-Coder-7B-Instruct-Q4_K_M"
-        );
-        assert_eq!(
-            telemetry_id_for(r"C:\Users\alice\models\Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf"),
-            "llama.cpp/Qwen2.5-Coder-7B-Instruct-Q4_K_M"
-        );
-        assert_eq!(telemetry_id_for("my-alias"), "llama.cpp/my-alias");
     }
 
     #[test]

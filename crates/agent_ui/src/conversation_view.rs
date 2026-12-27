@@ -6,7 +6,7 @@ use acp_thread::{
     SelectedPermissionOutcome, ThreadStatus, ToolCall, ToolCallContent, ToolCallStatus,
 };
 use acp_thread::{AgentConnection, ExistingSession, Plan, PlanContent};
-use action_log::{ActionLog, ActionLogTelemetry, DiffStats};
+use action_log::{ActionLog, DiffStats};
 use agent::{NoModelConfiguredError, ThreadStore};
 use agent_client_protocol::{schema::ProtocolVersion, v2::schema as acp_v2};
 #[cfg(test)]
@@ -44,7 +44,7 @@ use crate::conversation_view::elicitation::{
 };
 use crate::message_editor::SessionCapabilities;
 use crate::system_notifications::NotificationTag;
-use crate::{AgentThreadSource, DEFAULT_THREAD_TITLE, resolve_agent_image};
+use crate::{DEFAULT_THREAD_TITLE, resolve_agent_image};
 use codecraft_actions::agent::{Chat, ToggleModelSelector};
 use lru::LruCache;
 use rope::Point;
@@ -662,15 +662,6 @@ impl Conversation {
         {
             return;
         }
-        let agent_telemetry_id = thread.read(cx).connection().telemetry_id();
-        let session_id = thread.read(cx).session_id().clone();
-
-        telemetry::event!(
-            "Agent Tool Call Authorized",
-            agent = agent_telemetry_id,
-            session = session_id,
-            option = outcome.option_kind
-        );
 
         thread.update(cx, |thread, cx| {
             thread.authorize_permission_request(request_id, outcome, cx);
@@ -1124,7 +1115,6 @@ impl ConversationView {
         workspace: WeakEntity<Workspace>,
         project: Entity<Project>,
         thread_store: Option<Entity<ThreadStore>>,
-        source: AgentThreadSource,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -1191,7 +1181,6 @@ impl ConversationView {
                 title,
                 project,
                 initial_content,
-                source,
                 true,
                 window,
                 cx,
@@ -1363,7 +1352,6 @@ impl ConversationView {
             title,
             self.project.clone(),
             None,
-            AgentThreadSource::AgentPanel,
             // Explicit retries, including after a successful login, must reach the agent
             // even if its last reported snapshot still says signed out.
             false,
@@ -1382,7 +1370,6 @@ impl ConversationView {
         title: Option<SharedString>,
         project: Entity<Project>,
         initial_content: Option<AgentInitialContent>,
-        source: AgentThreadSource,
         preflight_new_session: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1430,9 +1417,6 @@ impl ConversationView {
             })
         });
 
-        let side = crate::agent_sidebar_side(cx);
-        let thread_location = "current_worktree";
-
         let load_task = cx.spawn_in(window, async move |this, cx| {
             let connection = match connect_result.await {
                 Ok(AgentConnectedState { connection, .. }) => connection,
@@ -1462,13 +1446,6 @@ impl ConversationView {
             })
             .log_err();
 
-            telemetry::event!(
-                "Agent Thread Started",
-                agent = connection.telemetry_id(),
-                source = source.as_str(),
-                side = side,
-                thread_location = thread_location
-            );
 
             if preflight_new_session
                 && existing_session.is_none()
@@ -1964,7 +1941,6 @@ impl ConversationView {
                 self.focus_handle.focus(window, cx)
             }
         }
-        self.emit_load_error_telemetry(&err);
         self.set_server_state(ServerState::LoadError { error: err }, cx);
     }
 
@@ -2210,16 +2186,9 @@ impl ConversationView {
             }
             AcpThreadEvent::Stopped {
                 activity_generation,
-                activity_duration,
                 stop_reason,
+                ..
             } => {
-                if thread.read(cx).uses_reported_activity()
-                    && let Some(active) = self.thread_view(&session_id)
-                {
-                    active
-                        .read(cx)
-                        .report_activity_completion(stop_reason, *activity_duration, cx);
-                }
                 if thread.read(cx).activity_generation() != *activity_generation
                     || thread.read(cx).foreground_activity() != ForegroundActivity::Idle
                 {
@@ -2538,8 +2507,6 @@ impl ConversationView {
             return;
         };
 
-        let agent_telemetry_id = connection.telemetry_id();
-
         if let Some(login_task) = connection.terminal_auth_task(&method, cx) {
             pending_auth_method.replace(method.clone());
 
@@ -2565,19 +2532,6 @@ impl ConversationView {
                     }
                     .await;
 
-                    match &result {
-                        Ok(_) => telemetry::event!(
-                            "Authenticate Agent Succeeded",
-                            agent = agent_telemetry_id
-                        ),
-                        Err(_) => {
-                            telemetry::event!(
-                                "Authenticate Agent Failed",
-                                agent = agent_telemetry_id,
-                            )
-                        }
-                    }
-
                     this.update_in(cx, |this, window, cx| {
                         if let Err(err) = result {
                             this.authentication_failed(err, cx);
@@ -2600,16 +2554,6 @@ impl ConversationView {
         self.auth_task = Some(cx.spawn_in(window, {
             async move |this, cx| {
                 let result = authenticate.await;
-
-                match &result {
-                    Ok(_) => telemetry::event!(
-                        "Authenticate Agent Succeeded",
-                        agent = agent_telemetry_id
-                    ),
-                    Err(_) => {
-                        telemetry::event!("Authenticate Agent Failed", agent = agent_telemetry_id,)
-                    }
-                }
 
                 this.update_in(cx, |this, window, cx| {
                     if let Err(err) = result {
@@ -2939,7 +2883,6 @@ impl ConversationView {
             h_flex().justify_end().flex_wrap().gap_1().children(
                 auth_methods.iter().enumerate().rev().map(|(ix, method)| {
                     let (method_id, name) = (method.method_id().clone(), method.name().to_string());
-                    let agent_telemetry_id = connection.telemetry_id();
 
                     Button::new(method_id.0.clone(), name)
                         .label_size(LabelSize::Small)
@@ -2958,12 +2901,6 @@ impl ConversationView {
                         })
                         .on_click({
                             cx.listener(move |this, _, window, cx| {
-                                telemetry::event!(
-                                    "Authenticate Agent Started",
-                                    agent = agent_telemetry_id,
-                                    method = method_id.0
-                                );
-
                                 this.authenticate(method_id.clone(), window, cx)
                             })
                         })
@@ -3361,24 +3298,6 @@ impl ConversationView {
         }
     }
 
-    fn emit_load_error_telemetry(&self, error: &LoadError) {
-        let error_kind = match error {
-            LoadError::Unsupported { .. } => "unsupported",
-            LoadError::FailedToInstall(_) => "failed_to_install",
-            LoadError::Exited { .. } => "exited",
-            LoadError::Other(_) => "other",
-        };
-
-        let agent_name = self.agent.agent_id();
-
-        telemetry::event!(
-            "Agent Panel Error Shown",
-            agent = agent_name,
-            kind = error_kind,
-            message = error.to_string(),
-        );
-    }
-
     fn copy_saved_input_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .debug_selector(|| "copy-saved-agent-input".into())
@@ -3753,7 +3672,6 @@ impl ConversationView {
                                         root_work_dirs,
                                         root_title,
                                         true,
-                                        AgentThreadSource::AgentPanel,
                                         window,
                                         cx,
                                     );
@@ -6007,7 +5925,6 @@ pub(crate) mod tests {
                     view.workspace.clone(),
                     view.project.clone(),
                     view.thread_store.clone(),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -8581,7 +8498,6 @@ pub(crate) mod tests {
                     workspace.downgrade(),
                     project,
                     Some(thread_store),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -8606,10 +8522,6 @@ pub(crate) mod tests {
     impl AgentConnection for RestoredAvailableCommandsConnection {
         fn agent_id(&self) -> AgentId {
             AgentId::new("restored-available-commands")
-        }
-
-        fn telemetry_id(&self) -> SharedString {
-            "restored-available-commands".into()
         }
 
         fn new_session(
@@ -8746,7 +8658,6 @@ pub(crate) mod tests {
                     workspace.downgrade(),
                     project,
                     Some(thread_store),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -8931,7 +8842,6 @@ pub(crate) mod tests {
                         workspace.downgrade(),
                         project,
                         Some(thread_store),
-                        AgentThreadSource::AgentPanel,
                         window,
                         cx,
                     )
@@ -9018,7 +8928,6 @@ pub(crate) mod tests {
                     workspace.downgrade(),
                     project,
                     Some(thread_store),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -9464,7 +9373,6 @@ pub(crate) mod tests {
                     workspace.downgrade(),
                     project.clone(),
                     Some(thread_store),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -10352,7 +10260,6 @@ pub(crate) mod tests {
                     workspace.downgrade(),
                     project.clone(),
                     Some(thread_store),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -10447,7 +10354,6 @@ pub(crate) mod tests {
                     workspace.downgrade(),
                     project.clone(),
                     Some(thread_store),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -10519,7 +10425,6 @@ pub(crate) mod tests {
                     workspace.downgrade(),
                     project.clone(),
                     Some(thread_store),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -10583,7 +10488,6 @@ pub(crate) mod tests {
                     workspace.downgrade(),
                     project.clone(),
                     Some(thread_store),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -10702,7 +10606,6 @@ pub(crate) mod tests {
                     workspace1.downgrade(),
                     project1.clone(),
                     Some(thread_store),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -10934,6 +10837,7 @@ pub(crate) mod tests {
         drop(conversation_view);
         drop(message_editor);
         // Trigger an update to flush effects, which will call release_dropped_entities
+        cx.update(|_window, _cx| {});
         cx.run_until_parked();
 
         // Verify the entity was actually released
@@ -11417,7 +11321,6 @@ pub(crate) mod tests {
                     workspace.downgrade(),
                     project,
                     Some(thread_store),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -11664,10 +11567,6 @@ pub(crate) mod tests {
             AgentId::new("preloaded-elicitation")
         }
 
-        fn telemetry_id(&self) -> SharedString {
-            "preloaded-elicitation".into()
-        }
-
         fn new_session(
             self: Rc<Self>,
             project: Entity<Project>,
@@ -11779,10 +11678,6 @@ pub(crate) mod tests {
     impl AgentConnection for SessionCreationRequestElicitationConnection {
         fn agent_id(&self) -> AgentId {
             AgentId::new("session-creation-request-elicitation")
-        }
-
-        fn telemetry_id(&self) -> SharedString {
-            "session-creation-request-elicitation".into()
         }
 
         fn new_session(
@@ -11913,10 +11808,6 @@ pub(crate) mod tests {
             AgentId::new("release-request-elicitation")
         }
 
-        fn telemetry_id(&self) -> SharedString {
-            "release-request-elicitation".into()
-        }
-
         fn new_session(
             self: Rc<Self>,
             project: Entity<Project>,
@@ -11992,10 +11883,6 @@ pub(crate) mod tests {
     impl AgentConnection for ResumeOnlyAgentConnection {
         fn agent_id(&self) -> AgentId {
             AgentId::new("resume-only")
-        }
-
-        fn telemetry_id(&self) -> SharedString {
-            "resume-only".into()
         }
 
         fn new_session(
@@ -12151,10 +12038,6 @@ pub(crate) mod tests {
             }
         }
 
-        fn telemetry_id(&self) -> SharedString {
-            "auth-gated".into()
-        }
-
         fn new_session(
             self: Rc<Self>,
             project: Entity<Project>,
@@ -12269,10 +12152,6 @@ pub(crate) mod tests {
             AgentId::new("refusal")
         }
 
-        fn telemetry_id(&self) -> SharedString {
-            "refusal".into()
-        }
-
         fn new_session(
             self: Rc<Self>,
             project: Entity<Project>,
@@ -12345,10 +12224,6 @@ pub(crate) mod tests {
     impl AgentConnection for CwdCapturingConnection {
         fn agent_id(&self) -> AgentId {
             AgentId::new("cwd-capturing")
-        }
-
-        fn telemetry_id(&self) -> SharedString {
-            "cwd-capturing".into()
         }
 
         fn new_session(
@@ -12530,7 +12405,6 @@ pub(crate) mod tests {
                     workspace.downgrade(),
                     project.clone(),
                     Some(thread_store.clone()),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -12705,7 +12579,6 @@ pub(crate) mod tests {
                     workspace.downgrade(),
                     project.clone(),
                     Some(thread_store.clone()),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -22377,7 +22250,6 @@ pub(crate) mod tests {
                     workspace.downgrade(),
                     project,
                     Some(thread_store),
-                    AgentThreadSource::AgentPanel,
                     window,
                     cx,
                 )
@@ -23366,10 +23238,6 @@ pub(crate) mod tests {
     impl AgentConnection for CloseCapableConnection {
         fn agent_id(&self) -> AgentId {
             AgentId::new("close-capable")
-        }
-
-        fn telemetry_id(&self) -> SharedString {
-            "close-capable".into()
         }
 
         fn new_session(

@@ -50,7 +50,7 @@ use project::{AgentId, DisableAiSettings, Project, ProjectPath};
 use rope::Point;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use settings::{LanguageModelSelection, Settings as _, SettingsStore, SidebarSide};
+use settings::{LanguageModelSelection, Settings as _, SettingsStore};
 use std::any::TypeId;
 use std::path::{Path, PathBuf};
 use util::{
@@ -249,28 +249,6 @@ pub(crate) fn open_abs_path_at_point(
 }
 
 pub const DEFAULT_THREAD_TITLE: &str = "New Agent Thread";
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum AgentThreadSource {
-    AgentPanel,
-    Sidebar,
-}
-
-impl AgentThreadSource {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::AgentPanel => "agent_panel",
-            Self::Sidebar => "sidebar",
-        }
-    }
-}
-
-pub(crate) fn agent_sidebar_side(cx: &App) -> &'static str {
-    match AgentSettings::get_global(cx).sidebar_side() {
-        SidebarSide::Left => "left",
-        SidebarSide::Right => "right",
-    }
-}
 
 actions!(
     agent,

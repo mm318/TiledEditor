@@ -444,9 +444,6 @@ pub struct SettingsContent {
 
     /// Configuration for session-related features
     pub session: Option<SessionSettingsContent>,
-    /// Control what info is collected by CodeCraft.
-    pub telemetry: Option<TelemetrySettingsContent>,
-
     /// Configuration of the terminal in CodeCraft.
     pub terminal: Option<TerminalSettingsContent>,
 
@@ -551,7 +548,7 @@ fallible_options::flattened_deserialize!(SettingsContent {
         git,
         global_lsp_settings, image_viewer, markdown_preview, repl, helix_mode, hide_mouse,
         journal, log, line_indicator_format, language_models, copilot, project_panel,
-        node, proxy, reduce_motion, server_url, session, telemetry, terminal,
+        node, proxy, reduce_motion, server_url, session, terminal,
         title_bar, vim_mode, which_key, vim, modeline_lines, feature_flags,
         instrumentation,
     },
@@ -700,29 +697,6 @@ impl strum::VariantNames for BaseKeymapContent {
         "Cursor",
         "None",
     ];
-}
-
-/// Control what info is collected by CodeCraft.
-#[with_fallible_options]
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Debug, MergeFrom)]
-pub struct TelemetrySettingsContent {
-    /// Send debug info like crash reports.
-    ///
-    /// Default: true
-    pub diagnostics: Option<bool>,
-    /// Send anonymized usage data like what languages you're using CodeCraft with.
-    ///
-    /// Default: true
-    pub metrics: Option<bool>,
-}
-
-impl Default for TelemetrySettingsContent {
-    fn default() -> Self {
-        Self {
-            diagnostics: Some(true),
-            metrics: Some(true),
-        }
-    }
 }
 
 #[derive(

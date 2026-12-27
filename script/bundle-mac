@@ -330,57 +330,15 @@ function sign_binary() {
     fi
 }
 
-debug_symbols_extracted=false
-function extract_debug_symbols() {
-    if [ "$debug_symbols_extracted" = true ]; then
-        return
-    fi
-    debug_symbols_extracted=true
-    if ! dsymutil --flat "target/${target_triple}/${target_dir}/codecraft" 2> target/dsymutil.log; then
-        echo "dsymutil failed"
-        cat target/dsymutil.log
-        exit 1
-    fi
-    if ! dsymutil --flat "target/${target_triple}/${target_dir}/remote-server" 2> target/dsymutil.log; then
-        echo "dsymutil failed"
-        cat target/dsymutil.log
-        exit 1
-    fi
-}
-
-function upload_debug_symbols() {
-    if [ "$local_install" = true ]; then
-        echo "local install; skipping sentry upload."
-    elif [[ -n "${SENTRY_AUTH_TOKEN:-}" ]]; then
-        echo "Uploading codecraft debug symbols to sentry..."
-        extract_debug_symbols
-        # Try uploading up to 3 times
-        for attempt in 1 2 3; do
-            echo "Sentry upload attempt $attempt..."
-            if sentry-cli debug-files upload --include-sources --wait -p codecraft -o codecraft-dev \
-                "target/${target_triple}/${target_dir}/codecraft.dwarf" \
-                "target/${target_triple}/${target_dir}/remote-server.dwarf"; then
-                break
-            else
-                echo "Sentry upload failed on attempt $attempt"
-                if [ $attempt -eq 3 ]; then
-                    echo "All sentry upload attempts failed"
-                    exit 1
-                fi
-            fi
-        done
-    else
-        echo "missing SENTRY_AUTH_TOKEN. skipping sentry upload."
-    fi
-}
-
-upload_debug_symbols
-
-# Sentry receives the extracted codecraft.dwarf, not the binary, so debug symbols
-# must be extracted before the binaries are stripped below. The .dwarf files
-# also keep symbols recoverable when the sentry upload is skipped.
+# The .dwarf files keep symbols recoverable after the binaries are stripped.
 if [[ "$target_dir" == "release" && "$local_install" != true ]]; then
-    extract_debug_symbols
+    for binary in codecraft remote-server; do
+        if ! dsymutil --flat "target/${target_triple}/${target_dir}/${binary}" 2> target/dsymutil.log; then
+            echo "dsymutil failed"
+            cat target/dsymutil.log
+            exit 1
+        fi
+    done
     strip -x "target/${target_triple}/${target_dir}/codecraft"
     strip -x "target/${target_triple}/${target_dir}/cli"
     strip -x "target/${target_triple}/${target_dir}/remote-server"

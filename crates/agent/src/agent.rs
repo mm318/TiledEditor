@@ -44,7 +44,6 @@ use agent_skills::{
     parse_skill_frontmatter, project_skills_relative_path, read_skill_body_from_content,
 };
 use anyhow::{Context as _, Result, anyhow};
-use chrono::{DateTime, Utc};
 use collections::{HashMap, HashSet, IndexMap};
 
 use fs::Fs;
@@ -65,7 +64,6 @@ use project::{
 };
 use prompt_store::{ProjectContext, RULES_FILE_NAMES, RulesFileContext, WorktreeContext};
 use rand::Rng as _;
-use serde::{Deserialize, Serialize};
 use settings::{LanguageModelSelection, Settings as _, update_settings_file};
 use std::any::Any;
 use std::path::PathBuf;
@@ -87,12 +85,6 @@ pub(crate) fn jitter_retry_delay(delay: Duration) -> Duration {
 pub(crate) fn maximum_retry_delay_with_jitter(delay: Duration) -> Duration {
     let maximum_jitter = delay.mul_f64(MAXIMUM_RETRY_JITTER_FRACTION);
     delay.checked_add(maximum_jitter).unwrap_or(Duration::MAX)
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct ProjectSnapshot {
-    pub worktree_snapshots: Vec<project::telemetry_snapshot::TelemetryWorktreeSnapshot>,
-    pub timestamp: DateTime<Utc>,
 }
 
 pub struct RulesLoadingError {
@@ -223,7 +215,7 @@ struct ProjectState {
 /// racing the foreground mutation of the live thread.
 struct PendingThreadSave {
     folder_paths: PathList,
-    db_thread: Task<DbThread>,
+    db_thread: DbThread,
 }
 
 /// Holds both the internal Thread and the AcpThread for a session
@@ -2027,7 +2019,6 @@ impl NativeAgent {
                     .map_err(|err| anyhow!(err))
                     .log_err()
             {
-                let db_thread = db_thread.await;
                 database
                     .save_thread(id.clone(), db_thread, folder_paths)
                     .await
@@ -2049,7 +2040,7 @@ impl NativeAgent {
         session: &Session,
         draft_prompt: Option<Vec<acp_v2::ContentBlock>>,
         cx: &mut App,
-    ) -> Option<(acp_v2::SessionId, PathList, Task<DbThread>)> {
+    ) -> Option<(acp_v2::SessionId, PathList, DbThread)> {
         if session.thread.read(cx).is_empty() {
             return None;
         }
@@ -2063,9 +2054,9 @@ impl NativeAgent {
                 .collect::<Vec<_>>(),
         );
         let id = session.thread.read(cx).id().clone();
-        let db_thread = session.thread.update(cx, |thread, cx| {
+        let db_thread = session.thread.update(cx, |thread, _| {
             thread.set_draft_prompt(draft_prompt);
-            thread.to_db(cx)
+            thread.to_db()
         });
         Some((id, folder_paths, db_thread))
     }
@@ -2093,7 +2084,6 @@ impl NativeAgent {
             future::join_all(saves.into_iter().map(|(id, folder_paths, db_thread)| {
                 let database = database.clone();
                 async move {
-                    let db_thread = db_thread.await;
                     database
                         .save_thread(id, db_thread, folder_paths)
                         .await
@@ -3299,10 +3289,6 @@ impl acp_thread::AgentConnection for NativeAgentConnection {
         CODECRAFT_AGENT_ID.clone()
     }
 
-    fn telemetry_id(&self) -> SharedString {
-        "codecraft".into()
-    }
-
     fn new_session(
         self: Rc<Self>,
         project: Entity<Project>,
@@ -3417,10 +3403,6 @@ impl acp_thread::AgentConnection for NativeAgentConnection {
         Some(Rc::new(NativeAgentSessionList::new(thread_store, cx)) as _)
     }
 
-    fn telemetry(&self) -> Option<Rc<dyn acp_thread::AgentTelemetry>> {
-        Some(Rc::new(self.clone()) as Rc<dyn acp_thread::AgentTelemetry>)
-    }
-
     fn into_any(self: Rc<Self>) -> Rc<dyn Any> {
         self
     }
@@ -3515,23 +3497,6 @@ impl NativeAgentConnection {
                 agent.mark_execution_history_prepared(&prepared_session_id)
             })??;
             thread.update(cx, |thread, cx| thread.send_existing(cx))
-        })
-    }
-}
-
-impl acp_thread::AgentTelemetry for NativeAgentConnection {
-    fn thread_data(
-        &self,
-        session_id: &acp_v2::SessionId,
-        cx: &mut App,
-    ) -> Task<Result<serde_json::Value>> {
-        let Some(session) = self.0.read(cx).sessions.get(session_id) else {
-            return Task::ready(Err(anyhow!("Session not found")));
-        };
-
-        let task = session.thread.read(cx).to_db(cx);
-        cx.background_spawn(async move {
-            serde_json::to_value(task.await).context("Failed to serialize thread")
         })
     }
 }
@@ -3709,16 +3674,6 @@ impl NativeThreadEnvironment {
             })
             .context("Parent thread no longer exists")?;
 
-        let depth = current_depth + 1;
-
-        telemetry::event!(
-            "Subagent Started",
-            session = parent_thread_entity.read(cx).id().to_string(),
-            subagent_session = session_id.to_string(),
-            depth,
-            is_resumed = false,
-        );
-
         self.prompt_subagent(session_id, subagent_thread, acp_thread)
     }
 
@@ -3738,18 +3693,6 @@ impl NativeThreadEnvironment {
                 .ok_or_else(|| anyhow!("Subagent session {session_id} was released"))?;
             anyhow::Ok((session.thread.clone(), acp_thread))
         })??;
-
-        let depth = subagent_thread.read(cx).depth();
-
-        if let Some(parent_thread_entity) = self.thread.upgrade() {
-            telemetry::event!(
-                "Subagent Started",
-                session = parent_thread_entity.read(cx).id().to_string(),
-                subagent_session = session_id.to_string(),
-                depth,
-                is_resumed = true,
-            );
-        }
 
         self.prompt_subagent(session_id, subagent_thread, acp_thread)
     }
@@ -4920,7 +4863,7 @@ mod internal_tests {
             }
             assert!(thread.entries().is_empty());
         });
-        let saved = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let saved = thread.read_with(cx, |thread, _| thread.to_db());
         assert!(
             !saved
                 .messages
@@ -5115,7 +5058,7 @@ mod internal_tests {
         };
         assert_eq!(retry_receipt.message_id, second_receipt.message_id);
         cx.run_until_parked();
-        let saved = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let saved = thread.read_with(cx, |thread, _| thread.to_db());
         assert_eq!(
             saved
                 .messages
@@ -5159,7 +5102,7 @@ mod internal_tests {
                 completion.await.expect("driver completed").expect("noop"),
                 acp_v2::StopReason::EndTurn
             );
-            let saved = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+            let saved = thread.read_with(cx, |thread, _| thread.to_db());
             let Some(Message::User(marker)) = saved.messages.last().map(|message| message.as_ref())
             else {
                 panic!("compact retains the accepted empty marker");
@@ -5353,7 +5296,7 @@ mod internal_tests {
             expected_context,
             "failed preparation must not contaminate a subsequent model prompt"
         );
-        let saved = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let saved = thread.read_with(cx, |thread, _| thread.to_db());
         assert!(
             matches!(saved.messages.first().map(|message| message.as_ref()),
             Some(Message::User(marker)) if marker.id == accepted_id && marker.content.is_empty()),
@@ -5507,7 +5450,7 @@ mod internal_tests {
             ]}))
             .expect("expanded prompt response");
         cx.run_until_parked();
-        let saved = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let saved = thread.read_with(cx, |thread, _| thread.to_db());
         let provider_ids = saved
             .messages
             .iter()
@@ -5607,7 +5550,7 @@ mod internal_tests {
             })
             .await
             .expect("expanded first row remains a valid edit/regenerate rewind target");
-        let rewound = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let rewound = thread.read_with(cx, |thread, _| thread.to_db());
         assert_eq!(
             rewound.messages.len(),
             2,
@@ -5737,7 +5680,7 @@ mod internal_tests {
                 .expect("resumed"),
             acp_v2::StopReason::EndTurn
         );
-        let saved = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let saved = thread.read_with(cx, |thread, _| thread.to_db());
         assert_eq!(
             saved
                 .messages
@@ -5850,7 +5793,7 @@ mod internal_tests {
                 .expect("compacted"),
             acp_v2::StopReason::EndTurn
         );
-        let saved = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let saved = thread.read_with(cx, |thread, _| thread.to_db());
         assert_eq!(saved.messages.iter().filter(|message| matches!(message.as_ref(), Message::User(user) if user.id.message_id() == receipt.message_id)).count(), 1);
 
         let (retry, completion) =
@@ -6050,7 +5993,7 @@ mod internal_tests {
         fake.send_text(&model, &request, "done");
         fake.end_stream(&model, &request);
         send.await.expect("skill prompt should complete");
-        let saved = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let saved = thread.read_with(cx, |thread, _| thread.to_db());
         assert_eq!(
             saved
                 .messages
@@ -6183,7 +6126,7 @@ mod internal_tests {
         prompt_task
             .await
             .expect("native compaction should complete");
-        let saved = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let saved = thread.read_with(cx, |thread, _| thread.to_db());
         assert_eq!(
             saved.messages.iter().filter(
                 |message| matches!(message.as_ref(), Message::User(user) if user.content.is_empty()),
@@ -6273,7 +6216,7 @@ mod internal_tests {
             .expect("thread database should connect");
 
         let untitled_session_id = acp_v2::SessionId::new("untitled");
-        let mut untitled_thread = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let mut untitled_thread = thread.read_with(cx, |thread, _| thread.to_db());
         untitled_thread.title = SharedString::default();
         database
             .save_thread(
@@ -6285,7 +6228,7 @@ mod internal_tests {
             .expect("untitled thread should save");
 
         let titled_session_id = acp_v2::SessionId::new("titled");
-        let mut titled_thread = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let mut titled_thread = thread.read_with(cx, |thread, _| thread.to_db());
         titled_thread.title = "Saved title".into();
         database
             .save_thread(
@@ -6344,7 +6287,7 @@ mod internal_tests {
         let (connection, agent, project, acp_thread) = setup_native_agent_session(cx).await;
         let session_id = acp_thread.read_with(cx, |thread, _| thread.session_id().clone());
         let thread = cx.update(|cx| native_thread_for_session(&agent, &session_id, cx));
-        let mut saved_thread = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let mut saved_thread = thread.read_with(cx, |thread, _| thread.to_db());
         saved_thread.messages.push(Arc::new(Message::Compaction(
             CompactionInfo::ProviderNative {
                 provider: LanguageModelProviderId::from("openai".to_string()),
@@ -9302,7 +9245,7 @@ mod internal_tests {
 
         // The original selection is persisted even while unresolved, so a save
         // during the window can't overwrite the user's choice with a fallback.
-        let db_thread = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let db_thread = thread.read_with(cx, |thread, _| thread.to_db());
         let saved = db_thread.model.expect("selection should be persisted");
         assert_eq!(saved.provider, "fake-corp");
         assert_eq!(saved.model, "custom-model-id");
@@ -9469,7 +9412,7 @@ mod internal_tests {
         send.await.unwrap();
         cx.run_until_parked();
 
-        let saved = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let saved = thread.read_with(cx, |thread, _| thread.to_db());
         assert_eq!(saved.model.unwrap().model, "gpt-6-luna");
         assert!(
             serde_json::to_string(&saved.messages)

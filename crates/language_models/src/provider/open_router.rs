@@ -440,7 +440,6 @@ fn language_model(model: &open_router::Model) -> LanguageModel {
             LanguageModelName::from(model.display_name().to_string()),
             PROVIDER_ID,
             PROVIDER_NAME,
-            format!("openrouter/{}", model.id()),
             model.max_token_count(),
         )
     }

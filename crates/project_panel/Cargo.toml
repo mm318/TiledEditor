@@ -44,7 +44,6 @@ language.workspace = true
 markdown.workspace = true
 markdown_preview.workspace = true
 codecraft_actions.workspace = true
-telemetry.workspace = true
 notifications.workspace = true
 fs.workspace = true
 log.workspace = true

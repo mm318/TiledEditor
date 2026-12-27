@@ -971,12 +971,6 @@ impl BedrockLanguageModelProvider {
                 model.name.clone(),
                 MantleModel {
                     name: model.name.clone(),
-                    known_foundation_model_id: model_catalog
-                        .and_then(|catalog| {
-                            catalog.model_for_request_id(&model.name, capability_catalog)
-                        })
-                        .or_else(|| capability_catalog.model_for_request_id(&model.name))
-                        .map(|model| model.base_model_id),
                     display_name: model.display_name.clone(),
                     max_tokens: model.max_tokens,
                     max_output_tokens: model.max_output_tokens,
@@ -1478,15 +1472,6 @@ fn always_reasons(model: &ConverseModel) -> bool {
         .is_some_and(ConverseThinking::is_always_on)
 }
 
-fn converse_telemetry_id(model: &ConverseModel) -> String {
-    let id = if model.foundation_model_known {
-        &model.base_model_id
-    } else {
-        "custom"
-    };
-    format!("bedrock/{id}")
-}
-
 fn converse_language_model(model: &ConverseModel) -> LanguageModel {
     let default_effort = model
         .thinking
@@ -1523,7 +1508,6 @@ fn converse_language_model(model: &ConverseModel) -> LanguageModel {
             LanguageModelName::from(model.display_name.clone()),
             PROVIDER_ID,
             PROVIDER_NAME,
-            converse_telemetry_id(model),
             model.max_tokens,
         )
     }
@@ -2396,13 +2380,6 @@ fn mantle_language_model(model: &MantleModel) -> LanguageModel {
             LanguageModelName::from(model.display_name().to_string()),
             PROVIDER_ID,
             PROVIDER_NAME,
-            format!(
-                "bedrock-mantle/{}",
-                model
-                    .known_foundation_model_id
-                    .as_deref()
-                    .unwrap_or("custom")
-            ),
             model.max_token_count(),
         )
     }
@@ -3695,7 +3672,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn application_profile_arn_reaches_request_but_not_telemetry(cx: &mut gpui::TestAppContext) {
+    fn application_profile_arn_reaches_request(cx: &mut gpui::TestAppContext) {
         init_provider_test(cx);
         let result = cx.update(|cx| -> Result<()> {
             let provider = new_test_provider(http_client::FakeHttpClient::with_404_response(), cx);
@@ -3714,7 +3691,6 @@ mod tests {
                 .into_iter()
                 .next()
                 .context("application profile")?;
-            assert_eq!(model.telemetry_id.as_ref(), "bedrock/vendor.chat");
             let pinned = provider.state.read_with(cx, |state, _| {
                 converse_model_from_settings(
                     &settings_entry(model.id.0.as_ref(), None),
@@ -3723,10 +3699,6 @@ mod tests {
                 )
             });
             assert_eq!(pinned.request_id, model.id.0.as_ref());
-            assert_eq!(
-                converse_language_model(&pinned).telemetry_id.as_ref(),
-                "bedrock/vendor.chat"
-            );
             let BedrockModelConfig::Converse(config) = provider.config(&model, cx)? else {
                 anyhow::bail!("application profile must use Converse")
             };
@@ -3734,33 +3706,6 @@ mod tests {
                 let request = into_bedrock(LanguageModelRequest::default(), &config, None, None)?;
                 assert_eq!(request.model, application.inference_profile_arn());
             }
-
-            for unknown_id in [
-                "arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/private",
-                "vendor.secret",
-            ] {
-                let unknown = provider.state.read_with(cx, |state, _| {
-                    converse_model_from_settings(
-                        &settings_entry(unknown_id, None),
-                        state.model_catalog.as_ref(),
-                        &state.capability_catalog,
-                    )
-                });
-                assert_eq!(
-                    converse_language_model(&unknown).telemetry_id.as_ref(),
-                    "bedrock/custom"
-                );
-            }
-            let mut mantle = mantle_model(false);
-            assert_eq!(
-                mantle_language_model(&mantle).telemetry_id.as_ref(),
-                "bedrock-mantle/custom"
-            );
-            mantle.known_foundation_model_id = Some(base.to_string());
-            assert_eq!(
-                mantle_language_model(&mantle).telemetry_id.as_ref(),
-                "bedrock-mantle/vendor.chat"
-            );
             Ok(())
         });
         assert!(result.is_ok(), "{result:?}");
@@ -6534,7 +6479,6 @@ mod tests {
 
     fn mantle_model(supports_thinking: bool) -> MantleModel {
         MantleModel {
-            known_foundation_model_id: None,
             name: "vendor.mantle-model".to_string(),
             display_name: None,
             max_tokens: 128_000,

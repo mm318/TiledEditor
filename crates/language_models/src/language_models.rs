@@ -297,7 +297,6 @@ fn register_language_model_providers(
 mod tests {
     use super::*;
     use anyhow::Result;
-    use clock::FakeSystemClock;
     use gpui::{AppContext as _, AsyncApp, BorrowAppContext as _};
     use http_client::FakeHttpClient;
     use language_model::IconOrSvg;
@@ -344,11 +343,7 @@ mod tests {
         release_channel::init_test(app_version, release_channel::ReleaseChannel::Dev, cx);
         gpui_tokio::init(cx);
 
-        let client = Client::new(
-            Arc::new(FakeSystemClock::new()),
-            FakeHttpClient::with_404_response(),
-            cx,
-        );
+        let client = Client::new(FakeHttpClient::with_404_response(), cx);
         (client, Arc::new(FakeCredentialsProvider))
     }
 

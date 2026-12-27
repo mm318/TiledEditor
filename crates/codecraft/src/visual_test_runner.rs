@@ -935,7 +935,7 @@ fn init_app_state(cx: &mut App) -> Arc<AppState> {
     ));
     let clock = Arc::new(clock::FakeSystemClock::new());
     let http_client = http_client::FakeHttpClient::with_404_response();
-    let client = client::Client::new(clock, http_client, cx);
+    let client = client::Client::new(http_client, cx);
     let session = cx.new(|cx| session::AppSession::new(Session::test(), cx));
     let workspace_store = cx.new(|_| workspace::WorkspaceStore::default());
 

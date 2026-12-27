@@ -17,7 +17,7 @@ corgi_version = "0.1.138"
 # built for one platform: `hosts` selects executables that run during the
 # build, `targets` selects files to link into the result.
 #
-# Note: no protoc tool is needed. `proto` and `livekit_api` compile their
+# Note: no protoc tool is needed. `proto` compiles its
 # protobufs with `protox` (a pure-Rust protoc) and `prost_build::compile_fds`,
 # so nothing shells out to a protoc binary.
 
@@ -27,7 +27,7 @@ url = "https://github.com/Kitware/CMake/releases/download/v4.1.2/cmake-4.1.2-mac
 sha256 = "3be85f5b999e327b1ac7d804cbc9acd767059e9f603c42ec2765f6ab68fbd367"
 bin = "cmake-4.1.2-macos-universal/CMake.app/Contents/bin/cmake"
 env = "CMAKE"
-packages = ["webrtc-sys", "wasmtime-c-api-impl"]
+packages = ["wasmtime-c-api-impl"]
 hosts = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
 
 [tools.cmake-linux-x86_64]
@@ -37,7 +37,7 @@ sha256 = "773cc679c3a7395413bd096523f8e5d6c39f8718af4e12eb4e4195f72f35e4ab"
 bin = "cmake-4.1.2-linux-x86_64/bin/cmake"
 command = "cmake"
 env = "CMAKE"
-packages = ["webrtc-sys", "wasmtime-c-api-impl"]
+packages = ["wasmtime-c-api-impl"]
 hosts = ["x86_64-unknown-linux-gnu"]
 
 [tools.gpui-shaders-d3d11]
@@ -48,46 +48,6 @@ path = "."
 env = "GPUI_SHADERS_DIR"
 packages = ["gpui_renderer_d3d11"]
 targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
-
-# Prebuilt libwebrtc, so webrtc-sys-build does not have to download it over the
-# network (which the sandbox forbids). The tag must match WEBRTC_TAG in the
-# pinned livekit-rust-sdks revision; webrtc-sys-build reads LK_CUSTOM_WEBRTC and
-# skips the download when it is set.
-[tools.webrtc-prebuilt]
-version = "0001d84-4"
-url = "https://github.com/zed-industries/livekit-rust-sdks/releases/download/webrtc-0001d84-4/webrtc-mac-arm64-release.zip"
-sha256 = "09ba71bfbc15c6aacced7fe20451a9648dfe648c24295f28d75fc386dbd7281a"
-path = "mac-arm64-release"
-env = "LK_CUSTOM_WEBRTC"
-packages = ["webrtc-sys"]
-targets = ["aarch64-apple-darwin"]
-
-[tools.webrtc-prebuilt-linux-x86_64]
-version = "0001d84-4"
-url = "https://github.com/zed-industries/livekit-rust-sdks/releases/download/webrtc-0001d84-4/webrtc-linux-x64-release.zip"
-sha256 = "23dd88d485b85e709b3fa37d7afed5ca7a3dd05febd3d9383ebeb793bcd1039e"
-path = "linux-x64-release"
-env = "LK_CUSTOM_WEBRTC"
-packages = ["webrtc-sys"]
-targets = ["x86_64-unknown-linux-gnu"]
-
-[tools.webrtc-prebuilt-win-x64]
-version = "0001d84-4"
-url = "https://github.com/zed-industries/livekit-rust-sdks/releases/download/webrtc-0001d84-4/webrtc-win-x64-release.zip"
-sha256 = "b16f68e1fef8bd8089b9c7fc46c3c9b43ad5257c84460794a3668ec5accc1f13"
-path = "win-x64-release"
-env = "LK_CUSTOM_WEBRTC"
-packages = ["webrtc-sys"]
-targets = ["x86_64-pc-windows-msvc"]
-
-[tools.webrtc-prebuilt-win-arm64]
-version = "0001d84-4"
-url = "https://github.com/zed-industries/livekit-rust-sdks/releases/download/webrtc-0001d84-4/webrtc-win-arm64-release.zip"
-sha256 = "3cd0b89352744a87168ec16973784596dd972fc168dbe9b7d11e6d3e921c6219"
-path = "win-arm64-release"
-env = "LK_CUSTOM_WEBRTC"
-packages = ["webrtc-sys"]
-targets = ["aarch64-pc-windows-msvc"]
 
 # Shared libraries the Linux build links against when corgi supplies its own
 # Zig toolchain, as on FHS Linux. Corgi unpacks them into a per-target sysroot
@@ -101,7 +61,6 @@ targets = ["aarch64-pc-windows-msvc"]
 # alsa: alsa-sys; fontconfig: yeslogic-fontconfig-sys; freetype: required by
 # fontconfig.pc; x11 (and x11proto for xproto.pc and kbproto.pc): x11;
 # x11-xcb: the x11 crate's xlib_xcb feature;
-# glib (glib, gobject, gio): glib-sys, gobject-sys, gio-sys and webrtc-sys;
 # xkbcommon, xkbcommon-x11: xkbcommon; xcb: x11rb.
 
 [libraries.libasound2-dev-amd64]
@@ -170,18 +129,6 @@ url = "https://snapshot.debian.org/archive/debian/20250601T000000Z/pool/main/x/x
 sha256 = "d5568d587d9ad2664c34c14b0ac538ccb3c567e126ee5291085a8de704a565f5"
 targets = ["x86_64-unknown-linux-gnu"]
 
-[libraries."libglib2.0-dev-amd64"]
-# libglib2.0-dev 2.66.8-1+deb11u4 (Debian bullseye)
-url = "https://snapshot.debian.org/archive/debian/20250601T000000Z/pool/main/g/glib2.0/libglib2.0-dev_2.66.8-1+deb11u4_amd64.deb"
-sha256 = "6aee47dab59b9adf5a01988bdfced79a629478eeff4902d8de73a93f23b5398f"
-targets = ["x86_64-unknown-linux-gnu"]
-
-[libraries."libglib2.0-0-amd64"]
-# libglib2.0-0 2.66.8-1+deb11u4 (Debian bullseye)
-url = "https://snapshot.debian.org/archive/debian/20250601T000000Z/pool/main/g/glib2.0/libglib2.0-0_2.66.8-1+deb11u4_amd64.deb"
-sha256 = "7aff8c1338b58a6fa2b3a914724040a2b7f6e8dc2333f30c98834f7948f1884f"
-targets = ["x86_64-unknown-linux-gnu"]
-
 [libraries.libxkbcommon-dev-amd64]
 # libxkbcommon-dev 1.0.3-2 (Debian bullseye)
 url = "https://snapshot.debian.org/archive/debian/20250601T000000Z/pool/main/libx/libxkbcommon/libxkbcommon-dev_1.0.3-2_amd64.deb"
@@ -240,26 +187,6 @@ inherit = true
 packages = ["codecraft", "cli", "explorer_extension_helper", "remote_server"]
 profiles = ["release"]
 
-[env.CODECRAFT_CLIENT_CHECKSUM_SEED]
-inherit = true
-packages = ["client"]
-profiles = ["release"]
-
-[env.CODECRAFT_MINIDUMP_ENDPOINT]
-inherit = true
-packages = ["client"]
-profiles = ["release"]
-
-[env.CODECRAFT_WINDOWS_BUILD_PIPELINE]
-inherit = true
-packages = ["crashes"]
-profiles = ["release"]
-
-[env.CODECRAFT_WINDOWS_CRASH_REHEARSAL]
-inherit = true
-packages = ["crashes"]
-profiles = ["release"]
-
 # Forwarded from the invoking environment when set. A Nix dev shell supplies
 # pkg-config and the libraries it finds this way, since the sandbox passes no
 # ambient environment to build scripts.
@@ -267,10 +194,6 @@ profiles = ["release"]
 inherit = true
 packages = [
     "alsa-sys",
-    "gio-sys",
-    "glib-sys",
-    "gobject-sys",
-    "webrtc-sys",
     "x11",
     "yeslogic-fontconfig-sys",
 ]
@@ -279,10 +202,6 @@ packages = [
 inherit = true
 packages = [
     "alsa-sys",
-    "gio-sys",
-    "glib-sys",
-    "gobject-sys",
-    "webrtc-sys",
     "x11",
     "yeslogic-fontconfig-sys",
 ]
@@ -291,13 +210,7 @@ packages = [
 # a standard dynamic loader, which NixOS does not have.
 [env.CMAKE]
 inherit = true
-packages = ["webrtc-sys", "wasmtime-c-api-impl"]
-
-# Use the MSVC driver for WebRTC's /std:c++20 and /EHsc flags and the CXX
-# bridge. Other ARM64 packages need the GNU driver for assembly and NEON.
-[env.CXX_aarch64_pc_windows_msvc]
-inherit = true
-packages = ["cxx", "webrtc-sys"]
+packages = ["wasmtime-c-api-impl"]
 
 # Reads a package's actions perform that corgi's sandbox does not grant by
 # default. By default only a package's own `.rs` files (plus its manifest) are
@@ -314,7 +227,6 @@ grammars = ["src/**"]
 settings = ["../../assets/settings/**", "../../assets/keymaps/**"]
 # Own non-.rs files read at build time (protobufs, bindgen headers, doc/data).
 proto = ["proto/**"]
-livekit_api = ["vendored/protocol/**"]
 gpui = [
     "README.md",
     "examples/image/exif-orientation-rotate-180.jpg",

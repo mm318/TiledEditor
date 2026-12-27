@@ -53,7 +53,6 @@ impl From<settings_content::WslConnection> for WslConnectionOptions {
 pub(crate) struct WslRemoteConnection {
     remote_binary_path: Option<Arc<RelPath>>,
     platform: RemotePlatform,
-    os_version: Option<String>,
     shell: String,
     shell_kind: ShellKind,
     default_system_shell: String,
@@ -83,7 +82,6 @@ impl WslRemoteConnection {
                 os: RemoteOs::Linux,
                 arch: RemoteArch::X86_64,
             },
-            os_version: None,
             shell: String::new(),
             shell_kind: ShellKind::Posix,
             default_system_shell: String::from("/bin/sh"),
@@ -111,8 +109,8 @@ impl WslRemoteConnection {
             .await
             .context("failed detecting platform")?;
         log::info!("Remote platform discovered: {:?}", this.platform);
-        this.os_version = this.detect_os_version().await;
-        log::info!("Remote OS version discovered: {:?}", this.os_version);
+        let os_version = this.detect_os_version().await;
+        log::info!("Remote OS version discovered: {os_version:?}");
         this.home_dir = this.detect_home_dir().await;
         log::info!("Remote home directory discovered: {:?}", this.home_dir);
         this.remote_binary_path = Some(
@@ -131,7 +129,7 @@ impl WslRemoteConnection {
         parse_platform(&output)
     }
 
-    /// Best-effort detection of the remote OS version for telemetry. Failures
+    /// Best-effort detection of the remote OS version for the log. Failures
     /// result in `None` rather than failing the connection.
     async fn detect_os_version(&self) -> Option<String> {
         let (program, args) = super::os_version_command(self.platform.os);
@@ -483,7 +481,7 @@ impl RemoteConnection for WslRemoteConnection {
         };
 
         let mut proxy_args = vec![];
-        for env_var in ["RUST_LOG", "RUST_BACKTRACE", "CODECRAFT_GENERATE_MINIDUMPS"] {
+        for env_var in ["RUST_LOG", "RUST_BACKTRACE"] {
             if let Some(value) = std::env::var(env_var).ok() {
                 // We don't quote the value here as it seems excessive and may result in invalid envs for the
                 // proxy server. For example, `RUST_LOG='debug'` will result in a warning "invalid logging spec 'debug'', ignoring it"
@@ -689,10 +687,6 @@ impl RemoteConnection for WslRemoteConnection {
         self.platform
     }
 
-    fn remote_os_version(&self) -> Option<String> {
-        self.os_version.clone()
-    }
-
     fn shell(&self) -> String {
         self.shell.clone()
     }
@@ -846,7 +840,6 @@ mod tests {
                 os: RemoteOs::Linux,
                 arch: RemoteArch::X86_64,
             },
-            os_version: None,
             shell: String::from("/bin/fish"),
             shell_kind: ShellKind::Fish,
             default_system_shell: String::from("/bin/sh"),

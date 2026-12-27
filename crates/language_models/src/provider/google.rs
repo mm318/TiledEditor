@@ -429,7 +429,6 @@ fn language_model(model: &google_ai::Model) -> LanguageModel {
             LanguageModelName::from(model.display_name.clone()),
             PROVIDER_ID,
             PROVIDER_NAME,
-            format!("google/{}", model.id),
             model.max_input_tokens,
         )
     }

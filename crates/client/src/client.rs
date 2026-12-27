@@ -1,17 +1,12 @@
 pub mod codecraft_urls;
-pub mod telemetry;
 
-use clock::SystemClock;
 use credentials_provider::CredentialsProvider;
 use gpui::{App, Global};
 use http_client::{HttpClientWithUrl, read_proxy_from_env};
 use serde::Deserialize;
-use settings::{RegisterSetting, Settings, SettingsContent};
+use settings::{RegisterSetting, Settings};
 use std::sync::{Arc, LazyLock};
-use telemetry::Telemetry;
 use url::Url;
-
-pub use telemetry_events::Event;
 
 static CODECRAFT_SERVER_URL: LazyLock<Option<String>> =
     LazyLock::new(|| std::env::var("CODECRAFT_SERVER_URL").ok());
@@ -68,50 +63,27 @@ struct GlobalClient(Arc<Client>);
 
 impl Global for GlobalClient {}
 
-/// Services shared by the whole application: HTTP, credentials and telemetry.
+/// Services shared by the whole application: HTTP and credentials.
 pub struct Client {
     http: Arc<HttpClientWithUrl>,
-    telemetry: Arc<Telemetry>,
     credentials_provider: Arc<dyn CredentialsProvider>,
 }
 
-#[derive(Copy, Clone, Deserialize, Debug, RegisterSetting)]
-pub struct TelemetrySettings {
-    pub diagnostics: bool,
-    pub metrics: bool,
-}
-
-impl settings::Settings for TelemetrySettings {
-    fn from_settings(content: &SettingsContent) -> Self {
-        let telemetry = content.telemetry.as_ref().unwrap();
-        Self {
-            diagnostics: telemetry.diagnostics.unwrap(),
-            metrics: telemetry.metrics.unwrap(),
-        }
-    }
-}
-
 impl Client {
-    pub fn new(
-        clock: Arc<dyn SystemClock>,
-        http: Arc<HttpClientWithUrl>,
-        cx: &mut App,
-    ) -> Arc<Self> {
+    pub fn new(http: Arc<HttpClientWithUrl>, cx: &mut App) -> Arc<Self> {
         Arc::new(Self {
-            telemetry: Telemetry::new(clock, http.clone(), cx),
             http,
             credentials_provider: codecraft_credentials_provider::global(cx),
         })
     }
 
     pub fn production(cx: &mut App) -> Arc<Self> {
-        let clock = Arc::new(clock::RealSystemClock);
         let http = Arc::new(HttpClientWithUrl::new_url(
             cx.http_client(),
             &ClientSettings::get_global(cx).server_url,
             cx.http_client().proxy().cloned(),
         ));
-        Self::new(clock, http, cx)
+        Self::new(http, cx)
     }
 
     pub fn global(cx: &App) -> Arc<Self> {
@@ -129,10 +101,6 @@ impl Client {
     pub fn credentials_provider(&self) -> Arc<dyn CredentialsProvider> {
         self.credentials_provider.clone()
     }
-
-    pub fn telemetry(&self) -> &Arc<Telemetry> {
-        &self.telemetry
-    }
 }
 
 /// prefix for the codecraft:// url scheme
@@ -141,6 +109,7 @@ pub const CODECRAFT_URL_SCHEME: &str = "codecraft";
 #[cfg(test)]
 mod tests {
     use super::*;
+    use settings::SettingsContent;
 
     #[test]
     fn test_proxy_settings_trims_and_ignores_empty_proxy() {

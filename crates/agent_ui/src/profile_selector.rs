@@ -113,11 +113,6 @@ impl ProfileSelector {
 
         if let Some((next_profile_id, _)) = profiles.get_index(next_index) {
             self.provider.set_profile(next_profile_id.clone(), cx);
-            telemetry::event!(
-                "Agent Profile Switched",
-                profile_id = next_profile_id.as_str(),
-                source = "cycle"
-            );
             cx.notify();
         }
     }
@@ -584,12 +579,6 @@ impl PickerDelegate for ProfilePickerDelegate {
                     let profile_id = candidate.id.clone();
                     self.provider
                         .pick_profile(profile_id.clone(), secondary, cx);
-
-                    telemetry::event!(
-                        "Agent Profile Switched",
-                        profile_id = profile_id.as_str(),
-                        source = "picker"
-                    );
                 }
 
                 cx.emit(DismissEvent);

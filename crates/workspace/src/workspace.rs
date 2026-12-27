@@ -114,7 +114,7 @@ use settings::{
     CenteredPaddingSettings, DefaultOpenBehavior, Settings, SettingsLocation, SettingsStore,
 };
 
-use codecraft_actions::{feedback::FileBugReport, theme::ToggleMode};
+use codecraft_actions::theme::ToggleMode;
 use sqlez::{
     bindable::{Bind, Column, StaticColumnCount},
     statement::Statement,
@@ -1399,9 +1399,8 @@ impl AppState {
         let fs = fs::FakeFs::new(cx.background_executor().clone());
         <dyn Fs>::set_global(fs.clone(), cx);
         let languages = Arc::new(LanguageRegistry::test(cx.background_executor().clone()));
-        let clock = Arc::new(clock::FakeSystemClock::new());
         let http_client = http_client::FakeHttpClient::with_404_response();
-        let client = Client::new(clock, http_client, cx);
+        let client = Client::new(http_client, cx);
         let session = cx.new(|cx| AppSession::new(Session::test(), cx));
         let workspace_store = cx.new(|_| WorkspaceStore::default());
 
@@ -4478,13 +4477,6 @@ impl Workspace {
         let other_is_zoomed = self.zoomed.is_some() && self.zoomed_position != Some(dock_side);
         let was_visible = self.is_dock_at_position_open(dock_side, cx) && !other_is_zoomed;
 
-        if let Some(panel) = self.dock_at_position(dock_side).read(cx).active_panel() {
-            telemetry::event!(
-                "Panel Button Clicked",
-                name = panel.persistent_name(),
-                toggle_state = !was_visible
-            );
-        }
         if was_visible {
             self.save_open_dock_positions(cx);
         }
@@ -4651,12 +4643,6 @@ impl Workspace {
         if !did_focus_panel && WorkspaceSettings::get_global(cx).close_panel_on_toggle {
             self.close_panel::<T>(window, cx);
         }
-
-        telemetry::event!(
-            "Panel Button Clicked",
-            name = T::persistent_name(),
-            toggle_state = did_focus_panel
-        );
 
         did_focus_panel
     }
@@ -8911,12 +8897,7 @@ impl WorkspaceError for db::FileDbFailure {
     }
 
     fn primary_action(&self) -> ErrorAction {
-        match self {
-            Self::NewerVersion => ErrorAction::dismiss(),
-            Self::Other => {
-                ErrorAction::new("File an Issue", FileBugReport).with_icon(IconName::Plus)
-            }
-        }
+        ErrorAction::dismiss()
     }
 
     fn severity(&self) -> ErrorSeverity {
@@ -9720,7 +9701,7 @@ pub async fn apply_restored_multiworkspace_state(
     if *sidebar_open {
         window_handle
             .update(cx, |multi_workspace, _, cx| {
-                multi_workspace.restore_open_sidebar(cx);
+                multi_workspace.open_sidebar(cx);
             })
             .ok();
     }

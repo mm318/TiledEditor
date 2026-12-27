@@ -120,8 +120,6 @@ pub trait AgentConnection {
         None
     }
 
-    fn telemetry_id(&self) -> SharedString;
-
     fn agent_version(&self) -> Option<SharedString> {
         None
     }
@@ -390,10 +388,6 @@ pub trait AgentConnection {
         None
     }
 
-    fn telemetry(&self) -> Option<Rc<dyn AgentTelemetry>> {
-        None
-    }
-
     fn session_modes(
         &self,
         _session_id: &acp_v2::SessionId,
@@ -466,16 +460,6 @@ pub trait ReceiptSessionSubmissions {
 
 pub trait AgentSessionRetry {
     fn run(&self, cx: &mut App) -> Task<Result<acp_v1::PromptResponse>>;
-}
-
-pub trait AgentTelemetry {
-    /// A representation of the current thread state that can be serialized for
-    /// storage with telemetry events.
-    fn thread_data(
-        &self,
-        session_id: &acp_v2::SessionId,
-        cx: &mut App,
-    ) -> Task<Result<serde_json::Value>>;
 }
 
 pub trait AgentSessionModes {
@@ -1104,7 +1088,6 @@ mod test_support {
         supports_set_title: bool,
         supports_truncate: bool,
         agent_id: AgentId,
-        telemetry_id: SharedString,
         prompt_capabilities_rx: watch::Receiver<acp_v2::PromptCapabilities>,
     }
 
@@ -1159,7 +1142,6 @@ mod test_support {
                 supports_set_title: true,
                 supports_truncate: true,
                 agent_id: AgentId::new("stub"),
-                telemetry_id: "stub".into(),
                 prompt_capabilities_rx: watch::Receiver::constant(
                     acp_v2::PromptCapabilities::new()
                         .image(acp_v2::PromptImageCapabilities::new())
@@ -1362,11 +1344,6 @@ mod test_support {
             self
         }
 
-        pub fn with_telemetry_id(mut self, telemetry_id: SharedString) -> Self {
-            self.telemetry_id = telemetry_id;
-            self
-        }
-
         fn create_session(
             self: Rc<Self>,
             session_id: acp_v2::SessionId,
@@ -1450,10 +1427,6 @@ mod test_support {
 
         fn agent_id(&self) -> AgentId {
             self.agent_id.clone()
-        }
-
-        fn telemetry_id(&self) -> SharedString {
-            self.telemetry_id.clone()
         }
 
         fn auth_methods(&self) -> &[acp_v2::AuthMethod] {

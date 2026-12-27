@@ -30,5 +30,3 @@ sha2.workspace = true
 shellexpand.workspace = true
 util.workspace = true
 codecraft_actions.workspace = true
-
-[dev-dependencies]

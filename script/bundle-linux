@@ -10,15 +10,10 @@ Usage: ${0##*/} [options]
 Build a release .tar.gz for Linux.
 
 Options:
-  -h, --help        Display this help and exit.
-  --flatpak         Set CODECRAFT_BUNDLE_TYPE=flatpak so that this can be included in system info
-  --require-sentry  Require Sentry credentials, CLI, and successful symbol upload (official releases).
-  --skip-sentry     Skip symbol upload for local packaging; incompatible with --require-sentry.
+  -h, --help  Display this help and exit.
+  --flatpak   Set CODECRAFT_BUNDLE_TYPE=flatpak so that this can be included in system info
   "
 }
-
-require_sentry=false
-skip_sentry=false
 
 # Parse all arguments manually
 while [[ $# -gt 0 ]]; do
@@ -29,14 +24,6 @@ while [[ $# -gt 0 ]]; do
             ;;
         --flatpak)
             export CODECRAFT_BUNDLE_TYPE=flatpak
-            shift
-            ;;
-        --require-sentry)
-            require_sentry=true
-            shift
-            ;;
-        --skip-sentry)
-            skip_sentry=true
             shift
             ;;
         --)
@@ -59,30 +46,6 @@ done
 if [[ -n "${RUSTFLAGS+x}" || -n "${CARGO_ENCODED_RUSTFLAGS+x}" ]]; then
     echo "Unset RUSTFLAGS and CARGO_ENCODED_RUSTFLAGS; put extra flags in target rustflags in .cargo/config.toml so bundle flags are preserved." >&2
     exit 1
-fi
-
-if "$require_sentry" && "$skip_sentry"; then
-    echo "--require-sentry and --skip-sentry cannot be used together." >&2
-    exit 1
-fi
-
-if "$skip_sentry"; then
-    echo "Skipping Sentry upload for local packaging."
-elif ! command -v sentry-cli >/dev/null 2>&1; then
-    if "$require_sentry"; then
-        echo "Official Linux releases require sentry-cli for symbol upload." >&2
-        exit 1
-    fi
-    echo "sentry-cli not found. skipping sentry upload."
-    echo "install with: 'curl -sL https://sentry.io/get-cli | bash'"
-    skip_sentry=true
-elif [[ -z "${SENTRY_AUTH_TOKEN:+set}" ]]; then
-    if "$require_sentry"; then
-        echo "Official Linux releases require SENTRY_AUTH_TOKEN for symbol upload." >&2
-        exit 1
-    fi
-    echo "missing SENTRY_AUTH_TOKEN. skipping sentry upload."
-    skip_sentry=true
 fi
 
 export CODECRAFT_BUNDLE=true
@@ -136,30 +99,8 @@ if [[ "$remote_server_triple" == "$musl_triple" ]]; then
 fi
 cargo --config .cargo/bundle-config.toml build --release --target "${remote_server_triple}" --package remote_server
 
-if ! "$skip_sentry"; then
-    echo "Uploading codecraft debug symbols to sentry..."
-    # Sentry needs the full ELF for .eh_frame unwinding, not just the debug
-    # companion. See https://github.com/getsentry/symbolic/issues/783.
-    for attempt in 1 2 3; do
-        echo "Attempting sentry upload (attempt $attempt/3)..."
-        if sentry-cli debug-files upload --include-sources --wait -p codecraft -o codecraft-dev \
-            "${target_dir}/${target_triple}"/release/codecraft \
-            "${target_dir}/${remote_server_triple}"/release/remote-server; then
-            echo "Sentry upload successful on attempt $attempt"
-            break
-        fi
-        echo "Sentry upload failed on attempt $attempt" >&2
-        if [ "$attempt" -eq 3 ]; then
-            echo "All sentry upload attempts failed; refusing to package binaries without uploaded symbols." >&2
-            exit 1
-        fi
-    done
-fi
-
 # Split debug symbols into local .dbg files, then strip debug info and local
-# symbols from the shipped binaries. Sentry receives the full unstripped
-# binaries above; the .dbg files keep symbols recoverable when that upload
-# is skipped.
+# symbols from the shipped binaries.
 # We use llvm-objcopy because GNU objcopy on older distros (e.g. Ubuntu 20.04)
 # doesn't understand CREL sections produced by newer LLVM.
 llvm-objcopy --only-keep-debug "${target_dir}/${target_triple}/release/codecraft" "${target_dir}/${target_triple}/release/codecraft.dbg"

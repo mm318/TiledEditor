@@ -71,7 +71,6 @@ impl ModalView for SecurityModal {
         }
         match self.trusted {
             Some(false) => {
-                telemetry::event!("Open in Restricted", source = "Worktree Trust Modal");
                 let abs_paths = self
                     .restricted_paths
                     .values()
@@ -81,10 +80,7 @@ impl ModalView for SecurityModal {
                     .keep_worktrees_restricted(abs_paths, self.remote_host.clone());
                 DismissDecision::Dismiss(true)
             }
-            Some(true) => {
-                telemetry::event!("Trust and Continue", source = "Worktree Trust Modal");
-                DismissDecision::Dismiss(true)
-            }
+            Some(true) => DismissDecision::Dismiss(true),
             // Block dismiss via escape or clicking outside; user must pick an action
             None => DismissDecision::Dismiss(false),
         }

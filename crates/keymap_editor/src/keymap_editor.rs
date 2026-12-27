@@ -4,7 +4,7 @@ use std::{
     ops::{Not as _, Range},
     rc::Rc,
     sync::Arc,
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 mod action_completion_provider;
@@ -20,8 +20,8 @@ use gpui::{
     FocusHandle, Focusable, Global, IsZero,
     KeyBindingContextPredicate::{And, Descendant, Equal, Identifier, Not, NotEqual, Or},
     KeyContext, KeybindingKeystroke, MouseButton, PlatformKeyboardMapper, Point, ScrollEvent,
-    ScrollStrategy, Stateful, StyledText, Subscription, Task, TextStyleRefinement, WeakEntity,
-    actions, anchored, deferred, div,
+    ScrollStrategy, Stateful, StyledText, Subscription, TextStyleRefinement, WeakEntity, actions,
+    anchored, deferred, div,
 };
 use language::{Language, LanguageConfig, ToOffset as _};
 
@@ -439,7 +439,6 @@ struct KeymapEditor {
     source_filters: SourceFilters,
     show_no_action_bindings: bool,
     search_mode: SearchMode,
-    search_query_debounce: Option<Task<()>>,
     // corresponds 1 to 1 with keybindings
     string_match_candidates: Arc<Vec<StringMatchCandidate>>,
     matches: Vec<StringMatch>,
@@ -644,7 +643,6 @@ impl KeymapEditor {
             selected_index: None,
             context_menu: None,
             previous_edit: None,
-            search_query_debounce: None,
             humanized_action_names: HumanizedActionNameCache::new(cx),
             show_hover_menus: true,
             actions_with_schemas: HashSet::default(),
@@ -697,30 +695,6 @@ impl KeymapEditor {
     fn on_query_changed(&mut self, cx: &mut Context<Self>) {
         let action_query = self.current_action_query(cx);
         let keystroke_query = self.current_keystroke_query(cx);
-        let exact_match = self.search_mode.exact_match();
-        let os = cx.platform_info().os;
-
-        let timer = cx.background_executor().timer(Duration::from_secs(1));
-        self.search_query_debounce = Some(cx.background_spawn({
-            let action_query = action_query.clone();
-            let keystroke_query = keystroke_query.clone();
-            async move {
-                timer.await;
-
-                let keystroke_query = keystroke_query
-                    .into_iter()
-                    .map(|keystroke| keystroke.inner().unparse(os))
-                    .collect::<Vec<String>>()
-                    .join(" ");
-
-                telemetry::event!(
-                    "Keystroke Search Completed",
-                    action_query = action_query,
-                    keystroke_query = keystroke_query,
-                    keystroke_exact_match = exact_match
-                )
-            }
-        }));
         cx.spawn(async move |this, cx| {
             Self::update_matches(this.clone(), action_query, keystroke_query, cx).await?;
             this.update(cx, |this, cx| {
@@ -1342,27 +1316,6 @@ impl KeymapEditor {
         let keybind = keybind.clone();
         let keymap_editor = cx.entity();
 
-        let keystroke = keybind.keystroke_text().cloned().unwrap_or_default();
-        let arguments = keybind
-            .action()
-            .arguments
-            .as_ref()
-            .map(|arguments| arguments.text.clone());
-        let context = keybind
-            .context()
-            .map(|context| context.local_str().unwrap_or("global"));
-        let action = keybind.action().name;
-        let source = keybind.keybind_source().map(|source| source.name());
-
-        telemetry::event!(
-            "Edit Keybinding Modal Opened",
-            keystroke = keystroke,
-            action = action,
-            source = source,
-            context = context,
-            arguments = arguments,
-        );
-
         let temp_dir = self.action_args_temp_dir.as_ref().map(|dir| dir.path());
 
         self.workspace
@@ -1489,7 +1442,6 @@ impl KeymapEditor {
             return;
         };
 
-        telemetry::event!("Keybinding Context Copied", context = context);
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(context));
     }
 
@@ -1506,7 +1458,6 @@ impl KeymapEditor {
             return;
         };
 
-        telemetry::event!("Keybinding Action Copied", action = action);
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(action));
     }
 
@@ -3683,8 +3634,6 @@ async fn save_keybinding_update(
         }
     };
 
-    let (new_keybinding, removed_keybinding, source) = operation.generate_telemetry(os);
-
     let updated_keymap_contents = settings::KeymapFile::update_keybinding(
         operation,
         keymap_contents,
@@ -3701,12 +3650,6 @@ async fn save_keybinding_update(
     .await
     .context("Failed to write keymap file")?;
 
-    telemetry::event!(
-        "Keybinding Updated",
-        new_keybinding = new_keybinding,
-        removed_keybinding = removed_keybinding,
-        source = source
-    );
     Ok(())
 }
 
@@ -3739,7 +3682,6 @@ async fn remove_keybinding(
         target_keybind_source: existing.keybind_source().unwrap_or(KeybindSource::User),
     };
 
-    let (new_keybinding, removed_keybinding, source) = operation.generate_telemetry(os);
     let updated_keymap_contents = settings::KeymapFile::update_keybinding(
         operation,
         keymap_contents,
@@ -3756,12 +3698,6 @@ async fn remove_keybinding(
     .await
     .context("Failed to write keymap file")?;
 
-    telemetry::event!(
-        "Keybinding Removed",
-        new_keybinding = new_keybinding,
-        removed_keybinding = removed_keybinding,
-        source = source
-    );
     Ok(())
 }
 

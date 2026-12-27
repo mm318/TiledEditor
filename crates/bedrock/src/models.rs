@@ -172,7 +172,6 @@ pub enum MantleProtocol {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MantleModel {
     pub name: String,
-    pub known_foundation_model_id: Option<String>,
     pub display_name: Option<String>,
     pub max_tokens: u64,
     pub max_output_tokens: Option<u64>,

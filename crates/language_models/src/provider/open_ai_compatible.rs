@@ -111,7 +111,6 @@ impl OpenAiCompatibleLanguageModelProvider {
                 ),
                 self.id.clone(),
                 self.name.clone(),
-                format!("openai/{}", model.name),
                 model.max_tokens,
             )
         }

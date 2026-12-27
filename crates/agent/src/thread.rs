@@ -3,8 +3,8 @@ use crate::{
     CreateDirectoryTool, CreateThreadTool, DbLanguageModel, DbThread, DeletePathTool,
     DiagnosticsTool, EditFileTool, FetchTool, FindPathTool, FindReferencesTool, GetCodeActionsTool,
     GoToDefinitionTool, GrepTool, ListAgentsAndModelsTool, ListDirectoryTool, MovePathTool,
-    ProjectSnapshot, ReadFileTool, RenameTool, SandboxedTerminalTool, SpawnAgentTool,
-    SystemPromptTemplate, Template, Templates, TerminalTool, ToolPermissionDecision, WriteFileTool,
+    ReadFileTool, RenameTool, SandboxedTerminalTool, SpawnAgentTool, SystemPromptTemplate,
+    Template, Templates, TerminalTool, ToolPermissionDecision, WriteFileTool,
     decide_permission_from_settings,
 };
 use acp_thread::{AgentModelId, ClientUserMessageId, MentionUri, ProcessOutput};
@@ -1333,8 +1333,6 @@ pub struct Thread {
     /// `cumulative_token_usage` for the in-flight completion request. Reset at
     /// the start of each request.
     current_request_token_usage: TokenUsage,
-    pending_compaction_telemetry: Option<CompactionTelemetry>,
-    initial_project_snapshot: Shared<Task<Option<Arc<ProjectSnapshot>>>>,
     pub(crate) context_server_registry: Entity<ContextServerRegistry>,
     profile_id: AgentProfileId,
     /// Whether `profile_id` was downgraded to `minimal` at thread start because
@@ -1476,13 +1474,6 @@ impl Thread {
             context_usage: None,
             cumulative_token_usage: TokenUsage::default(),
             current_request_token_usage: TokenUsage::default(),
-            pending_compaction_telemetry: None,
-            initial_project_snapshot: {
-                let project_snapshot = Self::project_snapshot(project.clone(), cx);
-                cx.foreground_executor()
-                    .spawn(async move { Some(project_snapshot.await) })
-                    .shared()
-            },
             context_server_registry,
             profile_id,
             profile_downgraded_for_restricted_workspace,
@@ -1855,8 +1846,6 @@ impl Thread {
             context_usage,
             cumulative_token_usage: db_thread.cumulative_token_usage,
             current_request_token_usage: TokenUsage::default(),
-            pending_compaction_telemetry: None,
-            initial_project_snapshot: Task::ready(db_thread.initial_project_snapshot).shared(),
             context_server_registry,
             profile_id,
             profile_downgraded_for_restricted_workspace: db_thread
@@ -1953,14 +1942,12 @@ impl Thread {
 
     /// A field added here must also go in `StreamingSaveKey`, unless saving it
     /// can wait until the response finishes streaming.
-    pub fn to_db(&self, cx: &App) -> Task<DbThread> {
-        let initial_project_snapshot = self.initial_project_snapshot.clone();
-        let mut thread = DbThread {
+    pub fn to_db(&self) -> DbThread {
+        DbThread {
             title: self.title().unwrap_or_default(),
             messages: self.messages.clone(),
             updated_at: self.updated_at,
             detailed_summary: self.summary.clone(),
-            initial_project_snapshot: None,
             cumulative_token_usage: self.cumulative_token_usage,
             request_token_usage: self.request_token_usage.clone(),
             model: (&self.model).into(),
@@ -1981,13 +1968,7 @@ impl Thread {
             }),
             sandboxed_terminal_temp_dir: self.sandboxed_terminal_temp_dir.clone(),
             sandbox_grants: self.sandbox_grants.borrow().to_db(),
-        };
-
-        cx.background_spawn(async move {
-            let initial_project_snapshot = initial_project_snapshot.await;
-            thread.initial_project_snapshot = initial_project_snapshot;
-            thread
-        })
+        }
     }
 
     pub(crate) fn is_streaming_message(&self) -> bool {
@@ -2011,22 +1992,6 @@ impl Thread {
             sandboxed_terminal_temp_dir: self.sandboxed_terminal_temp_dir.clone(),
             sandbox_grants: self.sandbox_grants.borrow().to_db(),
         }
-    }
-
-    /// Create a snapshot of the current project state including git information and unsaved buffers.
-    fn project_snapshot(
-        project: Entity<Project>,
-        cx: &mut Context<Self>,
-    ) -> Task<Arc<ProjectSnapshot>> {
-        let task = project::telemetry_snapshot::TelemetrySnapshot::new(&project, cx);
-        cx.spawn(async move |_, _| {
-            let snapshot = task.await;
-
-            Arc::new(ProjectSnapshot {
-                worktree_snapshots: snapshot.worktree_snapshots,
-                timestamp: Utc::now(),
-            })
-        })
     }
 
     pub fn project_context(&self) -> &Entity<ProjectContext> {
@@ -2863,11 +2828,6 @@ impl Thread {
             (model.clone(), request)
         });
 
-        if compaction.is_some() {
-            self.pending_compaction_telemetry =
-                self.build_compaction_telemetry("manual", &model, cx);
-        }
-
         self.clear_summary();
         cx.notify();
 
@@ -2875,7 +2835,6 @@ impl Thread {
         let event_stream = ThreadEventStream::new(events_tx);
         let (cancellation_tx, mut cancellation_rx) = watch::channel(false);
         let task = cx.spawn({
-            let prompt_id = self.prompt_id.clone();
             let event_stream = event_stream.clone();
             async move |this, cx| {
                 let result = if let Some((model, request)) = compaction {
@@ -2896,29 +2855,13 @@ impl Thread {
                 // If we were cancelled, `cancel()` already took `running_turn`
                 // (possibly for a new turn), so leave it alone.
                 if *cancellation_rx.borrow() {
-                    this.update(cx, |this, _| {
-                        if this.prompt_id == prompt_id {
-                            this.emit_compaction_telemetry_outcome("canceled", None);
-                        }
-                    })
-                    .log_err();
                     return;
                 }
 
                 match result {
-                    // On success, the telemetry event is deferred until the next
-                    // completion reports usage (see `handle_completion_event`),
-                    // so we leave `pending_compaction_telemetry` in place here.
                     Ok(_) => event_stream.send_stop(acp_v2::StopReason::EndTurn),
                     Err(error) => {
                         log::error!("Manual compaction failed: {:?}", error);
-                        this.update(cx, |this, _| {
-                            this.emit_compaction_telemetry_outcome(
-                                "failed",
-                                Some(error.to_string()),
-                            )
-                        })
-                        .log_err();
                         event_stream.send_error(error);
                     }
                 }
@@ -3088,22 +3031,12 @@ impl Thread {
             )
             .await
             {
-                // On success the telemetry event is deferred until the
-                // completion below reports usage, so we can record an
-                // accurate post-compaction context size (see
-                // `handle_completion_event`).
                 Ok(ControlFlow::Continue(())) => {}
                 Ok(ControlFlow::Break(())) => {
-                    this.update(cx, |this, _| {
-                        if &this.prompt_id == prompt_id {
-                            this.emit_compaction_telemetry_outcome("canceled", None);
-                        }
-                    })?;
                     return Ok(());
                 }
                 Err(error) => {
                     log::error!("Compaction failed: {}", error);
-                    let error_message = error.to_string();
                     match error.downcast::<LanguageModelCompletionError>() {
                         Ok(error) => {
                             attempt += 1;
@@ -3118,32 +3051,12 @@ impl Thread {
                             .await
                             {
                                 Ok(ControlFlow::Break(())) => {
-                                    this.update(cx, |this, _| {
-                                        if &this.prompt_id == prompt_id {
-                                            this.emit_compaction_telemetry_outcome(
-                                                "canceled", None,
-                                            );
-                                        }
-                                    })?;
                                     return Ok(());
                                 }
                                 Ok(ControlFlow::Continue(())) => {
-                                    this.update(cx, |this, _| {
-                                        if let Some(telemetry) =
-                                            this.pending_compaction_telemetry.as_mut()
-                                        {
-                                            telemetry.retries += 1;
-                                        }
-                                    })?;
                                     continue;
                                 }
                                 Err(retry_error) => {
-                                    this.update(cx, |this, _| {
-                                        this.emit_compaction_telemetry_outcome(
-                                            "failed",
-                                            Some(error_message),
-                                        )
-                                    })?;
                                     return Err(
                                         retry_error.context("Automatic context compaction failed")
                                     );
@@ -3151,12 +3064,6 @@ impl Thread {
                             }
                         }
                         Err(error) => {
-                            this.update(cx, |this, _| {
-                                this.emit_compaction_telemetry_outcome(
-                                    "failed",
-                                    Some(error_message),
-                                )
-                            })?;
                             return Err(error.context("Automatic context compaction failed"));
                         }
                     }
@@ -3181,18 +3088,6 @@ impl Thread {
                 this.current_request_token_usage = TokenUsage::default();
                 anyhow::Ok((model, provider, request))
             })??;
-
-            telemetry::event!(
-                "Agent Thread Completion",
-                thread_id = this.read_with(cx, |this, _| this.id.to_string())?,
-                parent_thread_id = this.read_with(cx, |this, _| this
-                    .parent_thread_id()
-                    .map(|id| id.to_string()))?,
-                prompt_id = this.read_with(cx, |this, _| this.prompt_id.to_string())?,
-                model = model.telemetry_id(),
-                model_provider = model.provider_id().to_string(),
-                attempt
-            );
 
             log::debug!("Calling model.stream_completion, attempt {}", attempt);
 
@@ -3504,12 +3399,6 @@ impl Thread {
             let model = this.compaction_model(cx)?;
             let request = this.build_compaction_request(insertion_ix, &model, cx);
             this.current_request_token_usage = TokenUsage::default();
-            // Preserve telemetry across retries so the retry count keeps
-            // accumulating rather than resetting on each attempt.
-            if this.pending_compaction_telemetry.is_none() {
-                this.pending_compaction_telemetry =
-                    this.build_compaction_telemetry("auto", &model, cx);
-            }
             Some((model, request, insertion_ix))
         })?
         else {
@@ -3816,24 +3705,6 @@ impl Thread {
                 ));
             }
             UsageUpdate(usage) => {
-                telemetry::event!(
-                    "Agent Thread Completion Usage Updated",
-                    thread_id = self.id.to_string(),
-                    parent_thread_id = self.parent_thread_id().map(|id| id.to_string()),
-                    prompt_id = self.prompt_id.to_string(),
-                    model = self.model().map(|m| m.telemetry_id()),
-                    model_provider = self.model().map(|m| m.provider_id().to_string()),
-                    input_tokens = usage.input_tokens,
-                    output_tokens = usage.output_tokens,
-                    cache_creation_input_tokens = usage.cache_creation_input_tokens,
-                    cache_read_input_tokens = usage.cache_read_input_tokens,
-                );
-                // A successful compaction defers its telemetry until the first
-                // completion that follows it, so `tokens_after` reflects the
-                // real post-compaction context size.
-                if let Some(telemetry) = self.pending_compaction_telemetry.take() {
-                    telemetry.emit("succeeded", None, Some(total_input_tokens(usage)));
-                }
                 self.update_token_usage(usage, cx);
             }
             Stop(StopReason::Refusal(details)) => {
@@ -4769,48 +4640,6 @@ impl Thread {
         extend_request_history_until(&self.messages, request_messages, end_ix);
     }
 
-    fn build_compaction_telemetry(
-        &self,
-        trigger: &'static str,
-        compaction_model: &LanguageModel,
-        cx: &App,
-    ) -> Option<CompactionTelemetry> {
-        let model = self.model()?;
-        let auto_compact = AgentSettings::get_global(cx).auto_compact;
-        let max_tokens = model.max_token_count();
-        let max_input_tokens = self.input_token_capacity()?;
-        let tokens_before = self
-            .latest_request_token_usage()
-            .map(|usage| total_input_tokens(usage).saturating_add(usage.output_tokens));
-        Some(CompactionTelemetry {
-            trigger,
-            thread_id: self.id.to_string(),
-            parent_thread_id: self.parent_thread_id().map(|id| id.to_string()),
-            prompt_id: self.prompt_id.to_string(),
-            model: model.telemetry_id.to_string(),
-            compaction_model: compaction_model.telemetry_id.to_string(),
-            thinking_effort: self.thinking_effort.clone(),
-            max_tokens,
-            tokens_before,
-            auto_compact_enabled: auto_compact.enabled,
-            auto_compact_threshold: auto_compact.threshold.to_string(),
-            auto_compact_threshold_tokens: auto_compact_threshold_token_count(
-                auto_compact.threshold,
-                max_input_tokens,
-            ),
-            retries: 0,
-        })
-    }
-
-    /// Emits a pending compaction telemetry event for a non-success outcome
-    /// (`"failed"` or `"canceled"`), with no post-compaction token count. A
-    /// no-op if no compaction telemetry is pending.
-    fn emit_compaction_telemetry_outcome(&mut self, status: &'static str, error: Option<String>) {
-        if let Some(telemetry) = self.pending_compaction_telemetry.take() {
-            telemetry.emit(status, error, None);
-        }
-    }
-
     fn compaction_message_target_ix(&self, cx: &App) -> Option<usize> {
         if !self.auto_compaction_enabled(cx) {
             return None;
@@ -5127,52 +4956,6 @@ fn auto_compact_threshold_token_count(
         AutoCompactThreshold::TokensRemaining(tokens) => {
             max_token_count.saturating_sub(tokens).saturating_add(1)
         }
-    }
-}
-
-/// Snapshot of the data needed to report an `"Agent Compaction Completed"`
-/// telemetry event, captured when a compaction starts.
-struct CompactionTelemetry {
-    /// `"auto"` for threshold-triggered compaction, `"manual"` for `/compact`.
-    trigger: &'static str,
-    thread_id: String,
-    parent_thread_id: Option<String>,
-    prompt_id: String,
-    model: String,
-    compaction_model: String,
-    thinking_effort: Option<String>,
-    max_tokens: u64,
-    /// Tokens in the context window immediately before compaction.
-    tokens_before: Option<u64>,
-    auto_compact_enabled: bool,
-    auto_compact_threshold: String,
-    auto_compact_threshold_tokens: u64,
-    /// Number of times the compaction request was retried before the final
-    /// outcome.
-    retries: u32,
-}
-
-impl CompactionTelemetry {
-    fn emit(self, status: &'static str, error: Option<String>, tokens_after: Option<u64>) {
-        telemetry::event!(
-            "Agent Compaction Completed",
-            trigger = self.trigger,
-            status = status,
-            error = error,
-            thread_id = self.thread_id,
-            parent_thread_id = self.parent_thread_id,
-            prompt_id = self.prompt_id,
-            model = self.model,
-            compaction_model = self.compaction_model,
-            thinking_effort = self.thinking_effort,
-            max_tokens = self.max_tokens,
-            tokens_before = self.tokens_before,
-            tokens_after = tokens_after,
-            auto_compact_enabled = self.auto_compact_enabled,
-            auto_compact_threshold = self.auto_compact_threshold,
-            auto_compact_threshold_tokens = self.auto_compact_threshold_tokens,
-            retries = self.retries,
-        );
     }
 }
 
@@ -8901,14 +8684,6 @@ mod tests {
             Some(CompletionIntent::ThreadContextSummarization)
         );
 
-        thread.read_with(cx, |thread, _cx| {
-            let telemetry = thread
-                .pending_compaction_telemetry
-                .as_ref()
-                .expect("pending telemetry");
-            assert_eq!(telemetry.model, compaction_model.telemetry_id());
-        });
-
         fake.send_text(&compaction_model, &request, "summary");
         fake.end_stream(&compaction_model, &request);
         cx.run_until_parked();
@@ -8916,8 +8691,7 @@ mod tests {
 
     /// When `agent.compaction_model` is configured but doesn't resolve (e.g.
     /// the provider isn't registered), manual `/compact` falls back to the
-    /// thread's primary model and the telemetry reflects the actual stream
-    /// model — not the one the user tried to configure.
+    /// thread's primary model.
     #[gpui::test]
     async fn test_compaction_falls_back_when_compaction_model_unavailable(cx: &mut TestAppContext) {
         let (thread, _event_stream, fake) = setup_thread_for_test(cx).await;
@@ -8961,14 +8735,6 @@ mod tests {
             request.intent,
             Some(CompletionIntent::ThreadContextSummarization)
         );
-
-        thread.read_with(cx, |thread, _cx| {
-            let telemetry = thread
-                .pending_compaction_telemetry
-                .as_ref()
-                .expect("pending telemetry");
-            assert_eq!(telemetry.model, thread_model.telemetry_id());
-        });
 
         fake.send_text(&thread_model, &request, "summary");
         fake.end_stream(&thread_model, &request);
@@ -10384,7 +10150,7 @@ mod tests {
             thread.mark_thread_only(cx);
         });
 
-        let db_thread = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+        let db_thread = thread.read_with(cx, |thread, _| thread.to_db());
         let reloaded = cx.update(|cx| {
             let thread = thread.read(cx);
             let project = thread.project.clone();

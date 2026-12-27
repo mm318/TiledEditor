@@ -53,7 +53,6 @@ pub(crate) struct SshRemoteConnection {
     killed: AtomicBool,
     remote_binary_path: Option<Arc<RelPath>>,
     ssh_platform: RemotePlatform,
-    ssh_os_version: Option<String>,
     ssh_path_style: PathStyle,
     ssh_shell: String,
     ssh_shell_kind: ShellKind,
@@ -699,7 +698,7 @@ impl RemoteConnection for SshRemoteConnection {
         delegate: Arc<dyn RemoteClientDelegate>,
         cx: &mut AsyncApp,
     ) -> Task<Result<i32>> {
-        const VARS: [&str; 3] = ["RUST_LOG", "RUST_BACKTRACE", "CODECRAFT_GENERATE_MINIDUMPS"];
+        const VARS: [&str; 2] = ["RUST_LOG", "RUST_BACKTRACE"];
         delegate.set_status(Some("Starting proxy"), cx);
 
         let Some(remote_binary_path) = self.remote_binary_path.clone() else {
@@ -770,10 +769,6 @@ impl RemoteConnection for SshRemoteConnection {
 
     fn remote_platform(&self) -> RemotePlatform {
         self.ssh_platform
-    }
-
-    fn remote_os_version(&self) -> Option<String> {
-        self.ssh_os_version.clone()
     }
 
     fn has_wsl_interop(&self) -> bool {
@@ -1059,7 +1054,6 @@ impl SshRemoteConnection {
             remote_binary_path: None,
             ssh_path_style,
             ssh_platform,
-            ssh_os_version,
             ssh_shell,
             ssh_shell_kind,
             ssh_default_system_shell,
@@ -1579,8 +1573,8 @@ impl SshSocket {
     }
 
     /// Best-effort detection of the remote OS version. Failures are logged and
-    /// result in `None` rather than failing the connection, since this is only
-    /// used for telemetry.
+    /// result in `None` rather than failing the connection, since it is only
+    /// logged.
     async fn os_version(&self, os: RemoteOs, shell: ShellKind) -> Option<String> {
         let (program, args) = super::os_version_command(os);
         match self.run_command(shell, program, args, false).await {
@@ -2272,7 +2266,6 @@ mod tests {
                 os: RemoteOs::Linux,
                 arch: RemoteArch::X86_64,
             },
-            ssh_os_version: None,
             ssh_path_style: PathStyle::Unix,
             ssh_shell: String::from("/bin/bash"),
             ssh_shell_kind: ShellKind::Posix,

@@ -586,7 +586,6 @@ fn language_model(model: &lmstudio::Model) -> LanguageModel {
             LanguageModelName::from(model.display_name().to_string()),
             PROVIDER_ID,
             PROVIDER_NAME,
-            format!("lmstudio/{}", model.id()),
             model.max_token_count(),
         )
     }

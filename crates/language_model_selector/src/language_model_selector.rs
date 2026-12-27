@@ -686,9 +686,12 @@ mod tests {
             LanguageModelName::from(name.to_string()),
             LanguageModelProviderId::from(provider.to_string()),
             LanguageModelProviderName::from(provider.to_string()),
-            format!("{provider}/{name}"),
             1000,
         )
+    }
+
+    fn qualified_name(model: &LanguageModel) -> String {
+        format!("{}/{}", model.provider_id.0, model.name.0)
     }
 
     fn create_models(model_specs: Vec<(&str, &str)>) -> Vec<ModelInfo> {
@@ -723,7 +726,7 @@ mod tests {
 
         for (i, expected_name) in expected.iter().enumerate() {
             assert_eq!(
-                result[i].model.telemetry_id(),
+                qualified_name(&result[i].model),
                 *expected_name,
                 "Model at position {} doesn't match expected model",
                 i
@@ -907,13 +910,13 @@ mod tests {
 
         for entry in &entries {
             if let LanguageModelPickerEntry::Model(info) = entry {
-                if info.model.telemetry_id() == "codecraft/claude" {
+                if qualified_name(&info.model) == "codecraft/claude" {
                     assert!(info.is_favorite, "codecraft/claude should be a favorite");
                 } else {
                     assert!(
                         !info.is_favorite,
                         "{} should not be a favorite",
-                        info.model.telemetry_id()
+                        qualified_name(&info.model)
                     );
                 }
             }

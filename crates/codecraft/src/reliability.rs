@@ -1,22 +1,10 @@
-use anyhow::{Context as _, Result};
-use client::{Client, telemetry::MINIDUMP_ENDPOINT};
-use futures::{AsyncReadExt, TryStreamExt};
-use gpui::{App, AppContext, Entity, TaskExt, WeakEntity};
-use http_client::{AsyncBody, HttpClient, Request};
+use gpui::{App, AppContext, Entity, WeakEntity};
 use project::{Project, worktree_store::WorktreeStoreDiagnostics};
-use proto::{CrashReport, GetCrashFilesResponse};
-use reqwest::{
-    Method,
-    multipart::{Form, Part},
-};
 use smol::stream::StreamExt;
 use std::{
     cell::RefCell,
     collections::HashSet,
-    ffi::OsStr,
-    fs,
     rc::Rc,
-    sync::Arc,
     time::{Duration, Instant},
 };
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
@@ -27,55 +15,13 @@ mod hang_detection;
 
 type ProjectRegistry = Rc<RefCell<Vec<WeakEntity<Project>>>>;
 
-pub fn init(client: Arc<Client>, workspace_store: Entity<WorkspaceStore>, cx: &mut App) {
-    hang_detection::start(client.clone(), cx);
+pub fn init(workspace_store: Entity<WorkspaceStore>, cx: &mut App) {
+    hang_detection::start(cx);
     let projects = ProjectRegistry::default();
     start_memory_usage_logging(workspace_store, projects.clone(), cx);
 
-    if client.telemetry().diagnostics_enabled() {
-        let client = client.clone();
-        cx.background_spawn(async move {
-            upload_previous_minidumps(client).await.warn_on_err();
-        })
-        .detach()
-    }
-
-    cx.observe_new(move |project: &mut Project, _, cx| {
+    cx.observe_new(move |_: &mut Project, _, cx| {
         projects.borrow_mut().push(cx.weak_entity());
-        let client = client.clone();
-
-        let Some(remote_client) = project.remote_client() else {
-            return;
-        };
-        remote_client.update(cx, |remote_client, cx| {
-            if !client.telemetry().diagnostics_enabled() {
-                return;
-            }
-            let request = remote_client
-                .proto_client()
-                .request(proto::GetCrashFiles {});
-            cx.background_spawn(async move {
-                let GetCrashFilesResponse { crashes } = request.await?;
-
-                let Some(endpoint) = MINIDUMP_ENDPOINT.as_ref() else {
-                    return Ok(());
-                };
-                for CrashReport {
-                    metadata,
-                    minidump_contents,
-                } in crashes
-                {
-                    if let Some(metadata) = serde_json::from_str(&metadata).log_err() {
-                        upload_minidump(client.clone(), endpoint, minidump_contents, &metadata)
-                            .await
-                            .log_err();
-                    }
-                }
-
-                anyhow::Ok(())
-            })
-            .detach_and_log_err(cx);
-        })
     })
     .detach();
 }
@@ -237,219 +183,5 @@ fn log_worktree_diagnostics(
         None => log::info!(
             "worktree diagnostics: projects {project_count}, orphaned projects {orphaned_project_count}, stores {store_count}, slots {worktree_slots}, live {live_worktrees}, visible {visible_worktrees}, strong {strong_handles}, dead weak {dead_weak_handles}, loading {loading_worktrees}, entries {total_entries}, visible entries {visible_entries}, largest none",
         ),
-    }
-}
-
-pub async fn upload_previous_minidumps(client: Arc<Client>) -> anyhow::Result<()> {
-    let Some(minidump_endpoint) = MINIDUMP_ENDPOINT.as_ref() else {
-        log::warn!("Minidump endpoint not set");
-        return Ok(());
-    };
-
-    let mut children = smol::fs::read_dir(paths::logs_dir()).await?;
-    while let Some(child) = children.next().await {
-        let child = child?;
-        let child_path = child.path();
-        if child_path.extension() != Some(OsStr::new("dmp")) {
-            continue;
-        }
-        let mut json_path = child_path.clone();
-        json_path.set_extension("json");
-        let Ok(metadata) = smol::fs::read(&json_path)
-            .await
-            .map_err(|e| anyhow::anyhow!(e))
-            .and_then(|data| serde_json::from_slice(&data).map_err(|e| anyhow::anyhow!(e)))
-        else {
-            continue;
-        };
-        if upload_minidump(
-            client.clone(),
-            minidump_endpoint,
-            smol::fs::read(&child_path)
-                .await
-                .context("Failed to read minidump")?,
-            &metadata,
-        )
-        .await
-        .log_err()
-        .is_some()
-        {
-            fs::remove_file(child_path).ok();
-            fs::remove_file(json_path).ok();
-        }
-    }
-    Ok(())
-}
-
-async fn upload_minidump(
-    client: Arc<Client>,
-    endpoint: &str,
-    minidump: Vec<u8>,
-    metadata: &crashes::CrashInfo,
-) -> Result<()> {
-    if metadata.init.commit_sha == "no sha" {
-        log::warn!("No commit sha set, skipping minidump upload");
-        return Ok(());
-    }
-    let mut form = Form::new()
-        .part(
-            "upload_file_minidump",
-            Part::bytes(minidump)
-                .file_name("minidump.dmp")
-                .mime_str("application/octet-stream")?,
-        )
-        .text(
-            "sentry[tags][channel]",
-            metadata.init.release_channel.clone(),
-        )
-        .text(
-            "sentry[tags][version]",
-            metadata.init.codecraft_version.clone(),
-        )
-        .text("sentry[tags][binary]", metadata.init.binary.clone())
-        .text("sentry[release]", metadata.init.commit_sha.clone())
-        .text("platform", "rust");
-    let mut panic_message = "".to_owned();
-    if let Some(panic_info) = metadata.panic.as_ref() {
-        panic_message = panic_info.message.clone();
-        form = form
-            .text("sentry[logentry][formatted]", panic_info.message.clone())
-            .text("span", panic_info.span.clone());
-    }
-    if let Some(minidump_error) = metadata.minidump_error.clone() {
-        form = form.text("minidump_error", minidump_error);
-    }
-    if let Some(abort_message) = metadata.abort_message.as_ref() {
-        // Sentry tag values are limited to 200 characters on a single line, so
-        // put a searchable prefix in the tag (which grouping rules also match
-        // on) and the full message in a context.
-        let tag: String = abort_message
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .take(200)
-            .collect();
-        form = form
-            .text("sentry[tags][abort_message]", tag)
-            .text("sentry[contexts][abort][message]", abort_message.clone());
-    }
-
-    for (key, value) in &metadata.tags {
-        form = form.text(key.clone(), value.clone());
-    }
-    if !metadata.tags.contains_key(crashes::SENTRY_USER_ID)
-        && let Some(id) = client.telemetry().installation_id()
-    {
-        form = form.text(crashes::SENTRY_USER_ID, format!("installation-{}", id))
-    }
-
-    ::telemetry::event!(
-        "Minidump Uploaded",
-        panic_message = panic_message,
-        crashed_version = metadata.init.codecraft_version.clone(),
-        commit_sha = metadata.init.commit_sha.clone(),
-    );
-
-    let gpu_count = metadata.gpus.len();
-    for (index, gpu) in metadata.gpus.iter().cloned().enumerate() {
-        let system_specs::GpuInfo {
-            device_name,
-            device_pci_id,
-            vendor_name,
-            vendor_pci_id,
-            driver_version,
-            driver_name,
-        } = gpu;
-        let num = if gpu_count == 1 && metadata.active_gpu.is_none() {
-            String::new()
-        } else {
-            index.to_string()
-        };
-        let name = format!("gpu{num}");
-        let root = format!("sentry[contexts][{name}]");
-        form = form
-            .text(
-                format!("{root}[Description]"),
-                "A GPU found on the users system. May or may not be the GPU CodeCraft is running on",
-            )
-            .text(format!("{root}[type]"), "gpu")
-            .text(format!("{root}[name]"), device_name.unwrap_or(name))
-            .text(format!("{root}[id]"), format!("{:#06x}", device_pci_id))
-            .text(
-                format!("{root}[vendor_id]"),
-                format!("{:#06x}", vendor_pci_id),
-            )
-            .text_if_some(format!("{root}[vendor_name]"), vendor_name)
-            .text_if_some(format!("{root}[driver_version]"), driver_version)
-            .text_if_some(format!("{root}[driver_name]"), driver_name);
-    }
-    if let Some(active_gpu) = metadata.active_gpu.clone() {
-        form = form
-            .text(
-                "sentry[contexts][Active_GPU][Description]",
-                "The GPU CodeCraft is running on",
-            )
-            .text("sentry[contexts][Active_GPU][type]", "gpu")
-            .text("sentry[contexts][Active_GPU][name]", active_gpu.device_name)
-            .text(
-                "sentry[contexts][Active_GPU][driver_version]",
-                active_gpu.driver_info,
-            )
-            .text(
-                "sentry[contexts][Active_GPU][driver_name]",
-                active_gpu.driver_name,
-            )
-            .text(
-                "sentry[contexts][Active_GPU][is_software_emulated]",
-                active_gpu.is_software_emulated.to_string(),
-            );
-    }
-
-    // TODO: feature-flag-context, and more of device-context like screen resolution, available ram, device model, etc
-
-    let content_type = format!("multipart/form-data; boundary={}", form.boundary());
-    let mut body_bytes = Vec::new();
-    let mut stream = form
-        .into_stream()
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
-        .into_async_read();
-    stream.read_to_end(&mut body_bytes).await?;
-    let req = Request::builder()
-        .method(Method::POST)
-        .uri(endpoint)
-        .header("Content-Type", content_type)
-        .body(AsyncBody::from(body_bytes))?;
-    let mut response_text = String::new();
-    let mut response = client.http_client().send(req).await?;
-    response
-        .body_mut()
-        .read_to_string(&mut response_text)
-        .await?;
-    if !response.status().is_success() {
-        anyhow::bail!("failed to upload minidump: {response_text}");
-    }
-    log::info!("Uploaded minidump. event id: {response_text}");
-    Ok(())
-}
-
-trait FormExt {
-    fn text_if_some(
-        self,
-        label: impl Into<std::borrow::Cow<'static, str>>,
-        value: Option<impl Into<std::borrow::Cow<'static, str>>>,
-    ) -> Self;
-}
-
-impl FormExt for Form {
-    fn text_if_some(
-        self,
-        label: impl Into<std::borrow::Cow<'static, str>>,
-        value: Option<impl Into<std::borrow::Cow<'static, str>>>,
-    ) -> Self {
-        match value {
-            Some(value) => self.text(label.into(), value.into()),
-            None => self,
-        }
     }
 }

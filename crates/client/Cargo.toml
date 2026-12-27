@@ -13,50 +13,21 @@ path = "src/client.rs"
 doctest = false
 
 [features]
-test-support = ["clock/test-support", "collections/test-support", "gpui/test-support", ]
+test-support = ["gpui/test-support"]
 
 [dependencies]
 anyhow.workspace = true
-clock.workspace = true
-collections.workspace = true
 credentials_provider.workspace = true
-fs.workspace = true
-futures.workspace = true
 gpui.workspace = true
 http_client.workspace = true
 log.workspace = true
-parking_lot.workspace = true
-paths.workspace = true
-regex.workspace = true
 release_channel.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 settings.workspace = true
-sha2.workspace = true
-telemetry.workspace = true
-telemetry_events.workspace = true
-time.workspace = true
 url.workspace = true
-util.workspace = true
-worktree.workspace = true
 codecraft_credentials_provider.workspace = true
 
 [dev-dependencies]
-clock = { workspace = true, features = ["test-support"] }
-collections = { workspace = true, features = ["test-support"] }
-fs.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 http_client = { workspace = true, features = ["test-support"] }
 settings = { workspace = true, features = ["test-support"] }
-util = { workspace = true, features = ["test-support"] }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-semver.workspace = true
-windows = { workspace = true, features = ["Wdk_System_SystemServices", "Win32_System_SystemInformation"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2-foundation.workspace = true
-
-[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
-
-[target.'cfg(not(any(target_os = "windows", target_os = "macos")))'.dependencies]

@@ -227,9 +227,6 @@ message Envelope {
     GetDefaultBranch get_default_branch = 359;
     GetDefaultBranchResponse get_default_branch_response = 360;
 
-    GetCrashFiles get_crash_files = 361;
-    GetCrashFilesResponse get_crash_files_response = 362;
-
     LspQuery lsp_query = 365;
     LspQueryResponse lsp_query_response = 366;
     ToggleLspLogs toggle_lsp_logs = 367;
@@ -300,7 +297,6 @@ message Envelope {
     ResolveDocumentLinkResponse resolve_document_link_response = 456;
     GitWorktreeCreatedAt git_worktree_created_at = 457;
     GitWorktreeCreatedAtResponse git_worktree_created_at_response = 458;
-    TelemetryEvent telemetry_event = 459;
     ResolveCodeAction resolve_code_action = 460;
     ResolveCodeActionResponse resolve_code_action_response = 461;
     TrashProjectEntry trash_project_entry = 466;
@@ -378,6 +374,7 @@ message Envelope {
   reserved 25 to 31, 56, 67;
   reserved 68, 149 to 150, 152;
   reserved 4, 89, 91 to 97;
+  reserved 361 to 362, 459;
 }
 
 message Ping {}

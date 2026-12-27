@@ -1313,7 +1313,7 @@ async fn test_replayed_tool_call_ids_scoped_across_messages(cx: &mut TestAppCont
     fake.end_last(&model);
     cx.run_until_parked();
 
-    let db_thread = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+    let db_thread = thread.read_with(cx, |thread, _| thread.to_db());
 
     cx.update(|cx| {
         LanguageModelRegistry::test(cx);
@@ -3945,7 +3945,7 @@ async fn test_cumulative_token_usage(cx: &mut TestAppContext) {
         assert_eq!(thread.cumulative_token_usage(), expected);
     });
 
-    let db_thread = thread.read_with(cx, |thread, cx| thread.to_db(cx)).await;
+    let db_thread = thread.read_with(cx, |thread, _| thread.to_db());
     assert_eq!(db_thread.cumulative_token_usage, expected);
 
     cx.update(|cx| {
@@ -4338,7 +4338,7 @@ async fn test_db_thread_markdown_matches_live_thread(cx: &mut TestAppContext) {
     send.collect::<Vec<_>>().await;
     cx.run_until_parked();
 
-    let db_thread = thread.update(cx, |thread, cx| thread.to_db(cx)).await;
+    let db_thread = thread.update(cx, |thread, _| thread.to_db());
     let live_markdown = thread.read_with(cx, |thread, _| thread.to_markdown());
 
     assert!(!live_markdown.is_empty());
@@ -4519,8 +4519,7 @@ async fn test_agent_connection(cx: &mut TestAppContext) {
         gpui_tokio::init(cx);
 
         let http_client = FakeHttpClient::with_404_response();
-        let clock = Arc::new(clock::FakeSystemClock::new());
-        let client = Client::new(clock, http_client, cx);
+        let client = Client::new(http_client, cx);
         language_model::init(cx);
         language_models::init(client.clone(), cx);
     });
@@ -7084,10 +7083,7 @@ async fn test_thread_tools_feature_gating(cx: &mut TestAppContext) {
 
     // `CreateThreadToolFeatureFlag::enabled_in_dev_builds()` returns true, which
     // means tests in debug builds resolve it to ON unless we explicitly
-    // override it via `FeatureFlagsSettings`. Register the settings type and
-    // install an (empty) `FeatureFlagStore` global so the `cx.has_flag` path
-    // actually consults overrides instead of falling back to the
-    // dev build default.
+    // override it via `FeatureFlagsSettings`.
     cx.update(|cx| {
         SettingsStore::update_global(cx, |store, _| {
             store.register_setting::<feature_flags::FeatureFlagsSettings>();
@@ -9904,10 +9900,7 @@ impl SubagentCompactionTest {
     }
 
     async fn assert_no_compaction(&self, cx: &mut TestAppContext) {
-        let saved = self
-            .thread
-            .read_with(cx, |thread, cx| thread.to_db(cx))
-            .await;
+        let saved = self.thread.read_with(cx, |thread, _| thread.to_db());
         assert_eq!(
             saved
                 .messages

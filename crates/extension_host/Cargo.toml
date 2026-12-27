@@ -45,7 +45,6 @@ serde.workspace = true
 serde_json.workspace = true
 settings.workspace = true
 task.workspace = true
-telemetry.workspace = true
 tempfile.workspace = true
 toml = { workspace = true, features = ["display"] }
 tracing.workspace = true

@@ -405,7 +405,6 @@ fn language_model(model: &x_ai::Model) -> LanguageModel {
             LanguageModelName::from(model.display_name().to_string()),
             PROVIDER_ID,
             PROVIDER_NAME,
-            format!("x_ai/{}", model.id()),
             model.max_token_count(),
         )
     }

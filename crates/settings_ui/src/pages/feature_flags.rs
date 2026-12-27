@@ -40,7 +40,7 @@ fn render_flag_row(
     cx: &mut Context<SettingsWindow>,
 ) -> AnyElement {
     let forced_on = FeatureFlagStore::is_forced_on(descriptor);
-    let resolved = cx.global::<FeatureFlagStore>().resolved_key(descriptor, cx);
+    let resolved = FeatureFlagStore::resolved_key(descriptor, cx);
     let has_override = FeatureFlagStore::override_for(descriptor.name, cx).is_some();
 
     let header =

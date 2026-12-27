@@ -691,7 +691,6 @@ fn language_model(model: &DiscoveredModel, subscription: OpenCodeSubscription) -
             )),
             PROVIDER_ID,
             PROVIDER_NAME,
-            format!("opencode/{}/{}", subscription.id_prefix(), model.id()),
             model.max_token_count(),
         )
     }

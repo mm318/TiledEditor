@@ -1409,10 +1409,6 @@ impl AgentConnection for AcpV2Connection {
         Some(self.initialize_response.protocol_version)
     }
 
-    fn telemetry_id(&self) -> SharedString {
-        self.initialize_response.info.name.clone().into()
-    }
-
     fn agent_version(&self) -> Option<SharedString> {
         let version = &self.initialize_response.info.version;
         (!version.is_empty()).then(|| version.clone().into())
@@ -8239,7 +8235,6 @@ done
         let harness = Harness::new(offered.clone(), cx).await.expect("connect v2");
         assert_eq!(harness.client.initialize_response(), &offered);
         assert_eq!(harness.client.agent_display_name(), Some("Auth Agent"));
-        assert_eq!(harness.client.telemetry_id(), "auth-agent");
         assert!(
             harness.client.supports_logout(),
             "auth methods, not capabilities.auth, enable logout"

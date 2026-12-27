@@ -351,7 +351,6 @@ fn language_model(model: &mistral::Model) -> LanguageModel {
             LanguageModelName::from(model.display_name().to_string()),
             PROVIDER_ID,
             PROVIDER_NAME,
-            format!("mistral/{}", model.id()),
             model.max_token_count(),
         )
     }

@@ -815,7 +815,6 @@ pub fn language_model(model: &ChatGptModel) -> LanguageModel {
             LanguageModelName::from(model.display_name().to_string()),
             PROVIDER_ID,
             PROVIDER_NAME,
-            format!("openai-subscribed/{}", model.id()),
             model.max_token_count(),
         )
     }

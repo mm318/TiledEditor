@@ -23,6 +23,7 @@ test-support = [
     "client/test-support",
     "language/test-support",
     "remote/test-support",
+    "rpc/test-support",
     "settings/test-support",
     "snippet_provider/test-support",
     "text/test-support",

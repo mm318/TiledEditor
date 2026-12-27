@@ -579,7 +579,6 @@ fn language_model(model: &ollama::Model) -> LanguageModel {
             LanguageModelName::from(model.display_name().to_string()),
             PROVIDER_ID,
             PROVIDER_NAME,
-            format!("ollama/{}", model.id()),
             model.max_token_count(),
         )
     }

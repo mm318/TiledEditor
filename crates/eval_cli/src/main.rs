@@ -869,8 +869,7 @@ async fn run_agent(
     let mut tool_call_count = None;
     let mut tool_calls = None;
     let cumulative_usage = if let Some(thread) = &thread {
-        let db_thread = thread.read_with(cx, |thread, cx| thread.to_db(cx));
-        let db_thread = db_thread.await;
+        let db_thread = thread.read_with(cx, |thread, _| thread.to_db());
         let mut counts = std::collections::BTreeMap::<String, u64>::new();
         let mut agent_turn_count = 0;
         for message in &db_thread.messages {
@@ -918,8 +917,7 @@ async fn run_agent(
             eprintln!("Error writing thread.md: {e:#}");
         }
 
-        let db_thread = thread.read_with(cx, |thread, cx| thread.to_db(cx));
-        let db_thread = db_thread.await;
+        let db_thread = thread.read_with(cx, |thread, _| thread.to_db());
         match serde_json::to_string_pretty(&db_thread) {
             Ok(json) => {
                 if let Err(e) = std::fs::write(dir.join("thread.json"), json) {

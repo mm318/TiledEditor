@@ -601,7 +601,6 @@ pub struct ThreadView {
     pub(super) thread_error: Option<ThreadError>,
     pub thread_error_markdown: Option<Entity<Markdown>>,
     pub token_limit_callout_dismissed: bool,
-    pub last_token_limit_telemetry: Option<acp_thread::TokenUsageRatio>,
     pub list_state: ListState,
     pub session_capabilities: SharedSessionCapabilities,
     pub expanded_tool_call_raw_inputs: HashSet<acp_v2::ToolCallId>,
@@ -1216,7 +1215,6 @@ impl ThreadView {
             thread_error: None,
             thread_error_markdown: None,
             token_limit_callout_dismissed: false,
-            last_token_limit_telemetry: None,
             expanded_tool_call_raw_inputs: HashSet::default(),
             collapsed_sandbox_authorization_details: HashSet::default(),
             collapsed_sandbox_network_details: HashSet::default(),
@@ -1393,21 +1391,6 @@ impl ThreadView {
                 .is_some_and(|profile| profile.tools.is_empty())
         });
         message_editor.update(cx, |message_editor, cx| message_editor.contents(expand, cx))
-    }
-
-    pub fn current_model_id(&self, cx: &App) -> Option<String> {
-        let selector = self.model_selector.as_ref()?;
-        let model = selector.read(cx).active_model(cx)?;
-        Some(model.id.to_string())
-    }
-
-    pub fn current_mode_id(&self, cx: &App) -> Option<Arc<str>> {
-        if let Some(thread) = self.as_native_thread(cx) {
-            Some(thread.read(cx).profile().0.clone())
-        } else {
-            let mode_selector = self.mode_selector.as_ref()?;
-            Some(mode_selector.read(cx).mode().0)
-        }
     }
 
     fn is_subagent(&self) -> bool {
@@ -1662,40 +1645,6 @@ impl ThreadView {
             .workspace
             .update(cx, |workspace, _| workspace.is_following_agent())
             .unwrap_or_default();
-    }
-
-    pub(crate) fn report_activity_completion(
-        &self,
-        stop_reason: &Option<acp_v2::StopReason>,
-        duration: Option<Duration>,
-        cx: &App,
-    ) {
-        let thread = self.thread.read(cx);
-        telemetry::event!(
-            "Agent Turn Completed",
-            agent = thread.connection().telemetry_id(),
-            session = thread.session_id().clone(),
-            parent_session_id = thread.parent_session_id().map(|id| id.to_string()),
-            model = self.current_model_id(cx),
-            mode = self.current_mode_id(cx),
-            status = Self::activity_completion_status(stop_reason.as_ref()),
-            turn_time_ms = duration.unwrap_or_default().as_millis(),
-            side = crate::agent_sidebar_side(cx)
-        );
-    }
-
-    fn activity_completion_status(stop_reason: Option<&acp_v2::StopReason>) -> &'static str {
-        match stop_reason {
-            Some(acp_v2::StopReason::EndTurn) => "success",
-            Some(acp_v2::StopReason::Cancelled) => "cancelled",
-            Some(
-                acp_v2::StopReason::MaxTokens
-                | acp_v2::StopReason::MaxTurnRequests
-                | acp_v2::StopReason::Refusal
-                | acp_v2::StopReason::Error(_),
-            ) => "failure",
-            _ => "unknown",
-        }
     }
 
     pub(crate) fn in_flight_prompt(&self, cx: &App) -> Option<Arc<[acp_v2::ContentBlock]>> {
@@ -2017,47 +1966,6 @@ impl ThreadView {
                 self.sync_reported_activity(cx);
             }
         }
-        self.emit_token_limit_telemetry_if_needed(cx);
-    }
-
-    fn emit_token_limit_telemetry_if_needed(&mut self, cx: &App) {
-        let (ratio, agent_telemetry_id, session_id) = {
-            let thread_data = self.thread.read(cx);
-            let Some(token_usage) = thread_data.token_usage() else {
-                return;
-            };
-            (
-                token_usage.ratio(),
-                thread_data.connection().telemetry_id(),
-                thread_data.session_id().clone(),
-            )
-        };
-
-        let kind = match ratio {
-            acp_thread::TokenUsageRatio::Normal => {
-                self.last_token_limit_telemetry = None;
-                return;
-            }
-            acp_thread::TokenUsageRatio::Warning => "warning",
-            acp_thread::TokenUsageRatio::Exceeded => "exceeded",
-        };
-
-        let should_skip = self
-            .last_token_limit_telemetry
-            .as_ref()
-            .is_some_and(|last| *last >= ratio);
-        if should_skip {
-            return;
-        }
-
-        self.last_token_limit_telemetry = Some(ratio);
-
-        telemetry::event!(
-            "Agent Token Limit Warning",
-            agent = agent_telemetry_id,
-            session_id = session_id,
-            kind = kind,
-        );
     }
 
     // sending
@@ -2310,24 +2218,17 @@ impl ThreadView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let session_id = self.thread.read(cx).session_id().clone();
-        let parent_session_id = self.thread.read(cx).parent_session_id().cloned();
-        let agent_telemetry_id = self.thread.read(cx).connection().telemetry_id();
         let is_first_message = self.thread.read(cx).entries().is_empty();
         let thread = self.thread.downgrade();
 
         self.is_loading_contents = true;
 
-        let model_id = self.current_model_id(cx);
-        let mode_id = self.current_mode_id(cx);
         let guard = cx.new(|_| ());
         cx.observe_release(&guard, |this, _guard, cx| {
             this.is_loading_contents = false;
             cx.notify();
         })
         .detach();
-
-        let side = crate::agent_sidebar_side(cx);
 
         let task = cx.spawn_in(window, async move |this, cx| {
             let Some((contents, tracked_buffers)) = contents_task.await? else {
@@ -2396,7 +2297,6 @@ impl ThreadView {
                 }
             }
 
-            let turn_start_time = Instant::now();
             let send = thread.update(cx, |thread, cx| {
                 thread.action_log().update(cx, |action_log, cx| {
                     for buffer in tracked_buffers {
@@ -2404,16 +2304,6 @@ impl ThreadView {
                     }
                 });
                 drop(guard);
-
-                telemetry::event!(
-                    "Agent Message Sent",
-                    agent = agent_telemetry_id,
-                    session = session_id,
-                    parent_session_id = parent_session_id.as_ref().map(|id| id.to_string()),
-                    model = model_id,
-                    mode = mode_id,
-                    side = side
-                );
 
                 if is_native_command {
                     thread.send_command(contents, cx)
@@ -2430,22 +2320,7 @@ impl ThreadView {
             });
 
             let res = send.await;
-            let turn_time_ms = turn_start_time.elapsed().as_millis();
             drop(_stop_turn);
-            if !uses_reported_activity {
-                let status = if res.is_ok() { "success" } else { "failure" };
-                telemetry::event!(
-                    "Agent Turn Completed",
-                    agent = agent_telemetry_id,
-                    session = session_id,
-                    parent_session_id = parent_session_id.as_ref().map(|id| id.to_string()),
-                    model = model_id,
-                    mode = mode_id,
-                    status,
-                    turn_time_ms,
-                    side = side
-                );
-            }
             this.update(cx, |this, cx| {
                 // Cancellation can return control to the UI before this response settles.
                 if this.current_submission != Some(submission_id)
@@ -2542,106 +2417,9 @@ impl ThreadView {
         cx: &mut Context<Self>,
     ) {
         let error = error.into();
-        self.emit_thread_error_telemetry(&error, cx);
         self.thread_error = Some(error);
         self.thread_error_markdown = None;
         cx.notify();
-    }
-
-    fn emit_thread_error_telemetry(&self, error: &ThreadError, cx: &mut Context<Self>) {
-        let (error_kind, acp_error_code, message): (&str, Option<SharedString>, SharedString) =
-            match error {
-                ThreadError::Refusal => {
-                    let model_or_agent_name = self.current_model_name(cx);
-                    let message = format!(
-                        "{} refused to respond to this prompt. This can happen when a model believes the prompt violates its content policy or safety guidelines, so rephrasing it can sometimes address the issue.",
-                        model_or_agent_name
-                    );
-                    ("refusal", None, message.into())
-                }
-                ThreadError::AuthenticationRequired(message) => {
-                    ("authentication_required", None, message.clone())
-                }
-                ThreadError::RateLimitExceeded { provider } => (
-                    "rate_limit_exceeded",
-                    None,
-                    format!("{provider}'s rate limit was reached.").into(),
-                ),
-                ThreadError::ServerOverloaded { provider } => (
-                    "server_overloaded",
-                    None,
-                    format!("{provider}'s servers are temporarily unavailable.").into(),
-                ),
-                ThreadError::PromptTooLarge => (
-                    "prompt_too_large",
-                    None,
-                    "Context too large for the model's context window.".into(),
-                ),
-                ThreadError::NoCredentials { provider } => (
-                    "no_api_key",
-                    None,
-                    format!("No credentials configured for {provider}.").into(),
-                ),
-                ThreadError::StreamError { provider } => (
-                    "stream_error",
-                    None,
-                    format!("Connection to {provider}'s API was interrupted.").into(),
-                ),
-                ThreadError::AuthenticationFailed { provider } => (
-                    "invalid_api_key",
-                    None,
-                    format!("Authentication with {provider} failed.").into(),
-                ),
-                ThreadError::PermissionDenied { provider, message } => (
-                    "permission_denied",
-                    None,
-                    message.clone().unwrap_or_else(|| {
-                        format!(
-                            "{provider}'s API rejected the request due to insufficient permissions."
-                        )
-                        .into()
-                    }),
-                ),
-                ThreadError::ProviderRejection { message } => {
-                    ("provider_rejection", None, message.clone())
-                }
-                ThreadError::QuotaExceeded { message } => ("quota_exceeded", None, message.clone()),
-                ThreadError::MaxOutputTokens => (
-                    "max_output_tokens",
-                    None,
-                    "Model reached its maximum output length.".into(),
-                ),
-                ThreadError::NoModelSelected => {
-                    ("no_model_selected", None, "No model selected.".into())
-                }
-                ThreadError::ApiError { provider } => (
-                    "api_error",
-                    None,
-                    format!("{provider}'s API returned an unexpected error.").into(),
-                ),
-                ThreadError::Other {
-                    acp_error_code,
-                    message,
-                } => ("other", acp_error_code.clone(), message.clone()),
-            };
-
-        let agent_telemetry_id = self.thread.read(cx).connection().telemetry_id();
-        let session_id = self.thread.read(cx).session_id().clone();
-        let parent_session_id = self
-            .thread
-            .read(cx)
-            .parent_session_id()
-            .map(|id| id.to_string());
-
-        telemetry::event!(
-            "Agent Panel Error Shown",
-            agent = agent_telemetry_id,
-            session_id = session_id,
-            parent_session_id = parent_session_id,
-            kind = error_kind,
-            acp_error_code = acp_error_code,
-            message = message,
-        );
     }
 
     pub fn cancel_generation(&mut self, cx: &mut Context<Self>) {
@@ -2797,7 +2575,7 @@ impl ThreadView {
             if has_earlier_edits {
                 thread.update(cx, |thread, cx| {
                     thread.action_log().update(cx, |action_log, cx| {
-                        action_log.keep_all_edits(None, cx);
+                        action_log.keep_all_edits(cx);
                     });
                 });
             }
@@ -3855,23 +3633,17 @@ impl ThreadView {
 
     pub fn keep_all(&mut self, _: &KeepAll, _window: &mut Window, cx: &mut Context<Self>) {
         let thread = &self.thread;
-        let telemetry = ActionLogTelemetry::from(thread.read(cx));
         let action_log = thread.read(cx).action_log().clone();
-        action_log.update(cx, |action_log, cx| {
-            action_log.keep_all_edits(Some(telemetry), cx)
-        });
+        action_log.update(cx, |action_log, cx| action_log.keep_all_edits(cx));
     }
 
     pub fn reject_all(&mut self, _: &RejectAll, _window: &mut Window, cx: &mut Context<Self>) {
         let thread = &self.thread;
-        let telemetry = ActionLogTelemetry::from(thread.read(cx));
         let action_log = thread.read(cx).action_log().clone();
         let has_changes = action_log.read(cx).changed_buffers(cx).next().is_some();
 
         action_log
-            .update(cx, |action_log, cx| {
-                action_log.reject_all_edits(Some(telemetry), cx)
-            })
+            .update(cx, |action_log, cx| action_log.reject_all_edits(cx))
             .detach();
 
         if has_changes {
@@ -3947,8 +3719,6 @@ impl ThreadView {
                 }
             })
             .ok();
-
-        telemetry::event!("Follow Agent Selected", following = !following);
     }
 
     fn callout_border_position(&self) -> CalloutBorderPosition {
@@ -4031,7 +3801,6 @@ impl ThreadView {
     ) -> Option<AnyElement> {
         let thread = self.thread.read(cx);
         let action_log = thread.action_log();
-        let telemetry = ActionLogTelemetry::from(thread);
         let changed_buffers = action_log.read(cx).changed_buffers(cx).collect::<Vec<_>>();
         let plan = thread.plan().filter(|plan| !plan.is_empty(cx));
         let has_plan = plan.is_some();
@@ -4123,7 +3892,6 @@ impl ThreadView {
                             .when(edits_expanded, |parent| {
                                 parent.child(self.render_edited_files(
                                     action_log,
-                                    telemetry.clone(),
                                     &changed_buffers,
                                     pending_edits,
                                     cx,
@@ -4148,7 +3916,6 @@ impl ThreadView {
     fn render_edited_files(
         &self,
         action_log: &Entity<ActionLog>,
-        telemetry: ActionLogTelemetry,
         changed_buffers: &[(Entity<Buffer>, Entity<BufferDiff>)],
         pending_edits: bool,
         cx: &Context<Self>,
@@ -4229,7 +3996,6 @@ impl ThreadView {
                             index,
                             buffer,
                             action_log,
-                            &telemetry,
                             pending_edits,
                             editor_bg_color,
                             cx,
@@ -4297,7 +4063,6 @@ impl ThreadView {
         index: usize,
         buffer: &Entity<Buffer>,
         action_log: &Entity<ActionLog>,
-        telemetry: &ActionLogTelemetry,
         pending_edits: bool,
         editor_bg_color: Hsla,
         cx: &Context<Self>,
@@ -4335,7 +4100,6 @@ impl ThreadView {
                     .on_click({
                         let buffer = buffer.clone();
                         let action_log = action_log.clone();
-                        let telemetry = telemetry.clone();
                         move |_, _, cx| {
                             action_log.update(cx, |action_log, cx| {
                                 action_log
@@ -4344,7 +4108,6 @@ impl ThreadView {
                                         vec![Anchor::min_max_range_for_buffer(
                                             buffer.read(cx).remote_id(),
                                         )],
-                                        Some(telemetry.clone()),
                                         cx,
                                     )
                                     .0
@@ -4360,13 +4123,11 @@ impl ThreadView {
                     .on_click({
                         let buffer = buffer.clone();
                         let action_log = action_log.clone();
-                        let telemetry = telemetry.clone();
                         move |_, _, cx| {
                             action_log.update(cx, |action_log, cx| {
                                 action_log.keep_edits_in_range(
                                     buffer.clone(),
                                     Anchor::min_max_range_for_buffer(buffer.read(cx).remote_id()),
-                                    Some(telemetry.clone()),
                                     cx,
                                 );
                             })
@@ -12525,11 +12286,9 @@ impl ThreadView {
                                     .on_click(cx.listener({
                                         let card_id = card_id.clone();
                                         move |this, _, window, cx| {
-                                            let expanded =
-                                                this.toggle_subagent_card_expansion(&card_id, cx);
+                                            this.toggle_subagent_card_expansion(&card_id, cx);
                                             this.materialize_tool_call_views(entry_ix, window, cx);
                                             this.refresh_thread_search(window, cx);
-                                            telemetry::event!("Subagent Toggled", expanded);
                                             cx.notify();
                                         }
                                     }))
@@ -12554,7 +12313,6 @@ impl ThreadView {
                                         |this, thread| {
                                             this.on_click(cx.listener(
                                                 move |this, _event, _window, cx| {
-                                                    telemetry::event!("Subagent Stopped");
                                                     this.cancel_thread(&thread, cx).detach();
                                                 },
                                             ))
@@ -12605,7 +12363,6 @@ impl ThreadView {
                     )
                     .tooltip(Tooltip::text("Make Subagent Full Screen"))
                     .on_click(cx.listener(move |this, _event, window, cx| {
-                        telemetry::event!("Subagent Maximized");
                         this.server_view
                             .update(cx, |this, cx| {
                                 this.navigate_to_thread(nav_session_id.clone(), window, cx);
@@ -14668,32 +14425,6 @@ mod tests {
             ThreadView::submission_text_parts(&content, "\n").collect::<String>(),
             "keyboard\nfile\nworkspace"
         );
-    }
-
-    #[test]
-    fn test_reported_activity_completion_status() {
-        use acp_v2::StopReason::*;
-        for (reason, expected) in [
-            (None, "unknown"),
-            (
-                Some(Other(acp_v2::OtherStopReason::new(
-                    "_custom",
-                    Default::default(),
-                ))),
-                "unknown",
-            ),
-            (Some(EndTurn), "success"),
-            (Some(Cancelled), "cancelled"),
-            (Some(Refusal), "failure"),
-            (Some(MaxTokens), "failure"),
-            (Some(MaxTurnRequests), "failure"),
-            (Some(Error(acp_v2::ErrorStopReason::new())), "failure"),
-        ] {
-            assert_eq!(
-                ThreadView::activity_completion_status(reason.as_ref()),
-                expected
-            );
-        }
     }
 
     #[test]

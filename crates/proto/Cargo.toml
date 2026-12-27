@@ -24,5 +24,3 @@ serde = { workspace = true, features = ["derive"] }
 [build-dependencies]
 prost-build.workspace = true
 protox.workspace = true
-
-[dev-dependencies]

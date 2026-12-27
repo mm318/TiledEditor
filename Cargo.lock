@@ -120,7 +120,6 @@ dependencies = [
  "serde_json",
  "settings",
  "task",
- "telemetry",
  "tempfile",
  "terminal",
  "text",
@@ -174,7 +173,6 @@ dependencies = [
  "rand 0.9.4",
  "serde_json",
  "settings",
- "telemetry",
  "text",
  "util",
  "watch",
@@ -306,7 +304,6 @@ dependencies = [
  "streaming_diff",
  "strsim",
  "task",
- "telemetry",
  "tempfile",
  "text",
  "theme",
@@ -531,7 +528,6 @@ dependencies = [
  "settings",
  "shlex 2.0.1",
  "task",
- "telemetry",
  "tempfile",
  "terminal",
  "terminal_view",
@@ -2657,32 +2653,15 @@ name = "client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "clock",
  "codecraft_credentials_provider",
- "collections",
  "credentials_provider",
- "fs",
- "futures 0.3.34",
  "gpui",
  "gpui_http_client",
  "log",
- "objc2-foundation 0.3.2",
- "parking_lot",
- "paths",
- "regex",
  "release_channel",
- "semver",
  "serde",
- "serde_json",
  "settings",
- "sha2 0.10.9",
- "telemetry",
- "telemetry_events",
- "time",
  "url",
- "util",
- "windows 0.62.2",
- "worktree",
 ]
 
 [[package]]
@@ -2752,7 +2731,6 @@ dependencies = [
  "component_preview",
  "copilot_chat",
  "copilot_ui",
- "crashes",
  "db",
  "dev_container",
  "diagnostics",
@@ -2764,7 +2742,6 @@ dependencies = [
  "extension_host",
  "extensions_ui",
  "feature_flags",
- "feedback",
  "file_finder",
  "fs",
  "futures 0.3.34",
@@ -2776,7 +2753,6 @@ dependencies = [
  "gpui_http_client",
  "gpui_platform",
  "gpui_tokio",
- "hang_telemetry",
  "image",
  "image_viewer",
  "input_latency_ui",
@@ -2847,8 +2823,6 @@ dependencies = [
  "system_specs",
  "tab_switcher",
  "tabular_data_preview",
- "telemetry",
- "telemetry_events",
  "tempfile",
  "terminal_view",
  "theme",
@@ -2982,7 +2956,6 @@ dependencies = [
  "project",
  "serde",
  "settings",
- "telemetry",
  "theme",
  "theme_settings",
  "time",
@@ -3573,47 +3546,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f3bf17ca9970796968718fdfc1285ac5ac21e2973e69a494ffb3ddac92263016"
 
 [[package]]
-name = "crash-context"
-version = "0.8.0"
-source = "git+https://github.com/rust-minidump/minidump-writer?rev=911b04e09b79b736cc15cbe712e83e2d3f348bb9#911b04e09b79b736cc15cbe712e83e2d3f348bb9"
-dependencies = [
- "cfg-if",
- "libc",
- "mach2 0.6.0",
-]
-
-[[package]]
-name = "crash-handler"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9897480a6a7009a9ca940c1813daf2755d8a3e6857e5ac4fd0ae526ff5682d1"
-dependencies = [
- "cfg-if",
- "crash-context",
- "libc",
- "mach2 0.6.0",
- "parking_lot",
-]
-
-[[package]]
-name = "crashes"
-version = "0.1.0"
-dependencies = [
- "async-process",
- "crash-handler",
- "libc",
- "log",
- "mach2 0.6.0",
- "minidumper",
- "parking_lot",
- "serde",
- "serde_json",
- "system_specs",
- "windows 0.62.2",
- "zstd",
-]
-
-[[package]]
 name = "crates_io_client"
 version = "0.1.0"
 dependencies = [
@@ -3989,15 +3921,6 @@ name = "debug-ignore"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ffe7ed1d93f4553003e20b629abe9085e1e81b1429520f897f8f8860bc6dfc21"
-
-[[package]]
-name = "debugid"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bef552e6f588e446098f6ba40d89ac146c8c7b64aade83c051ee00bb5d2bc18d"
-dependencies = [
- "uuid",
-]
 
 [[package]]
 name = "deepseek"
@@ -4414,7 +4337,6 @@ dependencies = [
  "smallvec",
  "snippet",
  "task",
- "telemetry",
  "text",
  "theme",
  "theme_settings",
@@ -4703,15 +4625,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "error-graph"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b920e777967421aa5f9bf34f842c0ab6ba19b3bdb4a082946093860f5858879"
-dependencies = [
- "serde",
-]
-
-[[package]]
 name = "etagere"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4972,7 +4885,6 @@ dependencies = [
  "serde_json",
  "settings",
  "task",
- "telemetry",
  "tempfile",
  "theme",
  "theme_extension",
@@ -5027,19 +4939,12 @@ dependencies = [
  "serde_json",
  "settings",
  "strum",
- "telemetry",
  "theme_settings",
  "ui",
  "util",
  "vim_mode_setting",
  "workspace",
 ]
-
-[[package]]
-name = "failspot"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c942e64b20ecd39933d5ff938ca4fdb6ef0d298cc3855b231179a5ef0b24948d"
 
 [[package]]
 name = "fancy-regex"
@@ -5135,20 +5040,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.117",
-]
-
-[[package]]
-name = "feedback"
-version = "0.1.0"
-dependencies = [
- "client",
- "codecraft_actions",
- "extension_host",
- "gpui",
- "system_specs",
- "urlencoding",
- "util",
- "workspace",
 ]
 
 [[package]]
@@ -5484,7 +5375,6 @@ dependencies = [
  "serde_json",
  "slotmap",
  "smol",
- "telemetry",
  "tempfile",
  "text",
  "thiserror 2.0.21",
@@ -6000,17 +5890,6 @@ dependencies = [
  "ui",
  "util",
  "workspace",
-]
-
-[[package]]
-name = "goblin"
-version = "0.9.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "daa0a64d21a7eb230583b4c5f4e23b7e4e57974f96620f42a7e75e08ae66d745"
-dependencies = [
- "log",
- "plain",
- "scroll",
 ]
 
 [[package]]
@@ -6608,17 +6487,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 1.0.69",
-]
-
-[[package]]
-name = "hang_telemetry"
-version = "0.1.0"
-dependencies = [
- "gpui",
- "log",
- "serde",
- "serde_json",
- "telemetry_events",
 ]
 
 [[package]]
@@ -7404,12 +7272,8 @@ name = "input_latency_ui"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "collections",
  "gpui",
  "hdrhistogram",
- "serde_json",
- "sysinfo",
- "telemetry",
 ]
 
 [[package]]
@@ -7982,7 +7846,6 @@ dependencies = [
  "search",
  "serde_json",
  "settings",
- "telemetry",
  "tempfile",
  "theme",
  "theme_settings",
@@ -8244,7 +8107,6 @@ dependencies = [
  "base64 0.22.1",
  "bedrock",
  "client",
- "clock",
  "collections",
  "component",
  "convert_case 0.11.0",
@@ -8344,7 +8206,6 @@ dependencies = [
  "serde_json",
  "settings",
  "sysinfo",
- "telemetry",
  "theme",
  "theme_settings",
  "tree-sitter",
@@ -9659,65 +9520,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "minidump-common"
-version = "0.26.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2e16d10087ae9e375bad7a40e8ef5504bc08e808ccc6019067ff9de42a84570f"
-dependencies = [
- "bitflags 2.13.2",
- "debugid",
- "num-derive",
- "num-traits",
- "range-map",
- "scroll",
- "smart-default",
-]
-
-[[package]]
-name = "minidump-writer"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f742d7445a9d4c63826d302dadbbcb607745560108e88b21c4014a9724d09dbe"
-dependencies = [
- "bitflags 2.13.2",
- "byteorder",
- "cfg-if",
- "crash-context",
- "error-graph",
- "failspot",
- "goblin",
- "libc",
- "log",
- "mach2 0.6.0",
- "memmap2",
- "minidump-common",
- "process-backend",
- "procfs-core",
- "scroll",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "minidumper"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c56279c70e341c9de54c18c804950595e76799e8ee627ff8931b64f795f09741"
-dependencies = [
- "cfg-if",
- "crash-context",
- "libc",
- "log",
- "minidump-writer",
- "parking_lot",
- "polling",
- "scroll",
- "thiserror 2.0.21",
- "uds",
-]
-
-[[package]]
 name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10721,7 +10523,6 @@ name = "onboarding"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "client",
  "codecraft_actions",
  "collections",
  "component",
@@ -10738,7 +10539,6 @@ dependencies = [
  "schemars 1.0.4",
  "serde",
  "settings",
- "telemetry",
  "theme",
  "theme_settings",
  "ui",
@@ -11917,12 +11717,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7edddbd0b52d732b21ad9a5fab5c704c14cd949e5e9a1ec5929a24fded1b904c"
 
 [[package]]
-name = "plain"
-version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
-
-[[package]]
 name = "platform_title_bar"
 version = "0.1.0"
 dependencies = [
@@ -12228,40 +12022,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "process-backend"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "07c02e259a3522eccc4957ee6e922db4945648fb7730a41192d919518d06a530"
-dependencies = [
- "libc",
- "log",
- "process-reader",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "process-reader"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3024e1803f4b8c40cca8c1955243410354cb4d67f053af9210147416a7265535"
-dependencies = [
- "libc",
- "serde",
-]
-
-[[package]]
-name = "procfs-core"
-version = "0.18.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e6401bf7b6af22f78b563665d15a22e9aef27775b79b149a66ca022468a4e405"
-dependencies = [
- "bitflags 2.13.2",
- "hex",
- "serde",
-]
-
-[[package]]
 name = "profiling"
 version = "1.0.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12441,7 +12201,6 @@ dependencies = [
  "settings",
  "smallvec",
  "svg_preview",
- "telemetry",
  "tempfile",
  "theme",
  "theme_settings",
@@ -12940,15 +12699,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d6831663a5098ea164f89cff59c6284e95f4e3c76ce9848d4529f5ccca9bde"
 
 [[package]]
-name = "range-map"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12a5a2d6c7039059af621472a4389be1215a816df61aa4d531cfe85264aee95f"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
 name = "rangemap"
 version = "1.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13113,7 +12863,6 @@ dependencies = [
  "semver",
  "serde_json",
  "settings",
- "telemetry",
  "ui",
  "util",
  "windows-registry 0.6.1",
@@ -13268,7 +13017,6 @@ dependencies = [
  "serde_json",
  "settings_content",
  "smol",
- "telemetry",
  "tempfile",
  "thiserror 2.0.21",
  "util",
@@ -13312,9 +13060,7 @@ dependencies = [
  "async-channel 2.5.0",
  "clap",
  "client",
- "clock",
  "collections",
- "crashes",
  "ctor",
  "editor",
  "env_logger 0.11.8",
@@ -13358,7 +13104,6 @@ dependencies = [
  "smol",
  "sysinfo",
  "task",
- "telemetry",
  "tempfile",
  "terminal",
  "theme",
@@ -13423,7 +13168,6 @@ dependencies = [
  "shlex 2.0.1",
  "smol",
  "task",
- "telemetry",
  "tempfile",
  "terminal",
  "terminal_view",
@@ -13982,26 +13726,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
-name = "scroll"
-version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ab8598aa408498679922eff7fa985c25d58a90771bd6be794434c5277eab1a6"
-dependencies = [
- "scroll_derive",
-]
-
-[[package]]
-name = "scroll_derive"
-version = "0.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1783eabc414609e28a5ba76aee5ddd52199f7107a0b24c2e9746a1ecc34a683d"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.117",
-]
-
-[[package]]
 name = "sdd"
 version = "4.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -14463,7 +14187,6 @@ dependencies = [
  "settings",
  "shell_command_parser",
  "strum",
- "telemetry",
  "theme",
  "theme_settings",
  "ui",
@@ -14569,7 +14292,6 @@ dependencies = [
  "async-channel 2.5.0",
  "chrono",
  "client",
- "clock",
  "codecraft_actions",
  "db",
  "editor",
@@ -14598,7 +14320,6 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
- "telemetry",
  "theme",
  "theme_settings",
  "ui",
@@ -14759,17 +14480,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba467056f1b547ed52077911161fc86985becbc60e8e1857c8a144dab0def891"
 dependencies = [
  "serde",
-]
-
-[[package]]
-name = "smart-default"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0eb01866308440fc64d6c44d9e86c5cc17adfe33c4d6eed55da9145044d0ffc1"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.117",
 ]
 
 [[package]]
@@ -15411,11 +15121,16 @@ dependencies = [
  "anyhow",
  "gpui",
  "human_bytes",
+ "log",
+ "objc2-foundation 0.3.2",
  "pciid-parser",
+ "regex",
  "release_channel",
  "semver",
  "serde",
  "sysinfo",
+ "util",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -15526,24 +15241,6 @@ dependencies = [
  "thiserror 2.0.21",
  "windows 0.61.3",
  "windows-version",
-]
-
-[[package]]
-name = "telemetry"
-version = "0.1.0"
-dependencies = [
- "futures 0.3.34",
- "serde_json",
- "telemetry_events",
-]
-
-[[package]]
-name = "telemetry_events"
-version = "0.1.0"
-dependencies = [
- "semver",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -15752,7 +15449,6 @@ dependencies = [
  "project",
  "serde_json",
  "settings",
- "telemetry",
  "theme",
  "theme_settings",
  "ui",
@@ -16652,15 +16348,6 @@ name = "ucd-trie"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2896d95c02a80c6d6a5d6e953d479f5ddf2dfdb6a244441010e373ac0fb88971"
-
-[[package]]
-name = "uds"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "885c31f06fce836457fe3ef09a59f83fe8db95d270b11cd78f40a4666c4d1661"
-dependencies = [
- "libc",
-]
 
 [[package]]
 name = "uds_windows"
@@ -19130,7 +18817,6 @@ dependencies = [
  "sqlez",
  "strum",
  "task",
- "telemetry",
  "tempfile",
  "theme",
  "theme_settings",

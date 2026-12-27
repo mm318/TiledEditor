@@ -98,7 +98,6 @@ pub struct LanguageModel {
     /// `provider_id` (for example, a model offered through a gateway).
     pub upstream_provider_id: Option<LanguageModelProviderId>,
     pub upstream_provider_name: Option<LanguageModelProviderName>,
-    pub telemetry_id: SharedString,
     /// Whether this model is the "latest", so we can highlight it in the UI.
     pub is_latest: bool,
     /// Why the model is currently disabled, if it is.
@@ -193,7 +192,6 @@ impl LanguageModel {
         name: LanguageModelName,
         provider_id: LanguageModelProviderId,
         provider_name: LanguageModelProviderName,
-        telemetry_id: impl Into<SharedString>,
         max_token_count: u64,
     ) -> Self {
         Self {
@@ -203,7 +201,6 @@ impl LanguageModel {
             provider_name,
             upstream_provider_id: None,
             upstream_provider_name: None,
-            telemetry_id: telemetry_id.into(),
             is_latest: false,
             disabled_reason: None,
             refusal_fallback_model_id: None,
@@ -269,10 +266,6 @@ impl LanguageModel {
 
     pub fn refusal_fallback_model_id(&self) -> Option<&'static str> {
         self.refusal_fallback_model_id
-    }
-
-    pub fn telemetry_id(&self) -> String {
-        self.telemetry_id.to_string()
     }
 
     pub fn model_cost_info(&self) -> Option<LanguageModelCostInfo> {

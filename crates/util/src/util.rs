@@ -238,6 +238,26 @@ Error: Running CodeCraft as root or via sudo is unsupported.
     }
 }
 
+/// Writes panics and their backtraces to the log, since nobody sees the stderr
+/// of a windowed app or a remote server.
+pub fn log_panics() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current();
+        log::error!(
+            "thread '{}' {info}\n{}",
+            thread.name().unwrap_or("<unnamed>"),
+            std::backtrace::Backtrace::force_capture()
+        );
+        log::logger().flush();
+        default_hook(info);
+        // Prevents the macOS crash dialog from popping up.
+        if cfg!(target_os = "macos") {
+            std::process::exit(1);
+        }
+    }));
+}
+
 /// Raises the soft limit on open file descriptors without changing the hard limit.
 ///
 /// Call during startup, before spawning children that will inherit the limit.
