@@ -842,6 +842,8 @@ fn open_settings_editor_with(
         let display_id = cx.active_display().map(|display| display.id());
 
         let app_id = ReleaseChannel::global(cx).app_id();
+        let icon = AppState::try_global(cx)
+            .and_then(|app_state| (app_state.build_window_options)(None, cx).icon);
         let window_decorations = match std::env::var("CODECRAFT_WINDOW_DECORATIONS") {
             Ok(val) if val == "server" => gpui::WindowDecorations::Server,
             Ok(val) if val == "client" => gpui::WindowDecorations::Client,
@@ -864,6 +866,7 @@ fn open_settings_editor_with(
                 kind: gpui::WindowKind::Normal,
                 window_background: cx.theme().window_background_appearance(),
                 app_id: Some(app_id.to_owned()),
+                icon,
                 window_decorations: Some(window_decorations),
                 window_min_size: Some(gpui::Size {
                     // Do not make the settings window thinner than this,

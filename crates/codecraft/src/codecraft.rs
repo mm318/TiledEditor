@@ -312,6 +312,24 @@ fn bind_on_window_closed(cx: &mut App) -> Option<gpui::Subscription> {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn app_icon() -> Option<Arc<gpui::BgraImage>> {
+    static APP_ICON: std::sync::LazyLock<Option<Arc<gpui::BgraImage>>> =
+        std::sync::LazyLock::new(|| {
+            // this shouldn't fail since decode is checked in build.rs
+            const BYTES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/app_icon.png"));
+            util::maybe!({
+                let image = image::ImageReader::new(std::io::Cursor::new(BYTES))
+                    .with_guessed_format()?
+                    .decode()?
+                    .into();
+                anyhow::Ok(Arc::new(gpui::BgraImage::from_rgba(image)?))
+            })
+            .log_err()
+        });
+    APP_ICON.clone()
+}
+
 pub fn build_window_options(display_uuid: Option<Uuid>, cx: &mut App) -> WindowOptions {
     let display = display_uuid.and_then(|uuid| {
         cx.displays()
@@ -329,21 +347,6 @@ pub fn build_window_options(display_uuid: Option<Uuid>, cx: &mut App) -> WindowO
     };
 
     let use_system_window_tabs = WorkspaceSettings::get_global(cx).use_system_window_tabs;
-
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    static APP_ICON: std::sync::LazyLock<Option<std::sync::Arc<gpui::BgraImage>>> =
-        std::sync::LazyLock::new(|| {
-            // this shouldn't fail since decode is checked in build.rs
-            const BYTES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/app_icon.png"));
-            util::maybe!({
-                let image = image::ImageReader::new(std::io::Cursor::new(BYTES))
-                    .with_guessed_format()?
-                    .decode()?
-                    .into();
-                anyhow::Ok(Arc::new(gpui::BgraImage::from_rgba(image)?))
-            })
-            .log_err()
-        });
 
     WindowOptions {
         titlebar: Some(TitlebarOptions {
@@ -366,7 +369,7 @@ pub fn build_window_options(display_uuid: Option<Uuid>, cx: &mut App) -> WindowO
         window_background: cx.theme().window_background_appearance(),
         app_id: Some(app_id.to_owned()),
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-        icon: APP_ICON.as_ref().cloned(),
+        icon: app_icon(),
         window_decorations: Some(window_decorations),
         window_min_size: Some(gpui::Size {
             width: px(360.0),
@@ -1599,6 +1602,8 @@ fn open_about_window(cx: &mut App) {
             is_minimizable: false,
             kind: WindowKind::Floating,
             app_id: Some(ReleaseChannel::global(cx).app_id().to_owned()),
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            icon: app_icon(),
             ..Default::default()
         },
         |window, cx| {

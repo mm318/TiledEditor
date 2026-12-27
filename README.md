@@ -17,7 +17,7 @@ CodeCraft is developed and tested on Linux. The macOS and Windows code is inheri
 
 ### GPUI
 
-CodeCraft carries its own copy of [GPUI](https://github.com/zed-industries/gpui) in [`vendor/gpui`](./vendor/gpui), which adds drawing parts of a window at their own scale and touchpad swipes on Linux.
+CodeCraft carries its own copy of [GPUI](https://github.com/zed-industries/gpui) in [`vendor/gpui`](./vendor/gpui), which adds drawing parts of a window at their own scale and, on Linux, touchpad swipes and window icons on Wayland.
 
 ### Licensing
 

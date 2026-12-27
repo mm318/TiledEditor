@@ -1,7 +1,10 @@
 use std::{
     cell::{Cell, Ref, RefCell, RefMut},
     ffi::c_void,
+    fs::File,
+    io::{self, Write as _},
     ops::Range,
+    os::fd::{AsFd as _, FromRawFd as _},
     ptr::NonNull,
     rc::Rc,
     sync::Arc,
@@ -17,7 +20,7 @@ use wayland_backend::client::ObjectId;
 use wayland_client::WEnum;
 use wayland_client::{
     Proxy,
-    protocol::{wl_callback, wl_output, wl_seat, wl_surface},
+    protocol::{wl_callback, wl_output, wl_seat, wl_shm, wl_surface},
 };
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewport;
@@ -36,12 +39,12 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 use crate::linux::wayland::{display::WaylandDisplay, serial::SerialKind};
 use crate::linux::{Globals, Output, PendingActivation, WaylandClientStatePtr, get_window};
 use gpui::{
-    AnyWindowHandle, Bounds, Capslock, Corners, Decorations, DevicePixels, ExternalDragPayload,
-    FrameRequestSource, GpuSpecs, Modifiers, Pixels, PlatformAtlas, PlatformDisplay,
-    PlatformFrameSignal, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton,
-    PromptLevel, RequestFrameOptions, ResizeEdge, Scene, Size, Tiling, WindowAppearance,
-    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowControls, WindowDecorations,
-    WindowKind, WindowParams, WindowVisibility,
+    AnyWindowHandle, BgraImage, Bounds, Capslock, Corners, Decorations, DevicePixels,
+    ExternalDragPayload, FrameRequestSource, GpuSpecs, Modifiers, Pixels, PlatformAtlas,
+    PlatformDisplay, PlatformFrameSignal, PlatformInput, PlatformInputHandler, PlatformWindow,
+    Point, PromptButton, PromptLevel, RequestFrameOptions, ResizeEdge, Scene, Size, Tiling,
+    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowControls,
+    WindowDecorations, WindowKind, WindowParams, WindowVisibility,
     layer_shell::{Anchor, LayerShellNotSupportedError},
     popup::PopupOptions,
     px, size,
@@ -89,6 +92,52 @@ impl rwh::HasDisplayHandle for RawWindow {
         let handle = rwh::WaylandDisplayHandle::new(display);
         Ok(unsafe { rwh::DisplayHandle::borrow_raw(handle.into()) })
     }
+}
+
+/// Shows an icon for a window in places like the taskbar.
+///
+/// Compositors otherwise look for the desktop entry with the name of the app ID, which isn't there
+/// if the app wasn't installed, or if it runs in a container.
+fn set_window_icon(
+    toplevel: &xdg_toplevel::XdgToplevel,
+    icon: &BgraImage,
+    globals: &Globals,
+) -> anyhow::Result<()> {
+    let Some(manager) = globals.toplevel_icon_manager.as_ref() else {
+        return Ok(());
+    };
+    let (width, height) = (icon.size().width.0, icon.size().height.0);
+    anyhow::ensure!(width == height, "window icons have to be square");
+
+    let mut pixels = icon.as_bytes().to_vec();
+    for [blue, green, red, alpha] in pixels.as_chunks_mut().0 {
+        for color in [blue, green, red] {
+            *color = (u16::from(*color) * u16::from(*alpha) / 255) as u8;
+        }
+    }
+
+    // SAFETY: The name is a valid C string.
+    let descriptor = unsafe { libc::memfd_create(c"gpui-window-icon".as_ptr(), libc::MFD_CLOEXEC) };
+    if descriptor == -1 {
+        return Err(io::Error::last_os_error().into());
+    }
+    // SAFETY: The descriptor was just made, and nothing else owns it.
+    let mut file = unsafe { File::from_raw_fd(descriptor) };
+    file.write_all(&pixels)?;
+
+    let pool = globals
+        .shm
+        .create_pool(file.as_fd(), pixels.len().try_into()?, &globals.qh, ());
+    let format = wl_shm::Format::Argb8888;
+    let buffer = pool.create_buffer(0, width, height, width * 4, format, &globals.qh, ());
+    let toplevel_icon = manager.create_icon(&globals.qh, ());
+    toplevel_icon.add_buffer(&buffer, 1);
+    manager.set_icon(toplevel, Some(&toplevel_icon));
+    // The window keeps the icon. The buffer has to outlive the icon object.
+    toplevel_icon.destroy();
+    buffer.destroy();
+    pool.destroy();
+    Ok(())
 }
 
 #[derive(Debug)]
@@ -640,6 +689,12 @@ impl WaylandWindowState {
 
             if let Some(app_id) = options.app_id.as_ref() {
                 xdg_state.toplevel.set_app_id(app_id.clone());
+            }
+
+            if let Some(icon) = options.icon.as_ref() {
+                if let Err(error) = set_window_icon(&xdg_state.toplevel, icon, &globals) {
+                    log::warn!("failed to set the icon of the window: {error:#}");
+                }
             }
 
             // Set max window size based on the GPU's maximum texture dimension.
