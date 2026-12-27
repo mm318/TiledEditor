@@ -1,9 +1,25 @@
 #!/usr/bin/env bash
 
-preview=""
-if [[ "$GITHUB_REF_NAME" == *"-pre" ]]; then
-    preview="-p"
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+  echo "Usage: $0 <directory with the files to attach>" >&2
+  exit 1
 fi
 
-gh release view "$GITHUB_REF_NAME" ||\
-    gh release create -t "$GITHUB_REF_NAME" -d "$GITHUB_REF_NAME" -F "$1" $preview
+tag=${GITHUB_REF_NAME:?"This should be the release tag"}
+mapfile -d "" -t assets < <(find "$1" -type f -print0 | sort -z)
+if [[ ${#assets[@]} -eq 0 ]]; then
+  echo "There are no files to attach in $1" >&2
+  exit 1
+fi
+
+# A workflow that's run again already has a release.
+if ! gh release view "$tag" > /dev/null 2>&1; then
+  options=(--draft --verify-tag --generate-notes --title "CodeCraft $tag")
+  if [[ "$tag" == *-pre ]]; then
+    options+=(--prerelease)
+  fi
+  gh release create "$tag" "${options[@]}"
+fi
+gh release upload "$tag" --clobber "${assets[@]}"

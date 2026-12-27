@@ -192,4 +192,5 @@
   - [UI/UX Checklist](./development/ui-checklist.md)
   - [Glossary](./development/glossary.md)
 - [Release Notes](./development/release-notes.md)
+- [Making a Release](./development/releases.md)
 - [Debugging Crashes](./development/debugging-crashes.md)
