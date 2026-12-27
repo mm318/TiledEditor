@@ -28,18 +28,7 @@ impl ActiveToolchain {
                 &store,
                 window,
                 |this, _, _: &ToolchainStoreEvent, window, cx| {
-                    let editor = this
-                        .workspace
-                        .update(cx, |workspace, cx| {
-                            workspace
-                                .active_item(cx)
-                                .and_then(|item| item.downcast::<Editor>())
-                        })
-                        .ok()
-                        .flatten();
-                    if let Some(editor) = editor {
-                        this.update_lister(editor, window, cx);
-                    }
+                    this._update_toolchain_task = Self::spawn_tracker_task(window, cx);
                 },
             )
             .detach();

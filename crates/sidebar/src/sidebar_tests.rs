@@ -24,7 +24,7 @@ use gpui::{
 use platform_title_bar::PlatformTitleBar;
 use pretty_assertions::assert_eq;
 use project::AgentId;
-use settings::{FontSize, Settings, SettingsStore, TitleBarVisibility, UiDensity};
+use settings::{FontSize, Settings, SettingsStore, UiDensity};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -2897,11 +2897,27 @@ async fn test_window_frame_corners_follow_content(cx: &mut TestAppContext) {
             tiling: Tiling::default(),
         },
     );
-    let title_bar = cx.new(|cx| {
-        PlatformTitleBar::new("title-bar", cx).with_multi_workspace(multi_workspace.downgrade())
-    });
+    let title_bar = cx.new(|cx| PlatformTitleBar::new("title-bar", cx));
     workspace.update_in(cx, |workspace, window, cx| {
         workspace.set_titlebar_item(AnyView::from(title_bar), window, cx);
+        let panel = cx.new(|cx| TestPanel::new(DockPosition::Right, 100, cx));
+        workspace.add_panel(panel, window, cx);
+        workspace.toggle_dock(DockPosition::Right, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        window_corners(cx),
+        WindowCorners {
+            top_left: WindowCorner::Rounded,
+            top_right: WindowCorner::Rounded,
+            bottom_left: WindowCorner::Square,
+            bottom_right: WindowCorner::Square,
+        },
+        "title bar shown, sidebar closed"
+    );
+
+    multi_workspace.update_in(cx, |multi_workspace, window, cx| {
+        multi_workspace.toggle_sidebar(window, cx);
     });
     cx.run_until_parked();
     assert_eq!(
@@ -2912,7 +2928,7 @@ async fn test_window_frame_corners_follow_content(cx: &mut TestAppContext) {
             bottom_left: WindowCorner::Rounded,
             bottom_right: WindowCorner::Rounded,
         },
-        "title bar and status bar shown"
+        "title bar shown, sidebar open"
     );
 
     workspace.update_in(cx, |workspace, window, cx| {
@@ -2927,7 +2943,7 @@ async fn test_window_frame_corners_follow_content(cx: &mut TestAppContext) {
             bottom_left: WindowCorner::Rounded,
             bottom_right: WindowCorner::Rounded,
         },
-        "title bar hidden"
+        "title bar hidden, sidebar open"
     );
 
     cx.update_global::<SettingsStore, _>(|store, cx| {
@@ -2941,21 +2957,6 @@ async fn test_window_frame_corners_follow_content(cx: &mut TestAppContext) {
         WindowCorners {
             top_left: WindowCorner::Square,
             top_right: WindowCorner::Square,
-            bottom_left: WindowCorner::Square,
-            bottom_right: WindowCorner::Square,
-        },
-        "title bar and status bar hidden"
-    );
-
-    multi_workspace.update_in(cx, |multi_workspace, window, cx| {
-        multi_workspace.toggle_sidebar(window, cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(
-        window_corners(cx),
-        WindowCorners {
-            top_left: WindowCorner::Rounded,
-            top_right: WindowCorner::Square,
             bottom_left: WindowCorner::Rounded,
             bottom_right: WindowCorner::Square,
         },
@@ -2963,24 +2964,34 @@ async fn test_window_frame_corners_follow_content(cx: &mut TestAppContext) {
     );
 }
 
-#[cfg(target_os = "macos")]
 #[gpui::test]
-async fn test_headers_follow_title_bar_visibility(cx: &mut TestAppContext) {
+async fn test_agent_panel_button_moves_with_the_sidebar(cx: &mut TestAppContext) {
     let project = init_test_project_with_agent_panel("/my-project", cx).await;
-    cx.update(|cx| AgentRegistryStore::init_test_global(cx, Vec::new()));
     let (multi_workspace, cx) =
         cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
-    let (sidebar, _panel) = setup_sidebar_with_agent_panel(&multi_workspace, cx);
-
-    let thread_list = header_search_offsets("sidebar-header-search", cx);
-    assert_eq!(thread_list.hidden, thread_list.fullscreen);
-    assert_ne!(thread_list.hidden, thread_list.shown);
-
-    sidebar.update_in(cx, |sidebar, window, cx| sidebar.show_archive(window, cx));
+    let (_sidebar, _panel) = setup_sidebar_with_agent_panel(&multi_workspace, cx);
+    let workspace =
+        multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
+    workspace.update_in(cx, |workspace, window, cx| {
+        let panel = cx.new(|cx| TestPanel::new(DockPosition::Right, 100, cx));
+        workspace.add_panel(panel, window, cx);
+        workspace.toggle_dock(DockPosition::Right, window, cx);
+    });
     cx.run_until_parked();
-    let archive = header_search_offsets("threads-archive-header-search", cx);
-    assert_eq!(archive.hidden, archive.fullscreen);
-    assert_ne!(archive.hidden, archive.shown);
+
+    let history_button = cx.debug_bounds("ICON-Clock").unwrap();
+    let agent_button = cx.debug_bounds("ICON-CodecraftAssistant").unwrap();
+    assert_eq!(agent_button.top(), history_button.top());
+    assert!(agent_button.left() > history_button.right());
+    assert!(agent_button.left() - history_button.right() < px(10.));
+
+    multi_workspace.update_in(cx, |multi_workspace, window, cx| {
+        multi_workspace.toggle_sidebar(window, cx);
+    });
+    cx.run_until_parked();
+    let status_bar = cx.debug_bounds("status-bar").unwrap();
+    let agent_button = cx.debug_bounds("ICON-CodecraftAssistant").unwrap();
+    assert!(status_bar.contains(&agent_button.center()));
 }
 
 #[gpui::test]
@@ -2992,9 +3003,7 @@ async fn test_header_alignment_with_title_bar_and_tabs(cx: &mut TestAppContext) 
     let (sidebar, _panel) = setup_sidebar_with_agent_panel(&multi_workspace, cx);
     let workspace =
         multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
-    let title_bar = cx.new(|cx| {
-        PlatformTitleBar::new("title-bar", cx).with_multi_workspace(multi_workspace.downgrade())
-    });
+    let title_bar = cx.new(|cx| PlatformTitleBar::new("title-bar", cx));
     workspace.update_in(cx, |workspace, window, cx| {
         let item = cx.new(TestItem::new);
         workspace.open_item(Box::new(item), None, false, window, cx);
@@ -3008,7 +3017,7 @@ async fn test_header_alignment_with_title_bar_and_tabs(cx: &mut TestAppContext) 
         if header_selector == "threads-archive-header" {
             sidebar.update_in(cx, |sidebar, window, cx| sidebar.show_archive(window, cx));
         }
-        for ((font_size, density, decorations), scale_factor) in [
+        for (((font_size, density, decorations), scale_factor), title_bar_visible) in [
             (12., UiDensity::Compact, Decorations::Server),
             (
                 16.,
@@ -3039,61 +3048,48 @@ async fn test_header_alignment_with_title_bar_and_tabs(cx: &mut TestAppContext) 
         ]
         .into_iter()
         .cartesian_product([1., 2.])
+        .cartesian_product([true, false])
         {
             cx.simulate_scale_factor_change(scale_factor);
             cx.simulate_window_decorations_change(window_handle, decorations);
-            for (visibility, fullscreen, title_bar_visible) in [
-                (TitleBarVisibility::Always, false, true),
-                (TitleBarVisibility::Never, false, false),
-                (TitleBarVisibility::HideInFullScreen, false, true),
-                (TitleBarVisibility::HideInFullScreen, true, false),
-                (TitleBarVisibility::Always, true, true),
-            ] {
-                cx.update_global::<SettingsStore, _>(|store, cx| {
-                    store.update_user_settings(cx, |settings| {
-                        settings.title_bar.get_or_insert_default().show = Some(visibility);
-                        settings.theme.ui_font_size = Some(FontSize(font_size));
-                        settings.theme.ui_density = Some(density);
-                    });
+            cx.update_global::<SettingsStore, _>(|store, cx| {
+                store.update_user_settings(cx, |settings| {
+                    settings.theme.ui_font_size = Some(FontSize(font_size));
+                    settings.theme.ui_density = Some(density);
                 });
-                workspace.update_in(cx, |workspace, window, cx| {
-                    if window.is_fullscreen() != fullscreen {
-                        window.toggle_fullscreen();
-                    }
-                    if title_bar_visible {
-                        workspace.set_titlebar_item(AnyView::from(title_bar.clone()), window, cx);
-                    } else {
-                        workspace.clear_titlebar_item(window, cx);
-                    }
-                    cx.refresh_windows();
-                });
-                cx.run_until_parked();
-
-                let header = cx
-                    .debug_bounds(header_selector)
-                    .expect("header is rendered");
-                let tab = cx.debug_bounds("TAB-0").expect("tab is rendered");
-                let search = cx
-                    .debug_bounds(search_selector)
-                    .expect("search is rendered");
-                let center = if title_bar_visible {
-                    assert_eq!(header.bottom(), tab.top());
-                    match decorations {
-                        Decorations::Client { .. } => header.center().y,
-                        Decorations::Server => header.center().y - px(1.),
-                    }
+            });
+            workspace.update_in(cx, |workspace, window, cx| {
+                if title_bar_visible {
+                    workspace.set_titlebar_item(AnyView::from(title_bar.clone()), window, cx);
                 } else {
-                    assert_eq!(header.top(), tab.top());
-                    assert_eq!(header.bottom(), tab.bottom());
-                    tab.center().y - px(0.5)
-                };
-                let expected_top =
-                    ((center - search.size.height / 2.) * scale_factor).floor() / scale_factor;
-                assert_eq!(
-                    search.top(),
-                    expected_top,
-                    "{header_selector}, {visibility:?}, {font_size}px, {scale_factor}x"
-                );
+                    workspace.clear_titlebar_item(window, cx);
+                }
+                cx.refresh_windows();
+            });
+            cx.run_until_parked();
+
+            let header = cx
+                .debug_bounds(header_selector)
+                .expect("header is rendered");
+            let tab = cx.debug_bounds("TAB-0").expect("tab is rendered");
+            let search = cx
+                .debug_bounds(search_selector)
+                .expect("search is rendered");
+            assert_eq!(header.top(), tab.top());
+            assert_eq!(header.bottom(), tab.bottom());
+            let center = tab.center().y - px(0.5);
+            let expected_top =
+                ((center - search.size.height / 2.) * scale_factor).floor() / scale_factor;
+            assert_eq!(
+                search.top(),
+                expected_top,
+                "{header_selector}, {font_size}px, {scale_factor}x"
+            );
+            if title_bar_visible {
+                let title_bar = cx.debug_bounds("titlebar-region").unwrap();
+                assert!(title_bar.left() <= header.left());
+                assert!(title_bar.right() >= tab.right());
+                assert!(title_bar.bottom() <= header.top());
             }
         }
     }
@@ -18414,43 +18410,6 @@ fn rounded_bounds_contain(
                 distance_x <= 0. || distance_y <= 0. || distance_x.hypot(distance_y) <= radius.0
             },
         )
-}
-
-#[cfg(target_os = "macos")]
-struct HeaderSearchOffsets {
-    shown: Pixels,
-    hidden: Pixels,
-    fullscreen: Pixels,
-}
-
-#[cfg(target_os = "macos")]
-fn header_search_offsets(
-    selector: &'static str,
-    cx: &mut VisualTestContext,
-) -> HeaderSearchOffsets {
-    let offset = |visibility, cx: &mut VisualTestContext| {
-        cx.update_global::<SettingsStore, _>(|store, cx| {
-            store.update_user_settings(cx, |settings| {
-                settings.title_bar.get_or_insert_default().show = Some(visibility);
-            });
-        });
-        cx.run_until_parked();
-        cx.debug_bounds(selector)
-            .expect("header search is rendered")
-            .left()
-    };
-    let shown = offset(TitleBarVisibility::Always, cx);
-    let hidden = offset(TitleBarVisibility::Never, cx);
-    cx.update(|window, _| window.toggle_fullscreen());
-    cx.run_until_parked();
-    let fullscreen = offset(TitleBarVisibility::Always, cx);
-    cx.update(|window, _| window.toggle_fullscreen());
-    cx.run_until_parked();
-    HeaderSearchOffsets {
-        shown,
-        hidden,
-        fullscreen,
-    }
 }
 
 fn menu_label_names(labels: &[WorkspaceMenuWorktreeLabel]) -> Vec<(String, Option<String>)> {

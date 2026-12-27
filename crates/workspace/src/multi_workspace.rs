@@ -3,9 +3,9 @@ use fs::Fs;
 
 use codecraft_actions::agents_sidebar::{ImportThreads, ToggleThreadSwitcher};
 use gpui::{
-    AnyView, App, Context, Corners, DragMoveEvent, Entity, EntityId, EventEmitter, FocusHandle,
-    Focusable, ManagedView, MouseButton, Pixels, Render, Subscription, Task, TaskExt, WeakEntity,
-    Window, WindowId, actions, deferred, px,
+    AnyView, App, Context, Corners, Decorations, DragMoveEvent, Entity, EntityId, EventEmitter,
+    FocusHandle, Focusable, ManagedView, MouseButton, Pixels, Render, Subscription, Task, TaskExt,
+    WeakEntity, Window, WindowId, actions, deferred, px,
 };
 pub use project::ProjectGroupKey;
 use project::{DisableAiSettings, Project, WorktreePaths};
@@ -312,6 +312,19 @@ impl EventEmitter<MultiWorkspaceEvent> for MultiWorkspace {}
 impl MultiWorkspace {
     pub fn sidebar_visible(&self, cx: &App) -> bool {
         self.sidebar_open() && self.multi_workspace_enabled(cx)
+    }
+
+    /// Whether the corner of the window where the status bar goes is rounded.
+    ///
+    /// The status bar is only as wide as the project panel, so without the sidebar there's nothing
+    /// that could be rounded on the other side.
+    pub(crate) fn rounds_status_bar_corner(&self, window: &Window, cx: &App) -> bool {
+        match window.window_decorations() {
+            Decorations::Server => false,
+            Decorations::Client { tiling } => {
+                self.sidebar_visible(cx) && !(tiling.bottom || tiling.right)
+            }
+        }
     }
 
     pub fn new(workspace: Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -2153,19 +2166,20 @@ impl Render for MultiWorkspace {
 
         let workspace = self.workspace().clone();
         let workspace_key_context = workspace.update(cx, |workspace, cx| workspace.key_context(cx));
-        let root = workspace.update(cx, |workspace, cx| workspace.actions(h_flex(), window, cx));
+        let root = workspace.update(cx, |workspace, cx| workspace.actions(v_flex(), window, cx));
+        let title_bar = workspace.update(cx, |workspace, cx| workspace.render_title_bar(cx));
         let (has_title_bar, has_status_bar) = {
             let workspace = workspace.read(cx);
             (
                 workspace.titlebar_item().is_some(),
-                workspace.status_bar_visible(cx),
+                workspace.status_bar_in_corner(cx),
             )
         };
         let rounded_corners = Corners {
-            top_left: has_title_bar || sidebar.is_some(),
+            top_left: has_title_bar,
             top_right: has_title_bar,
-            bottom_right: has_status_bar,
-            bottom_left: has_status_bar || sidebar.is_some(),
+            bottom_right: has_status_bar && self.rounds_status_bar_corner(window, cx),
+            bottom_left: sidebar.is_some(),
         };
 
         client_side_decorations_with_rounded_corners(
@@ -2261,14 +2275,24 @@ impl Render for MultiWorkspace {
                         },
                     ))
                 })
-                .children(sidebar)
+                .child(title_bar)
                 .child(
                     div()
                         .flex()
                         .flex_1()
-                        .size_full()
-                        .overflow_hidden()
-                        .child(self.workspace().clone()),
+                        .min_h_0()
+                        .w_full()
+                        .border_t_1()
+                        .border_color(cx.theme().colors().border)
+                        .children(sidebar)
+                        .child(
+                            div()
+                                .flex()
+                                .flex_1()
+                                .size_full()
+                                .overflow_hidden()
+                                .child(self.workspace().clone()),
+                        ),
                 )
                 .child(self.workspace().read(cx).modal_layer.clone())
                 .children(self.sidebar_overlay.as_ref().map(|view| {

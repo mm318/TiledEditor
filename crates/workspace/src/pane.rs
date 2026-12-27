@@ -8,8 +8,11 @@ use crate::{
         PreviewTabsSettings, ProjectItemKind, SaveOptions, ShowCloseButton, ShowDiagnostics,
         TabContentParams, TabTooltipContent, WeakItemHandle,
     },
+    status_bar::StatusBar,
     toolbar::Toolbar,
-    workspace_settings::{AutosaveSetting, FocusFollowsMouse, TabBarSettings, WorkspaceSettings},
+    workspace_settings::{
+        AutosaveSetting, FocusFollowsMouse, StatusBarSettings, TabBarSettings, WorkspaceSettings,
+    },
 };
 use anyhow::Result;
 use collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -357,6 +360,8 @@ pub struct Pane {
     last_focus_handle_by_item: HashMap<EntityId, WeakFocusHandle>,
     nav_history: NavHistory,
     toolbar: Entity<Toolbar>,
+    /// Only windows on the canvas have one.
+    status_bar: Option<Entity<StatusBar>>,
     pub(crate) workspace: WeakEntity<Workspace>,
     project: WeakEntity<Project>,
     show_tab_bar_buttons: bool,
@@ -515,6 +520,7 @@ impl Pane {
                 preview_item_ids: HashSet::default(),
             }))),
             toolbar: cx.new(|_| Toolbar::new()),
+            status_bar: None,
             tab_bar_scroll_handle: ScrollHandle::new(),
             suppress_scroll: false,
             workspace,
@@ -2423,6 +2429,15 @@ impl Pane {
         }
     }
 
+    /// The status bar at the bottom of a window on the canvas.
+    pub fn status_bar(&self) -> Option<&Entity<StatusBar>> {
+        self.status_bar.as_ref()
+    }
+
+    pub(crate) fn set_status_bar(&mut self, status_bar: Entity<StatusBar>) {
+        self.status_bar = Some(status_bar);
+    }
+
     pub fn toolbar(&self) -> &Entity<Toolbar> {
         &self.toolbar
     }
@@ -4161,6 +4176,11 @@ impl Render for Pane {
                         )
                     })
             }))
+            .children(
+                self.status_bar
+                    .clone()
+                    .filter(|_| StatusBarSettings::get_global(cx).show),
+            )
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
                 cx.listener(|pane, _, window, cx| {

@@ -1488,6 +1488,7 @@ pub struct Workspace {
     /// the active window on the canvas.
     active_pane: Entity<Pane>,
     status_bar: Entity<StatusBar>,
+    left_dock_buttons: Entity<PanelButtons>,
     pub(crate) modal_layer: Entity<ModalLayer>,
     toast_layer: Entity<ToastLayer>,
     titlebar_item: Option<AnyView>,
@@ -1797,9 +1798,13 @@ impl Workspace {
             .flatten()
             .map(|mw| mw.downgrade());
         let status_bar = cx.new(|cx| {
-            let mut status_bar = StatusBar::new(&main_pane, multi_workspace.clone(), window, cx);
-            status_bar.add_left_item(left_dock_buttons, window, cx);
-            status_bar
+            StatusBar::new(
+                &main_pane,
+                left_dock_buttons.clone(),
+                multi_workspace.clone(),
+                window,
+                cx,
+            )
         });
 
         let session_id = app_state.session.read(cx).id().to_owned();
@@ -1895,6 +1900,7 @@ impl Workspace {
             active_pane: main_pane.clone(),
             main_pane,
             status_bar,
+            left_dock_buttons,
             modal_layer,
             toast_layer,
             titlebar_item: None,
@@ -2581,12 +2587,24 @@ impl Workspace {
         &self.status_bar
     }
 
+    /// The buttons that open and close the panels on the left. They are at the bottom of the threads
+    /// sidebar while that's open, and in the status bar otherwise.
+    pub fn left_dock_buttons(&self) -> &Entity<PanelButtons> {
+        &self.left_dock_buttons
+    }
+
     pub fn set_sidebar_focus_handle(&mut self, handle: Option<FocusHandle>) {
         self.sidebar_focus_handle = handle;
     }
 
+    /// Whether the status bar is there, which goes below the minimap in the dock on the right.
     pub fn status_bar_visible(&self, cx: &App) -> bool {
-        StatusBarSettings::get_global(cx).show
+        StatusBarSettings::get_global(cx).show && self.right_dock.read(cx).is_open()
+    }
+
+    /// Whether the status bar is in the corner of the workspace. A zoomed panel covers it.
+    pub(crate) fn status_bar_in_corner(&self, cx: &App) -> bool {
+        self.zoomed.is_none() && self.status_bar_visible(cx)
     }
 
     pub fn multi_workspace(&self) -> Option<&WeakEntity<MultiWorkspace>> {
@@ -4562,6 +4580,8 @@ impl Workspace {
             pane.share_history_with(self.main_pane.read(cx));
             pane
         });
+        let status_bar = cx.new(|cx| StatusBar::for_canvas_window(&pane, window, cx));
+        pane.update(cx, |pane, _| pane.set_status_bar(status_bar));
         cx.subscribe_in(&pane, window, Self::handle_pane_event)
             .detach();
         self.panes.push(pane.clone());
@@ -7396,6 +7416,9 @@ impl Workspace {
                     .aspect_ratio(MINIMAP_ASPECT_RATIO)
                     .max_h(relative(0.4));
                 this.child(self.canvas_minimap.clone().cached(style))
+                    .when(self.status_bar_visible(cx), |this| {
+                        this.child(self.status_bar.clone())
+                    })
             });
 
         // Apply sizing only when the dock is open. When closed the dock is still
@@ -7435,7 +7458,7 @@ impl Workspace {
     }
 
     /// Returns the currently-visible major window regions ("parts"), in a stable
-    /// cyclic order: title bar, left dock, editor, right dock,
+    /// cyclic order: title bar, left dock, editor, status bar of the file, right dock,
     /// status bar. Closed docks are skipped. Used by
     /// [`FocusNextPart`]/[`FocusPreviousPart`] so keyboard and screen-reader
     /// users can move between regions without a mouse.
@@ -7471,16 +7494,21 @@ impl Workspace {
             self.region_focus_handles.editor.clone(),
             self.active_pane.focus_handle(cx),
         ));
+        // Status bars are ARIA toolbars, so region navigation lands on their
+        // first control rather than the toolbar container.
+        if StatusBarSettings::get_global(cx).show
+            && let Some(status_bar) = self.active_pane.read(cx).status_bar()
+        {
+            parts.push(FocusablePart::toolbar(status_bar.focus_handle(cx)));
+        }
 
         parts.extend(dock_part(
             &self.right_dock,
             &self.region_focus_handles.right_dock,
         ));
-        // The status bar is an ARIA toolbar, so region navigation lands on its
-        // first control rather than the toolbar container.
-        parts.push(FocusablePart::toolbar(
-            self.status_bar.read(cx).focus_handle(cx),
-        ));
+        if self.status_bar_visible(cx) {
+            parts.push(FocusablePart::toolbar(self.status_bar.focus_handle(cx)));
+        }
         parts
     }
 
@@ -7491,9 +7519,10 @@ impl Workspace {
         if parts.is_empty() {
             return;
         }
+        // The status bars are inside of the parts before them.
         let current = parts
             .iter()
-            .position(|part| part.contains_focused(window, cx));
+            .rposition(|part| part.contains_focused(window, cx));
         let next_index = match current {
             Some(index) if forward => (index + 1) % parts.len(),
             Some(index) => (index + parts.len() - 1) % parts.len(),
@@ -7531,6 +7560,52 @@ impl Workspace {
             }
         }
         cx.notify();
+    }
+
+    /// Renders the title bar and the tabs of the system's window tabbing, which go on top of
+    /// everything else in the window.
+    ///
+    /// Exposes the title bar as an ARIA toolbar so region navigation
+    /// (FocusNextPart) can reach the top bar's controls and assistive
+    /// technology announces it as a toolbar. The contained controls form
+    /// a tab group: region navigation lands on the first control (per
+    /// the ARIA toolbar pattern), Tab steps through them, and arrow keys
+    /// move between them once focus is inside.
+    pub(crate) fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let title_bar = self.titlebar_item.clone().map(|item| {
+            div()
+                .id("titlebar-region")
+                .debug_selector(|| "titlebar-region".into())
+                .track_focus(&self.titlebar_focus_handle)
+                .tab_group()
+                .role(gpui::Role::Toolbar)
+                .aria_label("Title bar")
+                .on_key_down(
+                    cx.listener(|workspace, event: &gpui::KeyDownEvent, window, cx| {
+                        if event.keystroke.modifiers.modified() {
+                            return;
+                        }
+                        match event.keystroke.key.as_str() {
+                            "right" => {
+                                workspace.move_titlebar_item_focus(true, window, cx);
+                                cx.stop_propagation();
+                            }
+                            "left" => {
+                                workspace.move_titlebar_item_focus(false, window, cx);
+                                cx.stop_propagation();
+                            }
+                            _ => {}
+                        }
+                    }),
+                )
+                .w_full()
+                .child(item)
+        });
+        v_flex()
+            .flex_none()
+            .w_full()
+            .children(title_bar)
+            .children(self.window_tabs_item.clone())
     }
 
     /// Moves focus between the interactive controls within the title bar
@@ -8366,6 +8441,16 @@ impl Render for Workspace {
             .iter()
             .map(|(_, notification)| notification.entity_id())
             .collect::<Vec<_>>();
+        let rounded_corner = self.status_bar_in_corner(cx)
+            && self
+                .multi_workspace
+                .as_ref()
+                .and_then(|multi_workspace| multi_workspace.upgrade())
+                .is_some_and(|multi_workspace| {
+                    multi_workspace
+                        .read(cx)
+                        .rounds_status_bar_corner(window, cx)
+                });
 
         div()
             .relative()
@@ -8378,43 +8463,6 @@ impl Render for Workspace {
             .items_start()
             .text_color(colors.text)
             .overflow_hidden()
-            // Expose the title bar as an ARIA toolbar so region navigation
-            // (FocusNextPart) can reach the top bar's controls and assistive
-            // technology announces it as a toolbar. The contained controls form
-            // a tab group: region navigation lands on the first control (per
-            // the ARIA toolbar pattern), Tab steps through them, and arrow keys
-            // move between them once focus is inside.
-            .when_some(self.titlebar_item.clone(), |this, item| {
-                this.child(
-                    div()
-                        .id("titlebar-region")
-                        .track_focus(&self.titlebar_focus_handle)
-                        .tab_group()
-                        .role(gpui::Role::Toolbar)
-                        .aria_label("Title bar")
-                        .on_key_down(cx.listener(
-                            |workspace, event: &gpui::KeyDownEvent, window, cx| {
-                                if event.keystroke.modifiers.modified() {
-                                    return;
-                                }
-                                match event.keystroke.key.as_str() {
-                                    "right" => {
-                                        workspace.move_titlebar_item_focus(true, window, cx);
-                                        cx.stop_propagation();
-                                    }
-                                    "left" => {
-                                        workspace.move_titlebar_item_focus(false, window, cx);
-                                        cx.stop_propagation();
-                                    }
-                                    _ => {}
-                                }
-                            },
-                        ))
-                        .w_full()
-                        .child(item),
-                )
-            })
-            .children(self.window_tabs_item.clone())
             .on_modifiers_changed(move |_, _, cx| {
                 for &id in &notification_entities {
                     cx.notify(id);
@@ -8431,15 +8479,15 @@ impl Render for Workspace {
                         div()
                             .id("workspace")
                             .bg(colors.background)
+                            .when(rounded_corner, |this| {
+                                this.rounded_br(theme::CLIENT_SIDE_DECORATION_ROUNDING)
+                            })
                             .relative()
                             .flex_1()
                             .w_full()
                             .flex()
                             .flex_col()
                             .overflow_hidden()
-                            .border_t_1()
-                            .border_b_1()
-                            .border_color(colors.border)
                             .child({
                                 let this = cx.entity();
                                 canvas(
@@ -8556,9 +8604,6 @@ impl Render for Workspace {
                             }))
                             .children(self.render_notifications(window, cx)),
                     )
-                    .when(self.status_bar_visible(cx), |parent| {
-                        parent.child(self.status_bar.clone())
-                    })
                     .child(self.toast_layer.clone()),
             )
     }
@@ -11101,8 +11146,11 @@ mod tests {
 
         let fs = FakeFs::new(cx.executor());
         let project = Project::test(fs, [], cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
+        // The title bar goes above the workspace.
+        let (multi_workspace, cx) =
+            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
+        let workspace =
+            multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
         let title_bar = cx.new(|cx| TestItem::new(cx));
         workspace.update_in(cx, |workspace, window, cx| {
             workspace.set_titlebar_item(title_bar.clone().into(), window, cx);
@@ -15883,8 +15931,15 @@ mod tests {
 
         let fs = FakeFs::new(cx.executor());
         let project = Project::test(fs, [], cx).await;
-        let (workspace, _cx) =
+        let (workspace, cx) =
             cx.add_window_view(|window, cx| Workspace::test_new(project.clone(), window, cx));
+
+        workspace.update_in(cx, |workspace, window, cx| {
+            assert!(!workspace.status_bar_visible(cx));
+            let panel = cx.new(|cx| TestPanel::new(DockPosition::Right, 100, cx));
+            workspace.add_panel(panel, window, cx);
+            workspace.toggle_dock(DockPosition::Right, window, cx);
+        });
 
         // Test with status bar shown (default)
         workspace.read_with(cx, |workspace, cx| {
@@ -15915,6 +15970,139 @@ mod tests {
             let visible = workspace.status_bar_visible(cx);
             assert!(visible, "Status bar should be visible when show is true");
         });
+    }
+
+    struct TestStatusItem {
+        workspace: WeakEntity<Workspace>,
+        active_item: Option<EntityId>,
+    }
+
+    impl Render for TestStatusItem {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    impl StatusItemView for TestStatusItem {
+        fn set_active_pane_item(
+            &mut self,
+            active_pane_item: Option<&dyn ItemHandle>,
+            _: &mut Window,
+            _: &mut Context<Self>,
+        ) {
+            self.active_item = active_pane_item.map(|item| item.item_id());
+        }
+
+        fn hide_setting(&self, _: &App) -> Option<HideStatusItem> {
+            None
+        }
+    }
+
+    #[gpui::test]
+    async fn test_status_item_can_change_the_active_pane(cx: &mut TestAppContext) {
+        init_test(cx);
+        let project = Project::test(FakeFs::new(cx.executor()), [], cx).await;
+        let (multi_workspace, cx) =
+            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
+        let workspace =
+            multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
+
+        let file = cx.new(|cx| {
+            TestItem::new(cx)
+                .on_canvas()
+                .with_project_items(&[TestProjectItem::new(1, "file.txt", cx)])
+        });
+        let tab = cx.new(TestItem::new);
+        let status_item = workspace.update_in(cx, |workspace, window, cx| {
+            workspace.open_item(Box::new(file.clone()), None, true, window, cx);
+            let status_item = cx.new(|_| TestStatusItem {
+                workspace: workspace.weak_handle(),
+                active_item: None,
+            });
+            workspace.status_bar().update(cx, |status_bar, cx| {
+                status_bar.add_left_item(status_item.clone(), window, cx)
+            });
+            status_item
+        });
+        cx.run_until_parked();
+        status_item.read_with(cx, |status_item, _| {
+            assert_eq!(status_item.active_item, Some(file.entity_id()));
+        });
+
+        // Like the button that shows the project's diagnostics.
+        status_item.update_in(cx, |status_item, window, cx| {
+            status_item
+                .workspace
+                .update(cx, |workspace, cx| {
+                    workspace.open_item(Box::new(tab.clone()), None, true, window, cx);
+                })
+                .unwrap();
+        });
+        cx.run_until_parked();
+        status_item.read_with(cx, |status_item, _| {
+            assert_eq!(status_item.active_item, Some(tab.entity_id()));
+        });
+    }
+
+    #[gpui::test]
+    async fn test_places_of_the_bars(cx: &mut TestAppContext) {
+        init_test(cx);
+        let project = Project::test(FakeFs::new(cx.executor()), [], cx).await;
+        let (multi_workspace, cx) =
+            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
+        let workspace =
+            multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
+        let title_bar = cx.new(TestItem::new);
+        workspace.update_in(cx, |workspace, window, cx| {
+            workspace.set_titlebar_item(title_bar.into(), window, cx);
+            for position in [DockPosition::Left, DockPosition::Right] {
+                let panel = cx.new(|cx| TestPanel::new(position, 100, cx));
+                workspace.add_panel(panel, window, cx);
+                workspace.toggle_dock(position, window, cx);
+            }
+            let file = cx.new(|cx| {
+                TestItem::new(cx)
+                    .on_canvas()
+                    .with_project_items(&[TestProjectItem::new(1, "file.txt", cx)])
+            });
+            workspace.open_item(Box::new(file), None, true, window, cx);
+        });
+        cx.run_until_parked();
+
+        let (window_size, workspace_bounds) = workspace.update_in(cx, |workspace, window, _| {
+            (window.viewport_size(), workspace.bounds)
+        });
+        let title_bar = cx.debug_bounds("titlebar-region").unwrap();
+        assert_eq!(title_bar.size.width, window_size.width);
+        assert!(title_bar.bottom() <= workspace_bounds.top());
+
+        let status_bar = cx.debug_bounds("status-bar").unwrap();
+        assert_eq!(status_bar.size.width, px(300.));
+        assert_eq!(status_bar.bottom_right(), workspace_bounds.bottom_right());
+
+        // Zooming scales it together with the rest of the window.
+        assert!(cx.debug_bounds("file-status-bar").is_some());
+
+        let parts = |workspace: &Entity<Workspace>, cx: &mut VisualTestContext| {
+            workspace.update_in(cx, |workspace, window, cx| {
+                window.focus(&workspace.active_pane().focus_handle(cx), cx);
+                let mut parts = Vec::new();
+                for _ in 0..workspace.focusable_parts(cx).len() {
+                    workspace.move_part_focus(true, window, cx);
+                    let focused = workspace
+                        .focusable_parts(cx)
+                        .iter()
+                        .rposition(|part| part.contains_focused(window, cx));
+                    parts.push(focused);
+                }
+                parts
+            })
+        };
+        assert_eq!(
+            parts(&workspace, cx),
+            [Some(3), Some(4), Some(5), Some(0), Some(1), Some(2)],
+            "every part should be reachable from the editor"
+        );
     }
 
     #[gpui::test]
@@ -17414,6 +17602,10 @@ mod tests {
             let zoomed_panel = cx.new(|cx| TestPanel::new(DockPosition::Left, 100, cx));
             workspace.add_panel(zoomed_panel.clone(), window, cx);
             workspace.toggle_panel_focus::<TestPanel>(window, cx);
+            // Zoomed panels don't cover the sidebar, which has the buttons. The title bar stands in
+            // for it.
+            let panel_buttons = workspace.left_dock_buttons().clone();
+            workspace.set_titlebar_item(panel_buttons.into(), window, cx);
             (zoomed_panel, sibling_panel)
         });
         zoomed_panel.update(cx, |_, cx| cx.emit(PanelEvent::ZoomIn));
@@ -17424,7 +17616,7 @@ mod tests {
 
         let sibling_button = cx
             .debug_bounds("ICON-Terminal")
-            .expect("sibling panel button should be rendered in the status bar");
+            .expect("sibling panel button should be rendered");
         cx.simulate_click(sibling_button.center(), Modifiers::none());
         cx.run_until_parked();
         workspace.update_in(cx, |workspace, window, cx| {
@@ -17450,7 +17642,7 @@ mod tests {
 
         let close_button = cx
             .debug_bounds("ICON-Terminal")
-            .expect("active panel button should be rendered in the status bar");
+            .expect("active panel button should be rendered");
         cx.simulate_click(close_button.center(), Modifiers::none());
         cx.run_until_parked();
         workspace.read_with(cx, |workspace, cx| {

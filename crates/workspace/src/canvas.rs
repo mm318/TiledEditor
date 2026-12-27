@@ -1211,7 +1211,13 @@ impl CanvasElement {
                 }
             }
         });
+    }
 
+    /// Lets Escape cancel a drag.
+    ///
+    /// Key listeners belong to the element that was painted last, so this has to happen before the
+    /// contents of windows are painted. Otherwise it would depend on which window has the focus.
+    fn paint_key_listener(&self, window: &mut Window) {
         window.on_key_event({
             let canvas = self.canvas.clone();
             move |event: &KeyDownEvent, phase, _, cx| {
@@ -1361,6 +1367,7 @@ impl Element for CanvasElement {
         window: &mut Window,
         cx: &mut App,
     ) {
+        self.paint_key_listener(window);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             self.paint_grid(bounds, prepaint.camera, window, cx);
             if let Some(landing_spot) = prepaint.landing_spot {
@@ -1405,7 +1412,7 @@ mod tests {
         CloseAllItems, CloseOtherItems, MultiWorkspace, ResetPaneSizes,
         item::test::{TestItem, TestProjectItem},
     };
-    use gpui::{TestAppContext, VisualTestContext};
+    use gpui::{InputEvent, TestAppContext, VisualTestContext};
     use project::FakeFs;
     use serde_json::json;
     use util::path;
@@ -1653,6 +1660,30 @@ mod tests {
         cx.simulate_mouse_up(target, MouseButton::Left, Modifiers::default());
         cx.run_until_parked();
         assert_eq!([&first, &second].map(|pane| home(&canvas, pane, cx)), homes);
+    }
+
+    #[gpui::test]
+    async fn test_clicking_a_status_bar_activates_its_window(cx: &mut TestAppContext) {
+        let (workspace, [first, second], cx) = workspace_with_files(["a.txt", "b.txt"], cx).await;
+        let canvas = canvas_of(&workspace, cx);
+        let active_pane = |cx: &VisualTestContext| {
+            workspace.read_with(cx, |workspace, _| workspace.active_pane().clone())
+        };
+        assert_eq!(active_pane(cx), second);
+
+        let status_bar = screen_bounds(&canvas, &first, cx).bottom_left() + point(px(50.), px(-4.));
+        cx.update(|window, cx| {
+            let event = MouseDownEvent {
+                position: status_bar,
+                button: MouseButton::Left,
+                ..Default::default()
+            };
+            window.dispatch_event(event.to_platform_input(), cx);
+            // The button can be released before anything else happens.
+            assert_eq!(workspace.read(cx).active_pane(), &first);
+        });
+        cx.run_until_parked();
+        assert_eq!(active_pane(cx), first);
     }
 
     #[gpui::test]

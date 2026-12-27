@@ -19,14 +19,14 @@ use crate::application_menu::{
 };
 
 use gpui::{
-    Action, Anchor, AnyElement, AnyView, App, Context, Element, Entity, Focusable,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Styled, Subscription,
-    WeakEntity, Window, div,
+    Action, Anchor, AnyElement, AnyView, App, Context, Element, Entity, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Render, Styled, Subscription, WeakEntity, Window, div,
 };
 use project::{
     Project, git_store::GitStoreEvent, project_settings::ProjectSettings,
     trusted_worktrees::TrustedWorktrees,
 };
+use recent_projects::add_project::AddProjectPopover;
 use remote::RemoteConnectionOptions;
 use settings::{Settings as _, SettingsStore};
 
@@ -37,9 +37,9 @@ use ui::{
     prelude::*, utils::platform_title_bar_height,
 };
 use util::ResultExt;
-use workspace::{AccessibleMode, MultiWorkspace, ToggleWorktreeSecurity, Workspace};
+use workspace::{AccessibleMode, ToggleWorktreeSecurity, Workspace};
 
-use codecraft_actions::OpenRemote;
+use codecraft_actions::{OpenRecent, OpenRemote};
 
 const MAX_PROJECT_NAME_LENGTH: usize = 40;
 const MAX_BRANCH_NAME_LENGTH: usize = 40;
@@ -120,8 +120,7 @@ fn apply_title_bar_visibility(
     if !visible {
         workspace.clear_titlebar_item(window, cx);
     } else if workspace.titlebar_item().is_none() {
-        let multi_workspace = workspace.multi_workspace().cloned();
-        let item = cx.new(|cx| TitleBar::new("title-bar", workspace, multi_workspace, window, cx));
+        let item = cx.new(|cx| TitleBar::new("title-bar", workspace, window, cx));
         workspace.set_titlebar_item(AnyView::from(item), window, cx);
     }
 
@@ -133,26 +132,12 @@ pub struct TitleBar {
     platform_titlebar: Entity<PlatformTitleBar>,
     project: Entity<Project>,
     workspace: WeakEntity<Workspace>,
-    multi_workspace: Option<WeakEntity<MultiWorkspace>>,
     application_menu: Option<Entity<ApplicationMenu>>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl Render for TitleBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.multi_workspace.is_none() {
-            if let Some(mw) = self
-                .workspace
-                .upgrade()
-                .and_then(|ws| ws.read(cx).multi_workspace().cloned())
-            {
-                self.multi_workspace = Some(mw.clone());
-                self.platform_titlebar.update(cx, |titlebar, _cx| {
-                    titlebar.set_multi_workspace(mw);
-                });
-            }
-        }
-
         let title_bar_settings = *TitleBarSettings::get_global(cx);
         let button_layout = title_bar_settings.button_layout;
         let is_git_enabled = ProjectSettings::get_global(cx).git.enabled.status;
@@ -259,8 +244,9 @@ impl Render for TitleBar {
                             title_bar
                                 .when(title_bar_settings.show_project_items, |title_bar| {
                                     title_bar
+                                        .child(self.render_add_project_button())
                                         .children(self.render_project_host(cx))
-                                        .child(self.render_project_name(project_name, window, cx))
+                                        .children(project_name.map(Self::render_project_name))
                                 })
                                 .when_some(
                                     repository.filter(|_| is_git_enabled),
@@ -331,7 +317,6 @@ impl TitleBar {
     pub fn new(
         id: impl Into<ElementId>,
         workspace: &Workspace,
-        multi_workspace: Option<WeakEntity<MultiWorkspace>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -385,26 +370,16 @@ impl TitleBar {
             }));
         }
 
-        let platform_titlebar = cx.new(|cx| {
-            let mut titlebar = PlatformTitleBar::new(id, cx).without_system_window_tabs();
-            if let Some(mw) = multi_workspace.clone() {
-                titlebar = titlebar.with_multi_workspace(mw);
-            }
-            titlebar
-        });
+        let platform_titlebar =
+            cx.new(|cx| PlatformTitleBar::new(id, cx).without_system_window_tabs());
 
         Self {
             platform_titlebar,
             application_menu,
             workspace: workspace.weak_handle(),
-            multi_workspace,
             project,
             _subscriptions: subscriptions,
         }
-    }
-
-    fn worktree_count(&self, cx: &App) -> usize {
-        self.project.read(cx).visible_worktrees(cx).count()
     }
 
     /// Returns the worktree to display in the title bar.
@@ -616,144 +591,40 @@ impl TitleBar {
         None
     }
 
-    fn render_project_name(
-        &self,
-        name: Option<SharedString>,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn render_add_project_button(&self) -> impl IntoElement {
         let workspace = self.workspace.clone();
-
-        let is_project_selected = name.is_some();
-
-        let display_name = if let Some(ref name) = name {
-            util::truncate_and_trailoff(name, MAX_PROJECT_NAME_LENGTH)
-        } else {
-            "Open Recent Project".to_string()
-        };
-
-        let is_sidebar_open = self
-            .multi_workspace
-            .as_ref()
-            .and_then(|mw| mw.upgrade())
-            .map(|mw| mw.read(cx).sidebar_open())
-            .unwrap_or(false)
-            && PlatformTitleBar::is_multi_workspace_enabled(cx);
-
-        let is_threads_list_view_active = self
-            .multi_workspace
-            .as_ref()
-            .and_then(|mw| mw.upgrade())
-            .map(|mw| mw.read(cx).is_threads_list_view_active(cx))
-            .unwrap_or(false);
-
-        if is_sidebar_open && is_threads_list_view_active {
-            return self
-                .render_recent_projects_popover(display_name, is_project_selected, cx)
-                .into_any_element();
-        }
-
-        let focus_handle = workspace
-            .upgrade()
-            .map(|w| w.read(cx).focus_handle(cx))
-            .unwrap_or_else(|| cx.focus_handle());
-
-        let window_project_groups: Vec<_> = self
-            .multi_workspace
-            .as_ref()
-            .and_then(|mw| mw.upgrade())
-            .map(|mw| mw.read(cx).project_group_keys())
-            .unwrap_or_default();
-
-        PopoverMenu::new("recent-projects-menu")
+        PopoverMenu::new("add-project-menu")
             .menu(move |window, cx| {
-                Some(recent_projects::RecentProjects::popover(
+                let window_project_groups = workspace
+                    .upgrade()?
+                    .read(cx)
+                    .multi_workspace()
+                    .and_then(|multi_workspace| multi_workspace.upgrade())
+                    .map(|multi_workspace| multi_workspace.read(cx).project_group_keys())
+                    .unwrap_or_default();
+                Some(AddProjectPopover::popover(
                     workspace.clone(),
-                    window_project_groups.clone(),
-                    None,
-                    focus_handle.clone(),
+                    window_project_groups,
                     window,
                     cx,
                 ))
             })
             .trigger_with_tooltip(
-                Button::new("project_name_trigger", display_name)
-                    .label_size(LabelSize::Small)
+                IconButton::new("add-project", IconName::FolderAdd)
+                    .icon_size(IconSize::Small)
                     .tab_index(0isize)
-                    .when(self.worktree_count(cx) > 1, |this| {
-                        this.end_icon(
-                            Icon::new(IconName::ChevronDown)
-                                .size(IconSize::XSmall)
-                                .color(Color::Muted),
-                        )
-                    })
-                    .selected_style(ButtonStyle::Tinted(TintColor::Accent))
-                    .when(!is_project_selected, |s| s.color(Color::Muted)),
-                move |_window, cx| {
-                    Tooltip::for_action(
-                        "Recent Projects",
-                        &codecraft_actions::OpenRecent::default(),
-                        cx,
-                    )
-                },
+                    .aria_label("Add project")
+                    .selected_style(ButtonStyle::Tinted(TintColor::Accent)),
+                |_window, cx| Tooltip::for_action("Add Project", &OpenRecent::default(), cx),
             )
-            .anchor(gpui::Anchor::TopLeft)
-            .into_any_element()
+            .anchor(Anchor::TopLeft)
     }
 
-    fn render_recent_projects_popover(
-        &self,
-        display_name: String,
-        is_project_selected: bool,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let workspace = self.workspace.clone();
-
-        let focus_handle = workspace
-            .upgrade()
-            .map(|w| w.read(cx).focus_handle(cx))
-            .unwrap_or_else(|| cx.focus_handle());
-
-        let window_project_groups: Vec<_> = self
-            .multi_workspace
-            .as_ref()
-            .and_then(|mw| mw.upgrade())
-            .map(|mw| mw.read(cx).project_group_keys())
-            .unwrap_or_default();
-
-        PopoverMenu::new("sidebar-title-recent-projects-menu")
-            .menu(move |window, cx| {
-                Some(recent_projects::RecentProjects::popover(
-                    workspace.clone(),
-                    window_project_groups.clone(),
-                    None,
-                    focus_handle.clone(),
-                    window,
-                    cx,
-                ))
-            })
-            .trigger_with_tooltip(
-                Button::new("project_name_trigger", display_name)
-                    .label_size(LabelSize::Small)
-                    .tab_index(0isize)
-                    .when(self.worktree_count(cx) > 1, |this| {
-                        this.end_icon(
-                            Icon::new(IconName::ChevronDown)
-                                .size(IconSize::XSmall)
-                                .color(Color::Muted),
-                        )
-                    })
-                    .selected_style(ButtonStyle::Tinted(TintColor::Accent))
-                    .when(!is_project_selected, |s| s.color(Color::Muted)),
-                move |_window, cx| {
-                    Tooltip::for_action(
-                        "Recent Projects",
-                        &codecraft_actions::OpenRecent::default(),
-                        cx,
-                    )
-                },
-            )
-            .anchor(gpui::Anchor::TopLeft)
+    fn render_project_name(name: SharedString) -> impl IntoElement {
+        div().px_1().child(
+            Label::new(util::truncate_and_trailoff(&name, MAX_PROJECT_NAME_LENGTH))
+                .size(LabelSize::Small),
+        )
     }
 
     fn render_worktree_and_branch(
@@ -953,16 +824,16 @@ mod tests {
         AnyWindowHandle, Empty, EntityId, SystemWindowTab, SystemWindowTabController,
         TestAppContext, VisualTestContext,
     };
-    use platform_title_bar::SidebarWindowControls;
     use settings::TitleBarVisibility;
+    use workspace::MultiWorkspace;
 
     #[gpui::test]
     async fn test_title_bar_visibility(cx: &mut TestAppContext) {
         let (workspace, cx) = init_test(TitleBarVisibility::Never, cx).await;
-        assert_eq!(chrome(&workspace, cx), Chrome::HIDDEN);
+        assert!(!shows_title_bar(cx));
 
         set_visibility(Some(TitleBarVisibility::Always), cx);
-        assert_eq!(chrome(&workspace, cx), Chrome::SHOWN);
+        assert!(shows_title_bar(cx));
         let title_bar = title_bar_id(&workspace, cx);
 
         cx.update_global::<SettingsStore, _>(|store, cx| {
@@ -974,29 +845,23 @@ mod tests {
         assert_eq!(title_bar_id(&workspace, cx), title_bar);
 
         toggle_fullscreen(&workspace, cx);
-        assert_eq!(
-            chrome(&workspace, cx),
-            Chrome {
-                title_bar: true,
-                ..Chrome::HIDDEN
-            }
-        );
+        assert!(shows_title_bar(cx));
 
         set_visibility(Some(TitleBarVisibility::HideInFullScreen), cx);
-        assert_eq!(chrome(&workspace, cx), Chrome::HIDDEN);
+        assert!(!shows_title_bar(cx));
 
         toggle_fullscreen(&workspace, cx);
-        assert_eq!(chrome(&workspace, cx), Chrome::SHOWN);
+        assert!(shows_title_bar(cx));
 
         toggle_fullscreen(&workspace, cx);
-        assert_eq!(chrome(&workspace, cx), Chrome::HIDDEN);
+        assert!(!shows_title_bar(cx));
 
         toggle_fullscreen(&workspace, cx);
         set_visibility(Some(TitleBarVisibility::Never), cx);
-        assert_eq!(chrome(&workspace, cx), Chrome::HIDDEN);
+        assert!(!shows_title_bar(cx));
 
         set_visibility(None, cx);
-        assert_eq!(chrome(&workspace, cx), Chrome::SHOWN);
+        assert!(shows_title_bar(cx));
     }
 
     #[gpui::test]
@@ -1020,39 +885,16 @@ mod tests {
             cx.notify();
         });
         cx.run_until_parked();
-        assert_eq!(chrome(&workspace, cx), Chrome::HIDDEN);
+        assert!(!shows_title_bar(cx));
         assert!(window_tabs_mounted(cx));
 
         set_visibility(Some(TitleBarVisibility::HideInFullScreen), cx);
-        assert_eq!(chrome(&workspace, cx), Chrome::SHOWN);
+        assert!(shows_title_bar(cx));
         assert!(window_tabs_mounted(cx));
 
         toggle_fullscreen(&workspace, cx);
-        assert_eq!(chrome(&workspace, cx), Chrome::HIDDEN);
+        assert!(!shows_title_bar(cx));
         assert!(window_tabs_mounted(cx));
-    }
-
-    #[derive(Debug, PartialEq)]
-    struct Chrome {
-        title_bar: bool,
-        sidebar: SidebarWindowControls,
-    }
-
-    impl Chrome {
-        const SHOWN: Self = Self {
-            title_bar: true,
-            sidebar: SidebarWindowControls {
-                traffic_lights: cfg!(target_os = "macos"),
-                left: !cfg!(target_os = "macos"),
-            },
-        };
-        const HIDDEN: Self = Self {
-            title_bar: false,
-            sidebar: SidebarWindowControls {
-                traffic_lights: false,
-                left: false,
-            },
-        };
     }
 
     #[gpui::test]
@@ -1128,8 +970,10 @@ mod tests {
         cx.update(|cx| {
             init(cx);
         });
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
+        let (multi_workspace, cx) =
+            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
+        let workspace =
+            multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
         cx.run_until_parked();
         (workspace, cx)
     }
@@ -1148,11 +992,10 @@ mod tests {
         cx.run_until_parked();
     }
 
-    fn chrome(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Chrome {
-        workspace.update_in(cx, |workspace, window, cx| Chrome {
-            title_bar: workspace.titlebar_item().is_some(),
-            sidebar: SidebarWindowControls::new(window, cx),
-        })
+    fn shows_title_bar(cx: &mut VisualTestContext) -> bool {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.debug_bounds("titlebar-region").is_some()
     }
 
     fn title_bar_id(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Option<EntityId> {

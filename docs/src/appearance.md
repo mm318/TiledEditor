@@ -119,7 +119,7 @@ Adjust line spacing with `buffer_line_height`:
 CodeCraft provides extensive control over UI elements including:
 
 - **Tab bar** — Show/hide, navigation buttons, file icons, git status
-- **Status bar** — Language selector, cursor position, line endings
+- **Status bars** — Language selector, cursor position, line endings
 - **Scrollbar** — Visibility, git diff indicators, search results
 - **Minimap** — Code overview display
 - **Gutter** — Line numbers, fold indicators, git changes

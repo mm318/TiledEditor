@@ -4001,7 +4001,7 @@ async fn test_collapse_selected_entry_scrolls_into_view(cx: &mut TestAppContext)
                 "f.rs": "",
             }
         }),
-        size(px(800.), px(160.)),
+        SHORT_WINDOW_SIZE,
         cx,
     )
     .await;
@@ -4131,7 +4131,7 @@ async fn test_collapse_opened_file_scrolls_to_parent(cx: &mut TestAppContext) {
                 "h.rs": "",
             }
         }),
-        size(px(800.), px(160.)),
+        SHORT_WINDOW_SIZE,
         cx,
     )
     .await;
@@ -4233,7 +4233,7 @@ async fn test_collapse_selected_entry_does_not_scroll_visible_parent(cx: &mut Te
                 "f.rs": "",
             }
         }),
-        size(px(800.), px(160.)),
+        SHORT_WINDOW_SIZE,
         cx,
     )
     .await;
@@ -13675,6 +13675,10 @@ fn assert_drag_state_cleared(panel: &ProjectPanel) {
     assert!(panel.hover_expand_task.is_none());
     assert_eq!(panel.previous_drag_position, None);
 }
+
+/// Shows only a few rows. Besides the workspace there's one pixel for the border below the title bar.
+/// The list ends at a fraction of a pixel in windows of other heights, which affects scrolling.
+const SHORT_WINDOW_SIZE: Size<Pixels> = size(px(800.), px(161.));
 
 async fn open_panel_with_tree(
     tree: serde_json::Value,

@@ -8,7 +8,7 @@ description: Use CodeCraft's AI coding agent to generate, refactor, and debug co
 The Agent Panel is where you interact with AI agents that can read, write, and run code in your project.
 It's the core of CodeCraft's AI code editing experience — use it for code generation, refactoring, debugging, documentation, and general questions.
 
-Open it with {#action agent::NewThread} from [the Command Palette](../command-palette.md) or click the ✨ icon in the status bar.
+Open it with {#action agent::NewThread} from [the Command Palette](../command-palette.md) or click the ✨ icon at the bottom of the threads sidebar. While the sidebar is closed, the icon is in the status bar below the minimap.
 
 ## Getting Started {#getting-started}
 

@@ -36,7 +36,7 @@ To start a search run the {#action pane::DeploySearch} command (`cmd-shift-f` on
 
 ## Diagnostics
 
-If you have a language server installed, the diagnostics tab can show you all errors across your project. You can open it by clicking on the icon in the status bar, or running the {#action diagnostics::Deploy} command (`cmd-shift-m` on macOS, `ctrl-shift-m` on Windows/Linux, or `:clist` in Vim mode).
+If you have a language server installed, the diagnostics tab can show you all errors across your project. You can open it by clicking on the icon in the status bar below the minimap, or running the {#action diagnostics::Deploy} command (`cmd-shift-m` on macOS, `ctrl-shift-m` on Windows/Linux, or `:clist` in Vim mode).
 
 ## Find References
 

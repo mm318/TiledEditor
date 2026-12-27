@@ -3807,7 +3807,7 @@ fn window_and_layout_page() -> SettingsPage {
             SettingsPageItem::SectionHeader("Status Bar"),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Active Language Button",
-                description: "Show the active language button in the status bar.",
+                description: "Show the language button in the status bar of a file.",
                 field: Box::new(SettingField {
                     json_path: Some("status_bar.active_language_button"),
                     pick: |settings_content| {
@@ -3829,7 +3829,7 @@ fn window_and_layout_page() -> SettingsPage {
             }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Active Encoding Button",
-                description: "Control when to show the active encoding in the status bar.",
+                description: "Control when to show the encoding in the status bar of a file.",
                 field: Box::new(SettingField {
                     json_path: Some("status_bar.active_encoding_button"),
                     pick: |settings_content| {
@@ -3851,7 +3851,7 @@ fn window_and_layout_page() -> SettingsPage {
             }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Cursor Position Button",
-                description: "Show the cursor position button in the status bar.",
+                description: "Show the cursor position button in the status bar of a file.",
                 field: Box::new(SettingField {
                     json_path: Some("status_bar.cursor_position_button"),
                     pick: |settings_content| {
@@ -3873,7 +3873,7 @@ fn window_and_layout_page() -> SettingsPage {
             }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Line Endings Button",
-                description: "Show the active line endings button in the status bar.",
+                description: "Show the line endings button in the status bar of a file.",
                 field: Box::new(SettingField {
                     json_path: Some("status_bar.line_endings_button"),
                     pick: |settings_content| {
@@ -3949,7 +3949,7 @@ fn window_and_layout_page() -> SettingsPage {
             }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Active File Name",
-                description: "Show the name of the active file in the status bar.",
+                description: "Show the name of the file in its status bar.",
                 field: Box::new(SettingField {
                     json_path: Some("status_bar.show_active_file"),
                     pick: |settings_content| {
@@ -4348,7 +4348,7 @@ fn window_and_layout_page() -> SettingsPage {
             }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Show Tab Bar Buttons",
-                description: "Show the tab bar buttons (New, Split Pane, Zoom).",
+                description: "Show the tab bar buttons (New, Zoom).",
                 field: Box::new(SettingField {
                     json_path: Some("tab_bar.show_tab_bar_buttons"),
                     pick: |settings_content| {
@@ -5478,7 +5478,7 @@ fn panels_page() -> SettingsPage {
             SettingsPageItem::SectionHeader("Agent Panel"),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Agent Panel Button",
-                description: "Whether to show the agent panel button in the status bar.",
+                description: "Whether to show the agent panel button at the bottom of the threads sidebar.",
                 field: Box::new(SettingField {
                     json_path: Some("agent.button"),
                     pick: |settings_content| settings_content.agent.as_ref()?.button.as_ref(),

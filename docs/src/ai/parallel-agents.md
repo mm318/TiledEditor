@@ -69,21 +69,21 @@ The Threads Sidebar can hold different thread types:
 
 The Threads Sidebar can hold multiple projects at once. Each project gets its own group with its own threads and conversation history. This mirrors how CodeCraft handles projects in general — see [Windows & Projects](../windows-and-projects.md) for more on how projects open and how to manage them.
 
-To add another project to the sidebar, click the **Add Project** button (open-folder icon) in the sidebar bottom bar. The popover that opens lists your recent projects and also provides **Add Local Folders** and **Add Remote Folder** buttons at the bottom.
+To add another project to the sidebar, click the **Add Project** button (folder icon with a plus) in the title bar. The popover that opens lists your recent projects and also provides **Open Local Folders** and **Open Remote Folder** buttons at the bottom.
 
 ### Multi-Root Folder Projects {#multi-root-folder-projects}
 
 A single project can contain multiple folders (a multi-root folder project). Agents can then read and write across all of those folders in a single thread. There are multiple ways to set one up:
 
-- **From the sidebar:** Click the **Add Project** button, choose **Add Local Folders**, and select multiple folders in the file picker. They open together as one multi-root project.
-- **From the title bar:** Click the project picker (the leftmost project name). For any local entry in the recent projects list, hover it and click the folder-with-plus icon (**Add Folder to this Project**) to merge that project's folders into the current project.
+- **From the title bar:** Click the **Add Project** button, choose **Open Local Folders**, and select multiple folders in the file picker. They open together as one multi-root project.
+- **From Open Recent:** Press {#kb projects::OpenRecent}. For any local entry in the recent projects list, hover it and click the folder-with-plus icon (**Add Folder to this Project**) to merge that project's folders into the current project.
 - **From the Project panel:** Right-click a root folder or any empty space in the Project panel and choose **Add Folders to Project** to add more folders to the current project.
 
 ## Worktree Isolation {#worktree-isolation}
 
 If two threads might edit the same files, start one in a new [Git worktree](../git.md#git-worktrees) to give it an isolated checkout.
 
-Worktrees are managed from the title bar. Click the worktree picker (to the right of the project picker) to switch between existing worktrees or create a new one. New worktrees are created in a detached HEAD state, so you won't accidentally share a branch between worktrees.
+Worktrees are managed from the title bar. Click the worktree picker (to the right of the project name) to switch between existing worktrees or create a new one. New worktrees are created in a detached HEAD state, so you won't accidentally share a branch between worktrees.
 
 Once you're in a new worktree, ask the agent to create a branch, or run `git switch -c <branch>` in a terminal. The title bar shows the current branch.
 

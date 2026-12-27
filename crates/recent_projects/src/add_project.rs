@@ -24,16 +24,16 @@ use codecraft_actions::OpenRemote;
 
 use crate::{highlights_for_path, icon_for_remote_connection, open_remote_project};
 
-pub struct SidebarRecentProjects {
-    pub picker: Entity<Picker<SidebarRecentProjectsDelegate>>,
+/// Adds a recently opened project, or a folder, to the window.
+pub struct AddProjectPopover {
+    pub picker: Entity<Picker<AddProjectDelegate>>,
     _subscription: Subscription,
 }
 
-impl SidebarRecentProjects {
+impl AddProjectPopover {
     pub fn popover(
         workspace: WeakEntity<Workspace>,
         window_project_groups: Vec<ProjectGroupKey>,
-        _focus_handle: FocusHandle,
         window: &mut Window,
         cx: &mut App,
     ) -> Entity<Self> {
@@ -42,7 +42,7 @@ impl SidebarRecentProjects {
             .map(|ws| ws.read(cx).app_state().fs.clone());
 
         cx.new(|cx| {
-            let delegate = SidebarRecentProjectsDelegate {
+            let delegate = AddProjectDelegate {
                 workspace,
                 window_project_groups,
                 workspaces: Vec::new(),
@@ -52,7 +52,7 @@ impl SidebarRecentProjects {
                 focus_handle: cx.focus_handle(),
             };
 
-            let picker: Entity<Picker<SidebarRecentProjectsDelegate>> = cx.new(|cx| {
+            let picker: Entity<Picker<AddProjectDelegate>> = cx.new(|cx| {
                 Picker::list(delegate, window, cx)
                     .list_measure_all()
                     .show_scrollbar(true)
@@ -96,24 +96,24 @@ impl SidebarRecentProjects {
     }
 }
 
-impl EventEmitter<DismissEvent> for SidebarRecentProjects {}
+impl EventEmitter<DismissEvent> for AddProjectPopover {}
 
-impl Focusable for SidebarRecentProjects {
+impl Focusable for AddProjectPopover {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.picker.focus_handle(cx)
     }
 }
 
-impl Render for SidebarRecentProjects {
+impl Render for AddProjectPopover {
     fn render(&mut self, _: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
-            .key_context("SidebarRecentProjects")
+            .key_context("AddProjectPopover")
             .w(rems(18.))
             .child(self.picker.clone())
     }
 }
 
-pub struct SidebarRecentProjectsDelegate {
+pub struct AddProjectDelegate {
     workspace: WeakEntity<Workspace>,
     window_project_groups: Vec<ProjectGroupKey>,
     workspaces: Vec<RecentWorkspace>,
@@ -123,7 +123,7 @@ pub struct SidebarRecentProjectsDelegate {
     focus_handle: FocusHandle,
 }
 
-impl SidebarRecentProjectsDelegate {
+impl AddProjectDelegate {
     pub fn set_workspaces(&mut self, workspaces: Vec<RecentWorkspace>) {
         self.has_any_non_local_projects = workspaces
             .iter()
@@ -132,13 +132,13 @@ impl SidebarRecentProjectsDelegate {
     }
 }
 
-impl EventEmitter<DismissEvent> for SidebarRecentProjectsDelegate {}
+impl EventEmitter<DismissEvent> for AddProjectDelegate {}
 
-impl PickerDelegate for SidebarRecentProjectsDelegate {
+impl PickerDelegate for AddProjectDelegate {
     type ListItem = AnyElement;
 
     fn name() -> &'static str {
-        "sidebar recent projects"
+        "add project"
     }
 
     fn placeholder_text(&self, _window: &mut Window, _cx: &mut App) -> Arc<str> {

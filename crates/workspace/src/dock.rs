@@ -1,8 +1,8 @@
+use crate::Workspace;
 use crate::focus_follows_mouse::FocusFollowsMouse as _;
 use crate::persistence::model::DockData;
 use crate::status_bar::HideStatusItem;
 use crate::{DraggedDock, Event, ModalLayer, WorkspaceSettings};
-use crate::{Workspace, status_bar::StatusItemView};
 use anyhow::Context as _;
 use db::kvp::KeyValueStore;
 
@@ -14,10 +14,7 @@ use gpui::{
 use serde::{Deserialize, Serialize};
 use settings::{Settings, SettingsStore};
 use std::sync::Arc;
-use ui::{
-    ContextMenu, CountBadge, Divider, DividerColor, IconButton, Tooltip, prelude::*,
-    right_click_menu,
-};
+use ui::{ContextMenu, CountBadge, IconButton, Tooltip, prelude::*, right_click_menu};
 use util::ResultExt as _;
 
 pub(crate) const RESIZE_HANDLE_SIZE: Pixels = px(6.);
@@ -301,6 +298,7 @@ struct PanelEntry {
     _subscriptions: [Subscription; 3],
 }
 
+/// The buttons that open and close the panels in a dock.
 pub struct PanelButtons {
     dock: Entity<Dock>,
     _settings_subscription: Subscription,
@@ -1219,31 +1217,7 @@ impl Render for PanelButtons {
             })
             .collect();
 
-        let has_buttons = !buttons.is_empty();
-
-        h_flex()
-            .gap_1()
-            .children(buttons)
-            .when(has_buttons, |this| {
-                this.child(Divider::vertical().color(DividerColor::Border))
-            })
-    }
-}
-
-impl StatusItemView for PanelButtons {
-    fn set_active_pane_item(
-        &mut self,
-        _active_pane_item: Option<&dyn crate::ItemHandle>,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
-    ) {
-        // Nothing to do, panel buttons don't depend on the active center item
-    }
-
-    fn hide_setting(&self, _: &App) -> Option<HideStatusItem> {
-        // Panel buttons are hidden on a per-panel basis through each panel
-        // button's own context menu.
-        None
+        h_flex().gap_1().children(buttons)
     }
 }
 

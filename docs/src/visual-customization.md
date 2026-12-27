@@ -307,7 +307,8 @@ The `tabs` settings also apply to the headers of the [canvas](./canvas.md) windo
 
 ```json [settings]
   "status_bar": {
-    // Show/hide a button that displays the active buffer's language.
+    // The first four are in the status bar of a file.
+    // Show/hide a button that displays the file's language.
     // Clicking the button brings up the language selector.
     // Defaults to true.
     "active_language_button": true,

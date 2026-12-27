@@ -2027,7 +2027,7 @@ Like `extend_list_on_newline`, this can be set per language under `languages`.
 
 ## Status Bar
 
-- Description: Control various elements in the status bar. Note that some items in the status bar have their own settings set elsewhere.
+- Description: Control various elements in the status bars. There's one below the minimap, and one in every file on the canvas. Note that some items have their own settings set elsewhere.
 - Setting: `status_bar`
 - Default:
 
@@ -2046,14 +2046,14 @@ Like `extend_list_on_newline`, this can be set per language under `languages`.
 
 **Options**
 
-- `show_active_file`: Whether to show the name of the active file in the status bar
-- `active_language_button`: Whether to show the active language button (clicking it opens the language selector)
-- `cursor_position_button`: Whether to show the cursor position button (clicking it opens the go-to-line/column input)
-- `line_endings_button`: Whether to show the active line endings button (clicking it opens the line-ending selector)
-- `active_encoding_button`: When to show the active encoding button: `"enabled"`, `"disabled"`, or `"non_utf8"` (only for encodings other than UTF-8 without BOM)
+- `show_active_file`: Whether to show the name of the file in its status bar
+- `active_language_button`: Whether to show the language button in the status bar of a file (clicking it opens the language selector)
+- `cursor_position_button`: Whether to show the cursor position button in the status bar of a file (clicking it opens the go-to-line/column input)
+- `line_endings_button`: Whether to show the line endings button in the status bar of a file (clicking it opens the line-ending selector)
+- `active_encoding_button`: When to show the encoding button in the status bar of a file: `"enabled"`, `"disabled"`, or `"non_utf8"` (only for encodings other than UTF-8 without BOM)
 - `pending_keystrokes_indicator`: Whether to show an indicator while multi-stroke input is pending. If the input has a timeout, a countdown is shown and hovering the indicator pauses it. Its binding preview popover is disabled when the which-key popup is enabled (see [key bindings](../key-bindings.md#precedence))
 
-There is an experimental setting that completely hides the status bar. This causes major usability problems (you will be unable to use many of CodeCraft's features), but is provided for those who value screen real-estate above all else.
+There is an experimental setting that completely hides the status bars. This causes major usability problems (you will be unable to use many of CodeCraft's features), but is provided for those who value screen real-estate above all else.
 
 ```json
 "status_bar": {
@@ -6080,7 +6080,7 @@ See [Agent Panel](#agent-panel) for width, flexible sizing, and Threads Sidebar 
 | Setting                              | Default                                         | Description                                                                                                                                                  |
 | ------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `enabled`                            | `true`                                          | Enable the Agent Panel, unless `disable_ai` is enabled.                                                                                                      |
-| `button`                             | `true`                                          | Show the Agent Panel button in the status bar.                                                                                                               |
+| `button`                             | `true`                                          | Show the Agent Panel button at the bottom of the threads sidebar.                                                                                            |
 | `max_idle_retained_threads`          | `5`                                             | Maximum eligible idle, reloadable threads retained in memory; `0` unloads every eligible idle thread.                                                        |
 | `limit_content_width`                | `true`                                          | Constrain and center panel content using `max_content_width`.                                                                                                |
 | `max_content_width`                  | `850`                                           | Content-width limit in pixels when `limit_content_width` is enabled.                                                                                         |

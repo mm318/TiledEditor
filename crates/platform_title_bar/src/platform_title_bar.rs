@@ -4,18 +4,15 @@ mod title_bar_settings;
 
 use gpui::{
     Action, AnyElement, App, Context, Decorations, Entity, Hsla, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, StatefulInteractiveElement, Styled, WeakEntity, Window,
-    WindowButtonLayout, WindowControlArea, div, px,
+    MouseButton, ParentElement, StatefulInteractiveElement, Styled, Window, WindowButtonLayout,
+    WindowControlArea, div, px,
 };
-use project::DisableAiSettings;
-use settings::Settings;
 use smallvec::SmallVec;
 use std::mem;
 use ui::{
     prelude::*,
     utils::{TRAFFIC_LIGHT_PADDING, platform_title_bar_height},
 };
-use workspace::MultiWorkspace;
 
 use crate::platforms::{platform_linux, platform_windows};
 
@@ -25,48 +22,6 @@ pub use system_window_tabs::{
 };
 pub use title_bar_settings::TitleBarSettings;
 
-/// With client-side decorations, the title bar is pulled over the window frame's
-/// border to avoid a transparent gap in the rounded corners, and a border in the
-/// title bar's own color insets its content back by the same amount. Headers that
-/// render window controls in place of the title bar use this to apply the same
-/// insets as padding, so the controls stay on the same pixel.
-///
-/// `pad_bottom` should be false when the header already has a bottom border of
-/// its own occupying that space.
-pub fn apply_title_bar_insets<E: Styled + FluentBuilder>(
-    header: E,
-    left_window_controls: bool,
-    pad_bottom: bool,
-) -> E {
-    let inset = theme::CLIENT_SIDE_DECORATION_BORDER;
-    header
-        .mt(-inset)
-        .pt(inset)
-        .when(pad_bottom, |header| header.pb(inset))
-        .when(left_window_controls, |header| header.pl(inset))
-}
-
-/// The window controls that the open sidebar shows in place of the ones on the left of the title
-/// bar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SidebarWindowControls {
-    pub traffic_lights: bool,
-    pub left: bool,
-}
-
-impl SidebarWindowControls {
-    pub fn new(window: &Window, cx: &App) -> Self {
-        let visible = !window.is_fullscreen()
-            && !window.is_simple_fullscreen()
-            && TitleBarSettings::is_title_bar_visible(window, cx);
-        let is_macos = cfg!(target_os = "macos");
-        Self {
-            traffic_lights: visible && is_macos,
-            left: visible && !is_macos,
-        }
-    }
-}
-
 pub struct PlatformTitleBar {
     id: ElementId,
     platform_style: PlatformStyle,
@@ -74,7 +29,6 @@ pub struct PlatformTitleBar {
     should_move: bool,
     system_window_tabs: Option<Entity<SystemWindowTabs>>,
     button_layout: Option<WindowButtonLayout>,
-    multi_workspace: Option<WeakEntity<MultiWorkspace>>,
 }
 
 impl PlatformTitleBar {
@@ -89,22 +43,12 @@ impl PlatformTitleBar {
             should_move: false,
             system_window_tabs,
             button_layout: None,
-            multi_workspace: None,
         }
     }
 
     pub fn without_system_window_tabs(mut self) -> Self {
         self.system_window_tabs = None;
         self
-    }
-
-    pub fn with_multi_workspace(mut self, multi_workspace: WeakEntity<MultiWorkspace>) -> Self {
-        self.multi_workspace = Some(multi_workspace);
-        self
-    }
-
-    pub fn set_multi_workspace(&mut self, multi_workspace: WeakEntity<MultiWorkspace>) {
-        self.multi_workspace = Some(multi_workspace);
     }
 
     pub fn title_bar_color(&self, window: &mut Window, cx: &mut Context<Self>) -> Hsla {
@@ -147,24 +91,13 @@ impl PlatformTitleBar {
     pub fn init(cx: &mut App) {
         SystemWindowTabs::init(cx);
     }
-
-    fn sidebar_visible(&self, cx: &App) -> bool {
-        self.multi_workspace
-            .as_ref()
-            .and_then(|mw| mw.upgrade())
-            .is_some_and(|mw| mw.read(cx).sidebar_visible(cx))
-    }
-
-    pub fn is_multi_workspace_enabled(cx: &App) -> bool {
-        !DisableAiSettings::get_global(cx).disable_ai
-    }
 }
 
 /// Renders the platform-appropriate left-side window controls (e.g. Ubuntu/GNOME close button).
 ///
 /// Only relevant on Linux with client-side decorations when the window manager
 /// places controls on the left.
-pub fn render_left_window_controls(
+fn render_left_window_controls(
     button_layout: Option<WindowButtonLayout>,
     close_action: Box<dyn Action>,
     window: &Window,
@@ -193,7 +126,7 @@ pub fn render_left_window_controls(
 ///
 /// Returns `None` on Mac or when the platform doesn't need custom controls
 /// (e.g. Linux with server-side decorations).
-pub fn render_right_window_controls(
+fn render_right_window_controls(
     button_layout: Option<WindowButtonLayout>,
     close_action: Box<dyn Action>,
     window: &Window,
@@ -236,7 +169,6 @@ impl Render for PlatformTitleBar {
         let children = mem::take(&mut self.children);
 
         let button_layout = self.effective_button_layout(&decorations, cx);
-        let sidebar_visible = self.sidebar_visible(cx);
 
         let title_bar = h_flex()
             .window_control_area(WindowControlArea::Drag)
@@ -289,22 +221,15 @@ impl Render for PlatformTitleBar {
                     )
             })
             .map(|this| {
-                let show_left_controls = !sidebar_visible;
-
                 if window.is_fullscreen() || window.is_simple_fullscreen() {
                     this.pl_2()
-                } else if self.platform_style == PlatformStyle::Mac && show_left_controls {
+                } else if self.platform_style == PlatformStyle::Mac {
                     this.pl(px(TRAFFIC_LIGHT_PADDING))
-                } else if let Some(controls) = show_left_controls
-                    .then(|| {
-                        render_left_window_controls(
-                            button_layout,
-                            close_action.as_ref().boxed_clone(),
-                            window,
-                        )
-                    })
-                    .flatten()
-                {
+                } else if let Some(controls) = render_left_window_controls(
+                    button_layout,
+                    close_action.as_ref().boxed_clone(),
+                    window,
+                ) {
                     this.child(controls)
                 } else {
                     this.pl_2()
@@ -316,10 +241,10 @@ impl Render for PlatformTitleBar {
                     .when(!(tiling.top || tiling.right), |el| {
                         el.rounded_tr(theme::CLIENT_SIDE_DECORATION_ROUNDING)
                     })
-                    .when(!(tiling.top || tiling.left || sidebar_visible), |el| {
+                    .when(!(tiling.top || tiling.left), |el| {
                         el.rounded_tl(theme::CLIENT_SIDE_DECORATION_ROUNDING)
                     })
-                    // Keep in sync with `apply_title_bar_insets`.
+                    // This border is to avoid a transparent gap in the rounded corners
                     .mt(-theme::CLIENT_SIDE_DECORATION_BORDER)
                     .mb(-theme::CLIENT_SIDE_DECORATION_BORDER)
                     .border(theme::CLIENT_SIDE_DECORATION_BORDER)
