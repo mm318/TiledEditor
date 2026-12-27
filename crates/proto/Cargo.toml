@@ -1,5 +1,5 @@
 [package]
-description = "Shared protocol for communication between the CodeCraft app and the zed.dev server"
+description = "Shared protocol for communication between the CodeCraft app and its remote server"
 edition.workspace = true
 name = "proto"
 version = "0.1.0"

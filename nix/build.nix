@@ -71,6 +71,7 @@ let
         "extensions"
         "script"
         "tooling"
+        "vendor"
         "Cargo.toml"
         ".config" # nextest?
         ".cargo"
@@ -232,17 +233,9 @@ let
             ../assets/fonts/ibm-plex-sans
           ];
         };
-        CODECRAFT_UPDATE_EXPLANATION = "CodeCraft has been installed using Nix. Auto-updates have thus been disabled.";
+        CODECRAFT_NO_BUNDLED_UNINSTALL = true;
         RELEASE_VERSION = version;
         CODECRAFT_COMMIT_SHA = lib.optionalString (commitSha != null) "${commitSha}";
-        LK_CUSTOM_WEBRTC = pkgs.livekit-libwebrtc.overrideAttrs (
-          old:
-          lib.optionalAttrs stdenv'.hostPlatform.isLinux {
-            # Wayland capture dlopens EGL/GL, so fixup would otherwise remove their search path.
-            NIX_LDFLAGS = (old.NIX_LDFLAGS or "") + " -rpath ${lib.makeLibraryPath [ libglvnd ]}";
-            dontPatchELF = true;
-          }
-        );
         PROTOC = "${protobuf}/bin/protoc";
 
         CARGO_PROFILE = profile;
@@ -276,44 +269,6 @@ let
 
       cargoVendorDir = craneLib.vendorCargoDeps {
         inherit src cargoLock;
-        overrideVendorGitCheckout =
-          let
-            hasWebRtcSys = builtins.any (crate: crate.name == "webrtc-sys");
-            # we can't set $RUSTFLAGS because that clobbers the cargo config
-            # see https://github.com/rust-lang/cargo/issues/5376#issuecomment-2163350032
-            glesConfig = builtins.toFile "config.toml" ''
-              [target.'cfg(all())']
-              rustflags = ["--cfg", "gles"]
-            '';
-
-            # `webrtc-sys` expects a staticlib; nixpkgs' `livekit-webrtc` has been patched to
-            # produce a `dylib`... patching `webrtc-sys`'s build script is the easier option
-            # TODO: send livekit sdk a PR to make this configurable
-            postPatch = ''
-              substituteInPlace webrtc-sys/build.rs --replace-fail \
-                "cargo:rustc-link-lib=static=webrtc" "cargo:rustc-link-lib=dylib=webrtc"
-
-              substituteInPlace webrtc-sys/build.rs --replace-fail \
-                'add_gio_headers(&mut builder);' \
-                'for lib_name in ["glib-2.0", "gio-2.0"] {
-                    if let Ok(lib) = pkg_config::Config::new().cargo_metadata(false).probe(lib_name) {
-                        for path in lib.include_paths {
-                            builder.include(&path);
-                        }
-                    }
-                }'
-            ''
-            + lib.optionalString withGLES ''
-              cat ${glesConfig} >> .cargo/config/config.toml
-            '';
-          in
-          crates: drv:
-          if hasWebRtcSys crates then
-            drv.overrideAttrs (o: {
-              postPatch = (o.postPatch or "") + postPatch;
-            })
-          else
-            drv;
       };
     };
   cargoArtifacts = craneLib.buildDepsOnly commonArgs;
@@ -397,9 +352,7 @@ craneLib.buildPackage (
     '';
 
     meta = {
-      description = "High-performance, multiplayer code editor from the creators of Atom and Tree-sitter";
-      homepage = "https://zed.dev";
-      changelog = "https://zed.dev/releases/preview";
+      description = "Code editor with a canvas of files instead of tabs";
       license = lib.licenses.gpl3Only;
       mainProgram = "codecraft";
       platforms = lib.platforms.linux ++ lib.platforms.darwin;

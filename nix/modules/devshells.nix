@@ -94,8 +94,7 @@
 
         env =
           (removeAttrs baseEnv [
-            "LK_CUSTOM_WEBRTC" # download the staticlib during the build as usual
-            "CODECRAFT_UPDATE_EXPLANATION" # allow auto-updates
+            "CODECRAFT_NO_BUNDLED_UNINSTALL"
             "CARGO_PROFILE" # let you specify the profile
             "TARGET_DIR"
           ])

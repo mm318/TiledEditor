@@ -1,5 +1,5 @@
 [package]
-description = "The fast, collaborative code editor."
+description = "A code editor with a canvas of files instead of tabs."
 edition.workspace = true
 name = "codecraft"
 version = "1.36.0"

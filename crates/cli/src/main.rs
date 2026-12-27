@@ -884,9 +884,6 @@ mod flatpak {
             let mut args = vec!["/usr/bin/flatpak-spawn".into(), "--host".into()];
             args.append(&mut get_xdg_env_args());
             args.push(
-                "--env=CODECRAFT_UPDATE_EXPLANATION=Please use flatpak to update codecraft".into(),
-            );
-            args.push(
                 format!(
                     "--env={EXTRA_LIB_ENV_NAME}={}",
                     flatpak_dir.join("lib").to_str().unwrap()
@@ -910,12 +907,6 @@ mod flatpak {
             && args.codecraft.is_none()
         {
             args.codecraft = Some("/app/libexec/codecraft-editor".into());
-            unsafe {
-                env::set_var(
-                    "CODECRAFT_UPDATE_EXPLANATION",
-                    "Please use flatpak to update codecraft",
-                )
-            };
         }
         args
     }

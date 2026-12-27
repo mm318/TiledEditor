@@ -2,7 +2,7 @@ name: codecraft
 title: CodeCraft
 base: core26
 version: "$RELEASE_VERSION"
-summary: The editor for what's next
+summary: Your code on a canvas
 description: |
   CodeCraft is an open-source code editor that lays files out on a zoomable canvas
   instead of in tabs. It is a fork of Zed.
@@ -43,7 +43,7 @@ parts:
       - libxkbcommon-x11-0
       - libxkbcommon0
       # Ship the entire Mesa stack under enable-patchelf so CodeCraft never mixes
-      # snap and host Mesa builds (codecraft#68017) and keeps lavapipe available in
+      # snap and host Mesa builds (zed-industries/zed#68017) and keeps lavapipe available in
       # containers/headless hosts. Keeping these under enable-patchelf (rather
       # than a no-patchelf part) gives them RPATHs into the snap/base instead
       # of falling back to the host linker cache.
@@ -123,10 +123,9 @@ apps:
     desktop: share/applications/$APP_ID.desktop
     # Graphics strategy: never set LD_LIBRARY_PATH (it outranks ld.so.cache and
     # mixes Mesa builds on hosts using /etc/ld.so.conf.d like amdgpu-install,
-    # codecraft#68017). Bundled Mesa handles AMD/Intel/lavapipe; host NVIDIA is
+    # zed-industries/zed#68017). Bundled Mesa handles AMD/Intel/lavapipe; host NVIDIA is
     # reached by codecraft-launch rewriting the host Vulkan/EGL manifests to absolute
     # library paths (bypassing DF_1_NODEFLIB) and exposing them via private
     # CODECRAFT_SNAP_* variables mapped only inside codecraft-editor.real by the shim.
     environment:
       CODECRAFT_BUNDLE_TYPE: snap
-      CODECRAFT_UPDATE_EXPLANATION: "Please use snap to update CodeCraft."

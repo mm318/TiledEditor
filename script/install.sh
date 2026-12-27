@@ -1,58 +1,23 @@
 #!/usr/bin/env sh
 set -eu
 
-# Downloads a tarball from https://zed.dev/releases and unpacks it
-# into ~/.local/. If you'd prefer to do this manually, instructions are at
-# https://zed.dev/docs/linux.
+# Unpacks the tarball that script/bundle-linux built, at CODECRAFT_BUNDLE_PATH, into ~/.local/.
+# To build and install in one go, run script/install-linux.
 
 main() {
-    platform="$(uname -s)"
-    arch="$(uname -m)"
     channel="${CODECRAFT_CHANNEL:-stable}"
-    CODECRAFT_VERSION="${CODECRAFT_VERSION:-latest}"
-    # Use TMPDIR if available (for environments with non-standard temp directories)
-    if [ -n "${TMPDIR:-}" ] && [ -d "${TMPDIR}" ]; then
-        temp="$(mktemp -d "$TMPDIR/codecraft-XXXXXX")"
-    else
-        temp="$(mktemp -d "/tmp/codecraft-XXXXXX")"
-    fi
 
-    if [ "$platform" = "Darwin" ]; then
-        platform="macos"
-    elif [ "$platform" = "Linux" ]; then
-        platform="linux"
-    else
-        echo "Unsupported platform $platform"
+    if [ "$(uname -s)" != "Linux" ]; then
+        echo "Unsupported platform $(uname -s)"
         exit 1
     fi
 
-    case "$platform-$arch" in
-        macos-arm64* | linux-arm64* | linux-aarch64)
-            arch="aarch64"
-            ;;
-        macos-x86* | linux-x86*)
-            arch="x86_64"
-            ;;
-        *)
-            echo "Unsupported platform or architecture"
-            exit 1
-            ;;
-    esac
-
-    if command -v curl >/dev/null 2>&1; then
-        curl () {
-            command curl -fL "$@"
-        }
-    elif command -v wget >/dev/null 2>&1; then
-        curl () {
-            wget -O- "$@"
-        }
-    else
-        echo "Could not find 'curl' or 'wget' in your path"
+    if [ ! -f "${CODECRAFT_BUNDLE_PATH:-}" ]; then
+        echo "Set CODECRAFT_BUNDLE_PATH to a tarball built by script/bundle-linux, or run script/install-linux"
         exit 1
     fi
 
-    "$platform" "$@"
+    install_bundle
 
     if [ "$(command -v codecraft)" = "$HOME/.local/bin/codecraft" ]; then
         echo "CodeCraft has been installed. Run with 'codecraft'"
@@ -78,14 +43,7 @@ main() {
     fi
 }
 
-linux() {
-    if [ -n "${CODECRAFT_BUNDLE_PATH:-}" ]; then
-        cp "$CODECRAFT_BUNDLE_PATH" "$temp/codecraft-linux-$arch.tar.gz"
-    else
-        echo "Downloading CodeCraft version: $CODECRAFT_VERSION"
-        curl "https://cloud.zed.dev/releases/$channel/$ZED_VERSION/download?asset=zed&arch=$arch&os=linux&source=install.sh" > "$temp/codecraft-linux-$arch.tar.gz"
-    fi
-
+install_bundle() {
     suffix=""
     if [ "$channel" != "stable" ]; then
         suffix="-$channel"
@@ -114,7 +72,7 @@ linux() {
     # Unpack
     rm -rf "$HOME/.local/codecraft$suffix.app"
     mkdir -p "$HOME/.local/codecraft$suffix.app"
-    tar -xzf "$temp/codecraft-linux-$arch.tar.gz" -C "$HOME/.local/"
+    tar -xzf "$CODECRAFT_BUNDLE_PATH" -C "$HOME/.local/"
 
     codecraft_editor="$HOME/.local/codecraft$suffix.app/libexec/codecraft-editor"
     if [ -f "$codecraft_editor" ] && command -v ldd >/dev/null 2>&1; then
@@ -130,42 +88,14 @@ linux() {
     mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
 
     # Link the binary
-    if [ -f "$HOME/.local/codecraft$suffix.app/bin/codecraft" ]; then
-        ln -sf "$HOME/.local/codecraft$suffix.app/bin/codecraft" "$HOME/.local/bin/codecraft"
-    else
-        # support for versions before 0.139.x.
-        ln -sf "$HOME/.local/codecraft$suffix.app/bin/cli" "$HOME/.local/bin/codecraft"
-    fi
+    ln -sf "$HOME/.local/codecraft$suffix.app/bin/codecraft" "$HOME/.local/bin/codecraft"
 
     # Copy .desktop file
     desktop_file_path="$HOME/.local/share/applications/${appid}.desktop"
     src_dir="$HOME/.local/codecraft$suffix.app/share/applications"
-    if [ -f "$src_dir/${appid}.desktop" ]; then
-        cp "$src_dir/${appid}.desktop" "${desktop_file_path}"
-    else
-        # Fallback for older tarballs
-        cp "$src_dir/codecraft$suffix.desktop" "${desktop_file_path}"
-    fi
+    cp "$src_dir/${appid}.desktop" "${desktop_file_path}"
     sed -i "s|Icon=codecraft|Icon=$HOME/.local/codecraft$suffix.app/share/icons/hicolor/512x512/apps/codecraft.png|g" "${desktop_file_path}"
     sed -i "s|Exec=codecraft|Exec=$HOME/.local/codecraft$suffix.app/bin/codecraft|g" "${desktop_file_path}"
-}
-
-macos() {
-    echo "Downloading CodeCraft version: $CODECRAFT_VERSION"
-    curl "https://cloud.zed.dev/releases/$channel/$ZED_VERSION/download?asset=zed&os=macos&arch=$arch&source=install.sh" > "$temp/CodeCraft-$arch.dmg"
-    hdiutil attach -quiet "$temp/CodeCraft-$arch.dmg" -mountpoint "$temp/mount"
-    app="$(cd "$temp/mount/"; echo *.app)"
-    echo "Installing $app"
-    if [ -d "/Applications/$app" ]; then
-        echo "Removing existing $app"
-        rm -rf "/Applications/$app"
-    fi
-    ditto "$temp/mount/$app" "/Applications/$app"
-    hdiutil detach -quiet "$temp/mount"
-
-    mkdir -p "$HOME/.local/bin"
-    # Link the binary
-    ln -sf "/Applications/$app/Contents/MacOS/cli" "$HOME/.local/bin/codecraft"
 }
 
 main "$@"

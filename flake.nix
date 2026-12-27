@@ -1,5 +1,5 @@
 {
-  description = "CodeCraft is a minimal code editor crafted for speed and collaboration with humans and AI.";
+  description = "CodeCraft is a code editor with a canvas of files instead of tabs.";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -30,10 +30,10 @@
 
   nixConfig = {
     extra-substituters = [
-      "https://codecraft.cachix.org"
+      "https://zed.cachix.org"
     ];
     extra-trusted-public-keys = [
-      "codecraft.cachix.org-1:/pHQ6dpMsAZk2DiP4WCL0p9YDNKWj2Q5FL20bNmw1cU="
+      "zed.cachix.org-1:/pHQ6dpMsAZk2DiP4WCL0p9YDNKWj2Q5FL20bNmw1cU="
     ];
   };
 }
