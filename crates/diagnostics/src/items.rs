@@ -21,7 +21,7 @@ pub struct DiagnosticIndicator {
     diagnostic_summary_update: Task<()>,
 }
 
-/// The status bar item that displays the diagnostic at the cursor of a file.
+/// The status bar item that displays the diagnostic at the cursor of the active file.
 pub struct CurrentDiagnostic {
     current_diagnostic: Option<Diagnostic>,
     active_editor: Option<WeakEntity<Editor>>,

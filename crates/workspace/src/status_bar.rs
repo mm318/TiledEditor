@@ -1,8 +1,8 @@
 use crate::{ItemHandle, MultiWorkspace, Pane, ToggleWorkspaceSidebar, dock::PanelButtons};
 use anyhow::{Context as _, Result};
 use gpui::{
-    AnyView, App, Context, Decorations, Entity, FocusHandle, Focusable, IntoElement, ParentElement,
-    Render, Role, SharedString, Styled, Subscription, WeakEntity, Window,
+    AnyView, App, Context, Decorations, Entity, FocusHandle, Focusable, IntoElement, KeyDownEvent,
+    ParentElement, Render, Role, SharedString, Styled, Subscription, WeakEntity, Window,
 };
 use settings::{SettingsContent, update_settings_file};
 use std::sync::Arc;
@@ -102,14 +102,11 @@ impl SidebarButtons {
     }
 }
 
-/// A bar for the workspace, or for a window on the canvas.
 pub struct StatusBar {
     left_items: Vec<Box<dyn StatusItemViewHandle>>,
     right_items: Vec<Box<dyn StatusItemViewHandle>>,
-    /// Windows on the canvas own their status bar, so this can't keep them alive.
     active_pane: WeakEntity<Pane>,
-    /// Only the workspace's status bar has these.
-    sidebar_buttons: Option<SidebarButtons>,
+    sidebar_buttons: SidebarButtons,
     focus_handle: FocusHandle,
     _observe_active_pane: Subscription,
 }
@@ -122,22 +119,11 @@ impl Focusable for StatusBar {
 
 impl Render for StatusBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let sidebar = self
-            .sidebar_buttons
-            .as_ref()
-            .map(|buttons| buttons.status(window, cx));
-
-        let is_for_workspace = sidebar.is_some();
+        let sidebar = self.sidebar_buttons.status(window, cx);
 
         h_flex()
             .id("status-bar")
-            .debug_selector(move || {
-                if is_for_workspace {
-                    "status-bar".into()
-                } else {
-                    "file-status-bar".into()
-                }
-            })
+            .debug_selector(|| "status-bar".into())
             .track_focus(&self.focus_handle)
             .key_context("StatusBar")
             // Expose the status bar as an ARIA toolbar so assistive technology
@@ -147,37 +133,11 @@ impl Render for StatusBar {
             // steps through them, and arrow keys move between them once focus is
             // inside.
             .role(Role::Toolbar)
-            .aria_label(if is_for_workspace {
-                "Status bar"
-            } else {
-                "File status bar"
-            })
+            .aria_label("Status bar")
             .tab_group()
-            .on_key_down(
-                cx.listener(|status_bar, event: &gpui::KeyDownEvent, window, cx| {
-                    if event.keystroke.modifiers.modified() {
-                        return;
-                    }
-                    match event.keystroke.key.as_str() {
-                        "right" => {
-                            status_bar.move_item_focus(true, window, cx);
-                            cx.stop_propagation();
-                        }
-                        "left" => {
-                            status_bar.move_item_focus(false, window, cx);
-                            cx.stop_propagation();
-                        }
-                        _ => {}
-                    }
-                }),
-            )
-            .when(!is_for_workspace, |this| {
-                // Buttons in the bar, for instance to choose the language, are about the active
-                // window.
-                this.capture_any_mouse_down(cx.listener(|status_bar, _, window, cx| {
-                    status_bar.activate_window(window, cx).log_err();
-                }))
-            })
+            .on_key_down(cx.listener(|status_bar, event, window, cx| {
+                move_item_focus(&status_bar.focus_handle, event, window, cx);
+            }))
             .w_full()
             .justify_between()
             .gap(DynamicSpacing::Base08.rems(cx))
@@ -185,9 +145,9 @@ impl Render for StatusBar {
             .bg(cx.theme().colors().status_bar_background)
             .border_t_1()
             .border_color(cx.theme().colors().border)
-            .when_some(sidebar.as_ref(), |el, sidebar| {
-                // The project panel above has a border on the same side.
-                let el = el.border_l_1();
+            // The project panel above has a border on the same side.
+            .border_l_1()
+            .map(|el| {
                 match window.window_decorations() {
                     Decorations::Server => el,
                     Decorations::Client { .. } => el
@@ -200,42 +160,24 @@ impl Render for StatusBar {
                         .pb(DynamicSpacing::Base04.px(cx) + CLIENT_SIDE_DECORATION_BORDER),
                 }
             })
-            .child(self.render_left_tools(sidebar.as_ref(), cx))
+            .child(self.render_left_tools(&sidebar, cx))
             .child(self.render_right_tools(cx))
     }
 }
 
 impl StatusBar {
-    /// Activates the window that the status bar is in, without waiting for the focus to change as the
-    /// click might be over by then.
-    fn activate_window(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
-        let pane = self.active_pane.upgrade().context("window was closed")?;
-        let workspace = pane.update(cx, |pane, cx| {
-            if !pane.has_focus(window, cx) {
-                pane.focus_active_item(window, cx);
-            }
-            pane.workspace.clone()
-        });
-        workspace.update(cx, |workspace, cx| {
-            workspace.set_active_pane(&pane, window, cx);
-        })
-    }
-
     fn render_left_tools(
         &self,
-        sidebar: Option<&SidebarStatus>,
+        sidebar: &SidebarStatus,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         h_flex()
             .gap_1()
             .min_w_0()
             .overflow_x_hidden()
-            .children(
-                self.sidebar_buttons
-                    .as_ref()
-                    .zip(sidebar.filter(|sidebar| !sidebar.open))
-                    .map(|(buttons, sidebar)| self.render_sidebar_buttons(buttons, sidebar, cx)),
-            )
+            .when(!sidebar.open, |this| {
+                this.child(self.render_sidebar_buttons(sidebar, cx))
+            })
             .children(self.left_items.iter().enumerate().map(|(index, item)| {
                 render_hideable_item("status-bar-left", index, item.as_ref(), cx)
             }))
@@ -259,7 +201,6 @@ impl StatusBar {
 
     fn render_sidebar_buttons(
         &self,
-        buttons: &SidebarButtons,
         sidebar: &SidebarStatus,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -294,7 +235,7 @@ impl StatusBar {
                     }),
                 )
             })
-            .child(buttons.panel_buttons.clone())
+            .child(self.sidebar_buttons.panel_buttons.clone())
             .when(sidebar.show_toggle, |this| {
                 this.child(Divider::vertical().color(ui::DividerColor::Border))
             })
@@ -336,7 +277,6 @@ pub fn add_hide_button_entry(menu: ContextMenu, hide: HideStatusItem) -> Context
 }
 
 impl StatusBar {
-    /// Creates the status bar of the workspace.
     pub(crate) fn new(
         active_pane: &Entity<Pane>,
         panel_buttons: Entity<PanelButtons>,
@@ -345,27 +285,15 @@ impl StatusBar {
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
-            sidebar_buttons: Some(SidebarButtons {
-                panel_buttons,
-                multi_workspace,
-            }),
-            ..Self::for_canvas_window(active_pane, window, cx)
-        }
-    }
-
-    /// Creates the status bar of a window on the canvas.
-    pub(crate) fn for_canvas_window(
-        pane: &Entity<Pane>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        Self {
             left_items: Default::default(),
             right_items: Default::default(),
-            active_pane: pane.downgrade(),
-            sidebar_buttons: None,
+            active_pane: active_pane.downgrade(),
+            sidebar_buttons: SidebarButtons {
+                panel_buttons,
+                multi_workspace,
+            },
             focus_handle: cx.focus_handle(),
-            _observe_active_pane: Self::observe_active_pane(pane, window, cx),
+            _observe_active_pane: Self::observe_active_pane(active_pane, window, cx),
         }
     }
 
@@ -384,10 +312,8 @@ impl StatusBar {
         multi_workspace: WeakEntity<MultiWorkspace>,
         cx: &mut Context<Self>,
     ) {
-        if let Some(buttons) = self.sidebar_buttons.as_mut() {
-            buttons.multi_workspace = Some(multi_workspace);
-            cx.notify();
-        }
+        self.sidebar_buttons.multi_workspace = Some(multi_workspace);
+        cx.notify();
     }
 
     pub fn add_left_item<T>(&mut self, item: Entity<T>, window: &mut Window, cx: &mut Context<Self>)
@@ -446,25 +372,119 @@ impl StatusBar {
             item.set_active_pane_item(active_pane_item.as_deref(), window, cx);
         }
     }
+}
 
-    /// Moves focus between the interactive controls within the status bar in
-    /// response to arrow keys. Navigation is clamped to the status bar so
-    /// arrows move between items and stop at the ends (ARIA toolbar semantics);
-    /// Tab is still used to leave the toolbar.
-    fn move_item_focus(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let previous = window.focused(cx);
-        if forward {
-            window.focus_next(cx);
-        } else {
-            window.focus_prev(cx);
+/// Moves focus between the interactive controls within a toolbar in
+/// response to arrow keys. Navigation is clamped to the toolbar so
+/// arrows move between items and stop at the ends (ARIA toolbar semantics);
+/// Tab is still used to leave the toolbar.
+fn move_item_focus<T: 'static>(
+    toolbar: &FocusHandle,
+    event: &KeyDownEvent,
+    window: &mut Window,
+    cx: &mut Context<T>,
+) {
+    if event.keystroke.modifiers.modified() {
+        return;
+    }
+    let previous = window.focused(cx);
+    match event.keystroke.key.as_str() {
+        "right" => window.focus_next(cx),
+        "left" => window.focus_prev(cx),
+        _ => return,
+    }
+    cx.stop_propagation();
+    let landed_in_toolbar = window
+        .focused(cx)
+        .is_some_and(|handle| toolbar.contains(&handle, window));
+    if !landed_in_toolbar && let Some(previous) = previous {
+        window.focus(&previous, cx);
+    }
+    cx.notify();
+}
+
+/// Items about the file of a window on the canvas, which are in the window's title bar.
+pub struct WindowTitleItems {
+    items: Vec<Box<dyn StatusItemViewHandle>>,
+    pane: WeakEntity<Pane>,
+    focus_handle: FocusHandle,
+}
+
+impl WindowTitleItems {
+    pub(crate) fn new(pane: &Entity<Pane>, cx: &mut Context<Self>) -> Self {
+        Self {
+            items: Vec::new(),
+            pane: pane.downgrade(),
+            focus_handle: cx.focus_handle(),
         }
-        let landed_in_status_bar = window
-            .focused(cx)
-            .is_some_and(|handle| self.focus_handle.contains(&handle, window));
-        if !landed_in_status_bar && let Some(previous) = previous {
-            window.focus(&previous, cx);
-        }
+    }
+
+    pub fn add_item<T>(&mut self, item: Entity<T>, window: &mut Window, cx: &mut Context<Self>)
+    where
+        T: 'static + StatusItemView,
+    {
+        let active_item = self
+            .pane
+            .upgrade()
+            .and_then(|pane| pane.read(cx).active_item());
+        item.set_active_pane_item(active_item.as_deref(), window, cx);
+        self.items.push(Box::new(item));
         cx.notify();
+    }
+
+    pub(crate) fn set_active_item(
+        &mut self,
+        active_item: Option<&dyn ItemHandle>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for item in &self.items {
+            item.set_active_pane_item(active_item, window, cx);
+        }
+    }
+
+    /// Activates the window that the items are in, without waiting for the focus to change as the
+    /// click might be over by then.
+    fn activate_window(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
+        let pane = self.pane.upgrade().context("window was closed")?;
+        let workspace = pane.update(cx, |pane, cx| {
+            if !pane.has_focus(window, cx) {
+                pane.focus_active_item(window, cx);
+            }
+            pane.workspace.clone()
+        });
+        workspace.update(cx, |workspace, cx| {
+            workspace.set_active_pane(&pane, window, cx);
+        })
+    }
+}
+
+impl Focusable for WindowTitleItems {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for WindowTitleItems {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .id("window-title-items")
+            .debug_selector(|| "window-title-items".into())
+            .track_focus(&self.focus_handle)
+            .key_context("StatusBar")
+            .role(Role::Toolbar)
+            .aria_label("File information")
+            .tab_group()
+            .on_key_down(cx.listener(|this, event, window, cx| {
+                move_item_focus(&this.focus_handle, event, window, cx);
+            }))
+            // The items, for instance to choose the language, are about the active window.
+            .capture_any_mouse_down(cx.listener(|this, _, window, cx| {
+                this.activate_window(window, cx).log_err();
+            }))
+            .min_w_0()
+            .overflow_x_hidden()
+            .children(self.items.iter().map(|item| item.to_any()))
     }
 }
 

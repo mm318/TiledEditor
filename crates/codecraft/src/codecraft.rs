@@ -526,6 +526,8 @@ pub fn initialize_workspace(app_state: Arc<AppState>, cx: &mut App) {
         let diagnostic_summary =
             cx.new(|cx| diagnostics::items::DiagnosticIndicator::new(workspace, cx));
         let activity_indicator = activity_indicator::ActivityIndicator::new(workspace, window, cx);
+        let active_file_name = cx.new(|_| workspace::active_file_name::ActiveFileName::new());
+        let current_diagnostic = cx.new(|_| diagnostics::items::CurrentDiagnostic::new());
         let vim_mode_indicator = cx.new(|cx| vim::ModeIndicator::new(window, cx));
         let pending_keystrokes_indicator =
             cx.new(|cx| which_key::PendingKeystrokesIndicator::new(window, cx));
@@ -542,6 +544,8 @@ pub fn initialize_workspace(app_state: Arc<AppState>, cx: &mut App) {
         workspace.status_bar().update(cx, |status_bar, cx| {
             status_bar.add_left_item(lsp_button, window, cx);
             status_bar.add_left_item(activity_indicator, window, cx);
+            status_bar.add_left_item(active_file_name, window, cx);
+            status_bar.add_left_item(current_diagnostic, window, cx);
             status_bar.add_right_item(diagnostic_summary, window, cx);
             status_bar.add_right_item(search_button, window, cx);
             // Keep these last so they stay leftmost and can change without moving the other items.
@@ -1368,26 +1372,22 @@ fn initialize_pane(
         })
     });
 
-    let Some(status_bar) = pane.read(cx).status_bar().cloned() else {
+    let Some(title_items) = pane.read(cx).title_items().cloned() else {
         return;
     };
-    let active_file_name = cx.new(|_| workspace::active_file_name::ActiveFileName::new());
-    let current_diagnostic = cx.new(|_| diagnostics::items::CurrentDiagnostic::new());
     let encoding = cx.new(|_| encoding_selector::ActiveBufferEncoding::new(workspace));
     let language = cx.new(|_| language_selector::ActiveBufferLanguage::new(workspace));
     let toolchain = cx.new(|cx| toolchain_selector::ActiveToolchain::new(workspace, window, cx));
     let line_ending = cx.new(|_| line_ending_selector::LineEndingIndicator::default());
     let cursor_position = cx.new(|_| go_to_line::cursor_position::CursorPosition::new(workspace));
     let image_info = cx.new(|_| ImageInfo::new(workspace));
-    status_bar.update(cx, |status_bar, cx| {
-        status_bar.add_left_item(active_file_name, window, cx);
-        status_bar.add_left_item(current_diagnostic, window, cx);
-        status_bar.add_right_item(encoding, window, cx);
-        status_bar.add_right_item(language, window, cx);
-        status_bar.add_right_item(toolchain, window, cx);
-        status_bar.add_right_item(line_ending, window, cx);
-        status_bar.add_right_item(cursor_position, window, cx);
-        status_bar.add_right_item(image_info, window, cx);
+    title_items.update(cx, |title_items, cx| {
+        title_items.add_item(image_info, window, cx);
+        title_items.add_item(cursor_position, window, cx);
+        title_items.add_item(line_ending, window, cx);
+        title_items.add_item(toolchain, window, cx);
+        title_items.add_item(language, window, cx);
+        title_items.add_item(encoding, window, cx);
     });
 }
 
@@ -6127,6 +6127,7 @@ mod tests {
                 "lsp_tool",
                 "markdown",
                 "menu",
+                "mouse",
                 "multi_workspace",
                 "notebook",
                 "onboarding",

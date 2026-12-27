@@ -8,11 +8,9 @@ use crate::{
         PreviewTabsSettings, ProjectItemKind, SaveOptions, ShowCloseButton, ShowDiagnostics,
         TabContentParams, TabTooltipContent, WeakItemHandle,
     },
-    status_bar::StatusBar,
+    status_bar::WindowTitleItems,
     toolbar::Toolbar,
-    workspace_settings::{
-        AutosaveSetting, FocusFollowsMouse, StatusBarSettings, TabBarSettings, WorkspaceSettings,
-    },
+    workspace_settings::{AutosaveSetting, FocusFollowsMouse, TabBarSettings, WorkspaceSettings},
 };
 use anyhow::Result;
 use collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -360,8 +358,8 @@ pub struct Pane {
     last_focus_handle_by_item: HashMap<EntityId, WeakFocusHandle>,
     nav_history: NavHistory,
     toolbar: Entity<Toolbar>,
-    /// Only windows on the canvas have one.
-    status_bar: Option<Entity<StatusBar>>,
+    /// Only windows on the canvas have these.
+    title_items: Option<Entity<WindowTitleItems>>,
     pub(crate) workspace: WeakEntity<Workspace>,
     project: WeakEntity<Project>,
     show_tab_bar_buttons: bool,
@@ -520,7 +518,7 @@ impl Pane {
                 preview_item_ids: HashSet::default(),
             }))),
             toolbar: cx.new(|_| Toolbar::new()),
-            status_bar: None,
+            title_items: None,
             tab_bar_scroll_handle: ScrollHandle::new(),
             suppress_scroll: false,
             workspace,
@@ -2429,13 +2427,13 @@ impl Pane {
         }
     }
 
-    /// The status bar at the bottom of a window on the canvas.
-    pub fn status_bar(&self) -> Option<&Entity<StatusBar>> {
-        self.status_bar.as_ref()
+    /// The items in the title bar of a window on the canvas.
+    pub fn title_items(&self) -> Option<&Entity<WindowTitleItems>> {
+        self.title_items.as_ref()
     }
 
-    pub(crate) fn set_status_bar(&mut self, status_bar: Entity<StatusBar>) {
-        self.status_bar = Some(status_bar);
+    pub(crate) fn set_title_items(&mut self, title_items: Entity<WindowTitleItems>) {
+        self.title_items = Some(title_items);
     }
 
     pub fn toolbar(&self) -> &Entity<Toolbar> {
@@ -2493,6 +2491,15 @@ impl Pane {
         self.toolbar.update(cx, |toolbar, cx| {
             toolbar.set_active_item(active_item.as_deref(), window, cx);
         });
+        if let Some(title_items) = self.title_items.clone() {
+            // A click on one of the items can change the active item, and it can't be updated again
+            // before that's handled.
+            window.defer(cx, move |window, cx| {
+                title_items.update(cx, |title_items, cx| {
+                    title_items.set_active_item(active_item.as_deref(), window, cx);
+                });
+            });
+        }
     }
 
     fn update_status_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -3781,8 +3788,6 @@ impl Pane {
             .collect()
     }
 
-    /// How many parent directories to show in the header of this window, to tell it apart from
-    /// others with the same file name.
     /// The title of the active item, with as much detail as it takes to tell it from the others.
     pub(crate) fn title(&self, cx: &App) -> SharedString {
         self.active_item()
@@ -3843,13 +3848,14 @@ impl Pane {
                 h_flex()
                     .id("window-title")
                     .gap_1()
-                    .min_w_0()
+                    .min_w_16()
                     .flex_1()
                     .children(self.tab_icon_element(item, is_focused, window, cx))
                     .child(label)
                     .children(render_item_indicator(item.boxed_clone(), cx))
                     .when_some(tooltip_text, |this, text| this.tooltip(Tooltip::text(text))),
             )
+            .children(self.title_items.clone())
             .children(self.render_read_only_toggle(0, item, cx))
             .child(
                 IconButton::new("close-window", IconName::Close)
@@ -4176,11 +4182,6 @@ impl Render for Pane {
                         )
                     })
             }))
-            .children(
-                self.status_bar
-                    .clone()
-                    .filter(|_| StatusBarSettings::get_global(cx).show),
-            )
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
                 cx.listener(|pane, _, window, cx| {

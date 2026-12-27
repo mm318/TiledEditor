@@ -39,9 +39,11 @@ CodeCraft remembers the windows, their positions, and the part of the canvas in 
 
 The minimap below the [Project Panel](./project-panel.md) shows all windows, and which part of the canvas is in view. Click it to go somewhere else, or drag to look around. This doesn't move the cursor out of the file you're editing.
 
-## Status Bars
+## Title Bars and the Status Bar
 
-Every window has its own status bar, with the language of its file and the position of the cursor in it. The status bar below the minimap is for the whole project. It has buttons for project search and project diagnostics.
+The title bar of a window shows the position of the cursor and the language of the file on the right. Click them to go to another line, or to choose another language.
+
+The status bar below the minimap is for the whole project. It has buttons for project search and project diagnostics.
 
 ## Watching an Agent
 

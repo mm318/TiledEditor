@@ -1644,17 +1644,17 @@
   // Status bar-related settings. There's one below the minimap, and one in every file on the
   // canvas.
   "status_bar": {
-    // Whether to show the status bars.
+    // Whether to show the status bar.
     "experimental.show": true,
-    // Whether to show the name of the file in its status bar.
+    // Whether to show the name of the active file in the status bar.
     "show_active_file": false,
-    // Whether to show the language button in the status bar of a file.
+    // Whether to show the language button in the title bar of a file's window.
     "active_language_button": true,
-    // Whether to show the cursor position button in the status bar of a file.
+    // Whether to show the cursor position button in the title bar of a file's window.
     "cursor_position_button": true,
-    // Whether to show line endings button in the status bar of a file.
+    // Whether to show the line endings button in the title bar of a file's window.
     "line_endings_button": false,
-    // Control when to show the encoding in the status bar of a file.
+    // Control when to show the encoding in the title bar of a file's window.
     "active_encoding_button": "non_utf8",
     // Whether to show an indicator while multi-stroke input is pending.
     // If the input has a timeout, a countdown is shown and hovering pauses it.

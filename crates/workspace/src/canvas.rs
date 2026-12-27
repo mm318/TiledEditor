@@ -1409,7 +1409,8 @@ impl Element for CanvasElement {
 mod tests {
     use super::*;
     use crate::{
-        CloseAllItems, CloseOtherItems, MultiWorkspace, ResetPaneSizes,
+        CloseAllItems, CloseOtherItems, HideStatusItem, ItemHandle, MultiWorkspace, ResetPaneSizes,
+        StatusItemView,
         item::test::{TestItem, TestProjectItem},
     };
     use gpui::{InputEvent, TestAppContext, VisualTestContext};
@@ -1663,18 +1664,57 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_clicking_a_status_bar_activates_its_window(cx: &mut TestAppContext) {
+    async fn test_clicking_a_title_item_activates_its_window(cx: &mut TestAppContext) {
+        struct TitleItem {
+            active_item: Option<EntityId>,
+        }
+
+        impl Render for TitleItem {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().debug_selector(|| "TITLE-ITEM".into()).size_4()
+            }
+        }
+
+        impl StatusItemView for TitleItem {
+            fn set_active_pane_item(
+                &mut self,
+                active_pane_item: Option<&dyn ItemHandle>,
+                _: &mut Window,
+                _: &mut Context<Self>,
+            ) {
+                self.active_item = active_pane_item.map(|item| item.item_id());
+            }
+
+            fn hide_setting(&self, _: &App) -> Option<HideStatusItem> {
+                None
+            }
+        }
+
         let (workspace, [first, second], cx) = workspace_with_files(["a.txt", "b.txt"], cx).await;
         let canvas = canvas_of(&workspace, cx);
+        let title_item = cx.new(|_| TitleItem { active_item: None });
+        let title_items = first.read_with(cx, |pane, _| pane.title_items().cloned().unwrap());
+        title_items.update_in(cx, |title_items, window, cx| {
+            title_items.add_item(title_item.clone(), window, cx);
+        });
+        cx.run_until_parked();
+        let file = first.read_with(cx, |pane, _| pane.active_item().unwrap().item_id());
+        title_item.read_with(cx, |title_item, _| {
+            assert_eq!(title_item.active_item, Some(file));
+        });
+
         let active_pane = |cx: &VisualTestContext| {
             workspace.read_with(cx, |workspace, _| workspace.active_pane().clone())
         };
         assert_eq!(active_pane(cx), second);
 
-        let status_bar = screen_bounds(&canvas, &first, cx).bottom_left() + point(px(50.), px(-4.));
+        let window_bounds = screen_bounds(&canvas, &first, cx);
+        let item_bounds = cx.debug_bounds("TITLE-ITEM").unwrap();
+        assert!(window_bounds.contains(&item_bounds.center()));
+        assert!(item_bounds.left() > window_bounds.center().x);
         cx.update(|window, cx| {
             let event = MouseDownEvent {
-                position: status_bar,
+                position: item_bounds.center(),
                 button: MouseButton::Left,
                 ..Default::default()
             };

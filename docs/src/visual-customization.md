@@ -304,7 +304,7 @@ The `tabs` settings also apply to the headers of the [canvas](./canvas.md) windo
 
 ```json [settings]
   "status_bar": {
-    // The first four are in the status bar of a file.
+    // The first four are in the title bar of a file's window.
     // Show/hide a button that displays the file's language.
     // Clicking the button brings up the language selector.
     // Defaults to true.

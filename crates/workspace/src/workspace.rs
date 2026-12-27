@@ -119,7 +119,7 @@ use sqlez::{
     statement::Statement,
 };
 use status_bar::StatusBar;
-pub use status_bar::{HideStatusItem, StatusItemView, add_hide_button_entry};
+pub use status_bar::{HideStatusItem, StatusItemView, WindowTitleItems, add_hide_button_entry};
 use std::{
     any::TypeId,
     borrow::Cow,
@@ -4580,8 +4580,8 @@ impl Workspace {
             pane.share_history_with(self.main_pane.read(cx));
             pane
         });
-        let status_bar = cx.new(|cx| StatusBar::for_canvas_window(&pane, window, cx));
-        pane.update(cx, |pane, _| pane.set_status_bar(status_bar));
+        let title_items = cx.new(|cx| WindowTitleItems::new(&pane, cx));
+        pane.update(cx, |pane, _| pane.set_title_items(title_items));
         cx.subscribe_in(&pane, window, Self::handle_pane_event)
             .detach();
         self.panes.push(pane.clone());
@@ -7458,8 +7458,8 @@ impl Workspace {
     }
 
     /// Returns the currently-visible major window regions ("parts"), in a stable
-    /// cyclic order: title bar, left dock, editor, status bar of the file, right dock,
-    /// status bar. Closed docks are skipped. Used by
+    /// cyclic order: title bar, left dock, editor, title items of the file's window, right
+    /// dock, status bar. Closed docks are skipped. Used by
     /// [`FocusNextPart`]/[`FocusPreviousPart`] so keyboard and screen-reader
     /// users can move between regions without a mouse.
     fn focusable_parts(&self, cx: &App) -> Vec<FocusablePart> {
@@ -7494,12 +7494,11 @@ impl Workspace {
             self.region_focus_handles.editor.clone(),
             self.active_pane.focus_handle(cx),
         ));
-        // Status bars are ARIA toolbars, so region navigation lands on their
-        // first control rather than the toolbar container.
-        if StatusBarSettings::get_global(cx).show
-            && let Some(status_bar) = self.active_pane.read(cx).status_bar()
-        {
-            parts.push(FocusablePart::toolbar(status_bar.focus_handle(cx)));
+        // The title items and the status bar are ARIA toolbars, so region
+        // navigation lands on their first control rather than the toolbar
+        // container.
+        if let Some(title_items) = self.active_pane.read(cx).title_items() {
+            parts.push(FocusablePart::toolbar(title_items.focus_handle(cx)));
         }
 
         parts.extend(dock_part(
@@ -7519,7 +7518,7 @@ impl Workspace {
         if parts.is_empty() {
             return;
         }
-        // The status bars are inside of the parts before them.
+        // The toolbars are inside of the parts before them.
         let current = parts
             .iter()
             .rposition(|part| part.contains_focused(window, cx));
@@ -16079,9 +16078,6 @@ mod tests {
         let status_bar = cx.debug_bounds("status-bar").unwrap();
         assert_eq!(status_bar.size.width, px(300.));
         assert_eq!(status_bar.bottom_right(), workspace_bounds.bottom_right());
-
-        // Zooming scales it together with the rest of the window.
-        assert!(cx.debug_bounds("file-status-bar").is_some());
 
         let parts = |workspace: &Entity<Workspace>, cx: &mut VisualTestContext| {
             workspace.update_in(cx, |workspace, window, cx| {

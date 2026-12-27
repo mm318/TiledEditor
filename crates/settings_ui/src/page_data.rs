@@ -3807,7 +3807,7 @@ fn window_and_layout_page() -> SettingsPage {
             SettingsPageItem::SectionHeader("Status Bar"),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Active Language Button",
-                description: "Show the language button in the status bar of a file.",
+                description: "Show the language button in the title bar of a file's window.",
                 field: Box::new(SettingField {
                     json_path: Some("status_bar.active_language_button"),
                     pick: |settings_content| {
@@ -3829,7 +3829,7 @@ fn window_and_layout_page() -> SettingsPage {
             }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Active Encoding Button",
-                description: "Control when to show the encoding in the status bar of a file.",
+                description: "Control when to show the encoding in the title bar of a file's window.",
                 field: Box::new(SettingField {
                     json_path: Some("status_bar.active_encoding_button"),
                     pick: |settings_content| {
@@ -3851,7 +3851,7 @@ fn window_and_layout_page() -> SettingsPage {
             }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Cursor Position Button",
-                description: "Show the cursor position button in the status bar of a file.",
+                description: "Show the cursor position button in the title bar of a file's window.",
                 field: Box::new(SettingField {
                     json_path: Some("status_bar.cursor_position_button"),
                     pick: |settings_content| {
@@ -3873,7 +3873,7 @@ fn window_and_layout_page() -> SettingsPage {
             }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Line Endings Button",
-                description: "Show the line endings button in the status bar of a file.",
+                description: "Show the line endings button in the title bar of a file's window.",
                 field: Box::new(SettingField {
                     json_path: Some("status_bar.line_endings_button"),
                     pick: |settings_content| {
