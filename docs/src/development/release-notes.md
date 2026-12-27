@@ -5,7 +5,7 @@ description: "Guide to release notes for CodeCraft development."
 
 # Release Notes
 
-Whenever you open a pull request, the body is automatically populated based on this [pull request template](https://github.com/zed-industries/zed/blob/main/.github/pull_request_template.md).
+Whenever you open a pull request, the body is automatically populated based on this pull request template in `.github/pull_request_template.md`.
 
 ```md
 ...
@@ -15,10 +15,7 @@ Release Notes:
 - N/A _or_ Added/Fixed/Improved ...
 ```
 
-On Wednesdays, we collect the `Release Notes` lines from pull requests landing in preview to compile the release notes.
-
-Everything below the `Release Notes` line is included, along with metadata such as the pull request author (if they are not a CodeCraft team member) and a link to the pull request.
-If you use `N/A`, your pull request is skipped entirely.
+The `Release Notes` lines are the source of the release notes. Everything below the line is meant to be included, except in pull requests that use `N/A`.
 
 ## Guidelines for crafting your `Release Notes` line(s)
 
@@ -31,4 +28,4 @@ If you use `N/A`, your pull request is skipped entirely.
   Don't make the user dig into docs or the pull request to find this information (although it should be included in docs as well).
 - For pull requests that are reverts:
   - If the item being reverted **has already been shipped**, include a `Release Notes` line explaining why we reverted, as this is a breaking change.
-- If the item being reverted **hasn't been shipped**, edit the original PR's `Release Notes` line to `N/A`; otherwise, it will still be included and the release notes compiler may not know to skip it.
+- If the item being reverted **hasn't been shipped**, edit the original PR's `Release Notes` line to `N/A`; otherwise, it would still end up in the release notes.

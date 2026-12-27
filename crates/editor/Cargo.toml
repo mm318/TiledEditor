@@ -39,7 +39,6 @@ anyhow.workspace = true
 assets = { workspace = true, optional = true }
 base64.workspace = true
 breadcrumbs.workspace = true
-client.workspace = true
 clock.workspace = true
 collections.workspace = true
 convert_case.workspace = true
@@ -79,7 +78,6 @@ settings.workspace = true
 smallvec.workspace = true
 snippet.workspace = true
 sum_tree.workspace = true
-task.workspace = true
 text.workspace = true
 theme.workspace = true
 theme_settings.workspace = true

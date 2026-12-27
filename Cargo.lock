@@ -509,11 +509,9 @@ dependencies = [
  "parking_lot",
  "paths",
  "picker",
- "platform_title_bar",
  "postage",
  "pretty_assertions",
  "project",
- "proto",
  "release_channel",
  "remote",
  "remote_connection",
@@ -2715,7 +2713,6 @@ dependencies = [
  "ashpd 0.13.5",
  "askpass",
  "assets",
- "audio",
  "breadcrumbs",
  "call_hierarchy",
  "chrono",
@@ -2730,7 +2727,6 @@ dependencies = [
  "command_palette",
  "component_preview",
  "copilot_chat",
- "copilot_ui",
  "db",
  "dev_container",
  "diagnostics",
@@ -2782,7 +2778,6 @@ dependencies = [
  "mimalloc",
  "miniprofiler_ui",
  "nix",
- "notifications",
  "onboarding",
  "outline",
  "parking_lot",
@@ -2795,7 +2790,6 @@ dependencies = [
  "project_bookmarks",
  "project_panel",
  "project_symbols",
- "proto",
  "rayon",
  "recent_projects",
  "release_channel",
@@ -2824,13 +2818,10 @@ dependencies = [
  "tab_switcher",
  "tabular_data_preview",
  "tempfile",
- "terminal_view",
  "theme",
  "theme_extension",
  "theme_selector",
  "theme_settings",
- "time",
- "time_format",
  "title_bar",
  "toolchain_selector",
  "tracing",
@@ -2848,7 +2839,6 @@ dependencies = [
  "windows 0.62.2",
  "windows_resources",
  "workspace",
- "zed-reqwest",
  "zlog",
  "zlog_settings",
  "ztracing",
@@ -3208,7 +3198,6 @@ dependencies = [
  "copilot_chat",
  "gpui",
  "menu",
- "settings",
  "ui",
  "workspace",
 ]
@@ -4291,7 +4280,6 @@ dependencies = [
  "base64 0.22.1",
  "breadcrumbs",
  "buffer_diff",
- "client",
  "clock",
  "codecraft_actions",
  "collections",
@@ -4336,7 +4324,6 @@ dependencies = [
  "settings",
  "smallvec",
  "snippet",
- "task",
  "text",
  "theme",
  "theme_settings",
@@ -4883,7 +4870,6 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
- "task",
  "tempfile",
  "theme",
  "theme_extension",
@@ -5056,14 +5042,12 @@ name = "file_finder"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "client",
  "codecraft_actions",
  "collections",
  "ctor",
  "editor",
  "file_icons",
  "futures 0.3.34",
- "fuzzy",
  "fuzzy_nucleo",
  "gpui",
  "language",
@@ -5726,7 +5710,6 @@ dependencies = [
  "smol",
  "tempfile",
  "thiserror 2.0.21",
- "time",
  "url",
  "urlencoding",
  "util",
@@ -5777,7 +5760,6 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
- "task",
  "terminal",
  "theme",
  "theme_settings",
@@ -9508,16 +9490,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6877bb514081ee2a7ff5ef9de3281f14a4dd4bceac4c09388074a6b5df8a139a"
 
 [[package]]
-name = "mime_guess"
-version = "2.0.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7c44f8e672c00fe5308fa235f821cb4198414e1c77935c1ab6948d3fd78550e"
-dependencies = [
- "mime",
- "unicase",
-]
-
-[[package]]
 name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11713,7 +11685,6 @@ version = "0.1.0"
 dependencies = [
  "codecraft_actions",
  "gpui",
- "project",
  "settings",
  "smallvec",
  "theme",
@@ -12099,7 +12070,6 @@ dependencies = [
  "tempfile",
  "terminal",
  "text",
- "time",
  "toml 0.9.8",
  "tracing",
  "unindent",
@@ -12232,7 +12202,6 @@ version = "0.1.0"
 dependencies = [
  "agent_skills",
  "serde",
- "text",
  "util",
 ]
 
@@ -13125,7 +13094,6 @@ dependencies = [
  "async-trait",
  "async-tungstenite",
  "base64 0.22.1",
- "client",
  "codecraft_actions",
  "collections",
  "command_palette_hooks",
@@ -14142,7 +14110,6 @@ dependencies = [
  "anyhow",
  "client",
  "codecraft_actions",
- "codecraft_credentials_provider",
  "collections",
  "component",
  "context_server",
@@ -14302,7 +14269,6 @@ dependencies = [
  "platform_title_bar",
  "pretty_assertions",
  "project",
- "recent_projects",
  "release_channel",
  "remote",
  "remote_connection",
@@ -15207,7 +15173,6 @@ name = "task"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "codecraft_actions",
  "collections",
  "hex",
  "proto",
@@ -15312,7 +15277,6 @@ name = "terminal_view"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "codecraft_actions",
  "collections",
  "dirs",
  "editor",
@@ -15320,7 +15284,6 @@ dependencies = [
  "itertools 0.14.0",
  "language",
  "log",
- "menu",
  "project",
  "regex",
  "release_channel",
@@ -15652,7 +15615,6 @@ name = "title_bar"
 version = "0.1.0"
 dependencies = [
  "arrayvec",
- "client",
  "codecraft_actions",
  "command_palette_hooks",
  "db",
@@ -16766,7 +16728,6 @@ dependencies = [
  "serde_json",
  "settings",
  "settings_ui",
- "task",
  "text",
  "theme",
  "theme_settings",
@@ -18758,7 +18719,6 @@ dependencies = [
  "anyhow",
  "chrono",
  "client",
- "clock",
  "codecraft_actions",
  "collections",
  "component",
@@ -19311,7 +19271,6 @@ dependencies = [
  "js-sys",
  "log",
  "mime",
- "mime_guess",
  "once_cell",
  "percent-encoding",
  "pin-project-lite",

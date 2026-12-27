@@ -37,7 +37,6 @@ menu.workspace = true
 notifications.workspace = true
 platform_title_bar.workspace = true
 project.workspace = true
-recent_projects.workspace = true
 remote.workspace = true
 remote_connection.workspace = true
 serde.workspace = true
@@ -63,7 +62,6 @@ language_model = { workspace = true, features = ["test-support"] }
 release_channel.workspace = true
 semver.workspace = true
 pretty_assertions.workspace = true
-recent_projects = { workspace = true, features = ["test-support"] }
 serde_json.workspace = true
 fs = { workspace = true, features = ["test-support"] }
 git.workspace = true

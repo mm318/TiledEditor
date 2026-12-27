@@ -20,7 +20,6 @@ test-support = [
     "workspace/test-support",
     "project/test-support",
     "editor/test-support",
-    "terminal_view/test-support",
     "image_viewer/test-support",
     "recent_projects/test-support",
     "repl/test-support",
@@ -37,7 +36,6 @@ visual-tests = [
     "workspace/test-support",
     "project/test-support",
     "editor/test-support",
-    "terminal_view/test-support",
     "image_viewer/test-support",
     "clock/test-support",
     "acp_thread/test-support",
@@ -74,7 +72,6 @@ agent_ui = { workspace = true, features = ["audio"] }
 anyhow.workspace = true
 askpass.workspace = true
 assets.workspace = true
-audio.workspace = true
 breadcrumbs.workspace = true
 call_hierarchy.workspace = true
 chrono.workspace = true
@@ -86,7 +83,6 @@ collections.workspace = true
 command_palette.workspace = true
 component_preview.workspace = true
 copilot_chat.workspace = true
-copilot_ui.workspace = true
 db.workspace = true
 dev_container.workspace = true
 diagnostics.workspace = true
@@ -146,7 +142,6 @@ menu.workspace = true
 migrator.workspace = true
 mimalloc = { version = "0.1", optional = true }
 miniprofiler_ui.workspace = true
-notifications.workspace = true
 onboarding.workspace = true
 outline.workspace = true
 parking_lot.workspace = true
@@ -157,12 +152,10 @@ project.workspace = true
 project_panel.workspace = true
 project_symbols.workspace = true
 project_bookmarks.workspace = true
-proto.workspace = true
 recent_projects.workspace = true
 release_channel.workspace = true
 remote.workspace = true
 repl.workspace = true
-reqwest = { workspace = true, features = ["multipart"] }
 reqwest_client.workspace = true
 rope.workspace = true
 sandbox.workspace = true
@@ -180,13 +173,10 @@ snippets_ui.workspace = true
 svg_preview.workspace = true
 sysinfo.workspace = true
 tab_switcher.workspace = true
-terminal_view.workspace = true
 theme.workspace = true
 theme_extension.workspace = true
 theme_selector.workspace = true
 theme_settings.workspace = true
-time.workspace = true
-time_format.workspace = true
 title_bar.workspace = true
 toolchain_selector.workspace = true
 tracing.workspace = true
@@ -247,7 +237,6 @@ project = { workspace = true, features = ["test-support"] }
 remote = { workspace = true, features = ["test-support"] }
 remote_server = { workspace = true, features = ["test-support"] }
 semver.workspace = true
-terminal_view = { workspace = true, features = ["test-support"] }
 title_bar = { workspace = true, features = ["test-support"] }
 workspace = { workspace = true, features = ["test-support"] }
 image.workspace = true

@@ -51,7 +51,9 @@ function Get-VSArch {
 
 if (-not $prebuilt) {
     Push-Location
-    & "C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\Launch-VsDevShell.ps1" -Arch (Get-VSArch -Arch $Architecture) -HostArch (Get-VSArch -Arch $OSArchitecture)
+    # The path depends on the edition, and GitHub's runners don't have the Community edition.
+    $visualStudio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+    & "$visualStudio\Common7\Tools\Launch-VsDevShell.ps1" -Arch (Get-VSArch -Arch $Architecture) -HostArch (Get-VSArch -Arch $OSArchitecture)
     Pop-Location
 }
 

@@ -4,6 +4,9 @@ ignore-hidden = false
 extend-exclude = [
     ".git/",
 
+    # Keeps the spelling of its own repository.
+    "vendor/",
+
     # Contributor names aren't typos.
     ".mailmap",
 

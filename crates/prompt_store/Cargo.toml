@@ -16,5 +16,4 @@ doctest = false
 agent_skills.workspace = true
 
 serde.workspace = true
-text.workspace = true
 util.workspace = true

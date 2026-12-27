@@ -19,12 +19,10 @@ test-support = ["db/test-support"]
 
 [dependencies]
 anyhow.workspace = true
-client.workspace = true
 collections.workspace = true
 component.workspace = true
 db.workspace = true
 gpui.workspace = true
-language.workspace = true
 log.workspace = true
 notifications.workspace = true
 project.workspace = true
@@ -45,6 +43,8 @@ settings.workspace = true
 theme.workspace = true
 theme_settings.workspace = true
 uuid.workspace = true
+client.workspace = true
+language.workspace = true
 
 [[example]]
 name = "component_preview"

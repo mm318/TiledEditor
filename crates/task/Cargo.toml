@@ -29,4 +29,3 @@ serde_json_lenient.workspace = true
 sha2.workspace = true
 shellexpand.workspace = true
 util.workspace = true
-codecraft_actions.workspace = true

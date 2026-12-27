@@ -31,7 +31,6 @@ agent_settings.workspace = true
 anyhow.workspace = true
 client.workspace = true
 chrono.workspace = true
-clock.workspace = true
 collections.workspace = true
 component.workspace = true
 db.workspace = true

@@ -62,7 +62,6 @@ ui_input.workspace = true
 util.workspace = true
 workspace.workspace = true
 codecraft_actions.workspace = true
-codecraft_credentials_provider.workspace = true
 
 [dev-dependencies]
 credentials_provider = { workspace = true, features = ["test-support"] }

@@ -156,11 +156,6 @@ Release Notes:
 - N/A
 ```
 
-# Crash Investigation
-
-## Sentry Integration
-- Fetch crash reports: `script/sentry-fetch <issue-id>`
-
 # Rules Hygiene
 
 These `AGENTS.md` files are read by every agent session. Keep them high-signal.

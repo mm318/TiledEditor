@@ -36,4 +36,3 @@ message RepositoryEntry {
   repeated string current_merge_conflicts = 5;
   optional Branch branch_summary = 6;
 }
-
