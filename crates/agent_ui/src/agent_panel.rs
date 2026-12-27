@@ -569,7 +569,7 @@ pub fn init(cx: &mut App) {
                         let source = AgentContextSource::from_focused(workspace, window, cx);
                         let source = source.or_else(|| {
                             let cached = agent_panel.read(cx).last_context_source.clone()?;
-                            cached.exists(workspace, cx).then_some(cached)
+                            cached.exists().then_some(cached)
                         });
                         let source =
                             source.or_else(|| AgentContextSource::from_active(workspace, cx));
@@ -578,7 +578,7 @@ pub fn init(cx: &mut App) {
                             return;
                         };
 
-                        let Some(selection) = source.read_selection(workspace, true, cx) else {
+                        let Some(selection) = source.read_selection(true, cx) else {
                             return;
                         };
 
@@ -658,35 +658,25 @@ fn format_selection_for_terminal(
     working_directory: Option<&std::path::Path>,
     cx: &App,
 ) -> String {
-    match selection {
-        AgentContextSelection::Editor(ranges) => {
-            let path_style = project.read(cx).path_style(cx);
-            let mut parts: Vec<String> = Vec::new();
-            for (buffer, range) in ranges {
-                let buffer = buffer.read(cx);
-                let Some(project_path) = buffer.project_path(cx) else {
-                    continue;
-                };
-                let snapshot = buffer.snapshot();
-                let point_range = range.to_point(&snapshot);
-                let line_range = point_range.start.row..=point_range.end.row;
-                let path = mention_path_for_terminal(
-                    project,
-                    &project_path,
-                    working_directory,
-                    path_style,
-                    cx,
-                );
-                parts.push(format!("{path}{}", line_range_suffix(&line_range)));
-            }
-            if parts.is_empty() {
-                String::new()
-            } else {
-                // Trailing space so the mention doesn't fuse with the next input.
-                format!("{} ", parts.join(" "))
-            }
-        }
-        AgentContextSelection::Terminal(texts) => texts.join("\n"),
+    let path_style = project.read(cx).path_style(cx);
+    let mut parts: Vec<String> = Vec::new();
+    for (buffer, range) in selection {
+        let buffer = buffer.read(cx);
+        let Some(project_path) = buffer.project_path(cx) else {
+            continue;
+        };
+        let snapshot = buffer.snapshot();
+        let point_range = range.to_point(&snapshot);
+        let line_range = point_range.start.row..=point_range.end.row;
+        let path =
+            mention_path_for_terminal(project, &project_path, working_directory, path_style, cx);
+        parts.push(format!("{path}{}", line_range_suffix(&line_range)));
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        // Trailing space so the mention doesn't fuse with the next input.
+        format!("{} ", parts.join(" "))
     }
 }
 
@@ -1825,8 +1815,6 @@ impl AgentPanel {
         let init_command = Self::terminal_init_command(run_init_command, cx);
         let terminal_task = self.create_terminal_shell(working_directory, cx);
         let workspace = self.workspace.clone();
-        let workspace_id = self.workspace_id;
-        let project = self.project.downgrade();
 
         cx.spawn_in(window, async move |this, cx| {
             let terminal = match terminal_task.await {
@@ -1848,12 +1836,7 @@ impl AgentPanel {
             };
             this.update_in(cx, |this, window, cx| {
                 let terminal_for_init_command = terminal.clone();
-                let terminal_view = cx.new(|cx| {
-                    let mut view =
-                        TerminalView::new(terminal, workspace, workspace_id, project, window, cx);
-                    view.set_show_workspace_actions(false, cx);
-                    view
-                });
+                let terminal_view = cx.new(|cx| TerminalView::new(terminal, workspace, window, cx));
                 this.insert_terminal(
                     terminal_id,
                     terminal_view,
@@ -5909,10 +5892,6 @@ impl AgentPanel {
                 this.drag_over::<ExternalPaths>(|this, _, _, _| this.visible())
             })
             .on_drop(cx.listener(move |this, tab: &DraggedTab, window, cx| {
-                if this.handle_dragged_terminal_tab(tab, window, cx) {
-                    return;
-                }
-
                 let item = tab.pane.read(cx).item_for_index(tab.ix);
                 let project_paths = item
                     .and_then(|item| item.project_path(cx))
@@ -6001,70 +5980,6 @@ impl AgentPanel {
         terminal_view.update(cx, |terminal_view, cx| {
             terminal_view.add_paths_to_terminal(paths.paths(), window, cx);
         });
-    }
-
-    fn handle_dragged_terminal_tab(
-        &mut self,
-        tab: &DraggedTab,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if !self.supports_terminal(cx) {
-            return false;
-        }
-
-        let Some(terminal_view) = tab
-            .pane
-            .read(cx)
-            .item_for_index(tab.ix)
-            .and_then(|item| item.downcast::<TerminalView>())
-        else {
-            return false;
-        };
-
-        if let Some((&terminal_id, _)) = self
-            .terminals
-            .iter()
-            .find(|(_, terminal)| terminal.view == terminal_view)
-        {
-            self.activate_terminal(terminal_id, true, window, cx);
-            return true;
-        }
-
-        let (working_directory, custom_title, initial_title) = {
-            let terminal_view = terminal_view.read(cx);
-            let working_directory = terminal_view.terminal().read(cx).working_directory();
-            let custom_title = terminal_view
-                .custom_title()
-                .map(|title| SharedString::from(title.to_string()));
-            let initial_title = Some(AgentTerminal::terminal_title_for_view(terminal_view, cx));
-            (working_directory, custom_title, initial_title)
-        };
-
-        let item_id = terminal_view.item_id();
-        tab.pane.update(cx, |pane, cx| {
-            pane.remove_item(item_id, false, true, window, cx);
-        });
-
-        terminal_view.update(cx, |terminal_view, cx| {
-            terminal_view.set_show_workspace_actions(false, cx);
-        });
-
-        let terminal_id = TerminalId::new();
-        self.set_last_created_entry_kind_from_user_action(AgentPanelEntryKind::Terminal, cx);
-        self.insert_terminal(
-            terminal_id,
-            terminal_view,
-            working_directory,
-            custom_title,
-            initial_title,
-            None,
-            true,
-            true,
-            window,
-            cx,
-        );
-        true
     }
 
     fn handle_drop(
@@ -6408,7 +6323,6 @@ impl AgentPanel {
             settings.cursor_shape,
             settings.alternate_scroll,
             settings.max_scroll_history_lines,
-            cx.entity_id().as_u64(),
             cx.background_executor(),
             path_style,
         );
@@ -6432,18 +6346,8 @@ impl AgentPanel {
         let init_command = Self::terminal_init_command(run_init_command, cx);
         let terminal = self.build_display_only_terminal(cx);
         let terminal_for_init_command = terminal.clone();
-        let terminal_view = cx.new(|cx| {
-            let mut view = TerminalView::new(
-                terminal,
-                self.workspace.clone(),
-                self.workspace_id,
-                self.project.downgrade(),
-                window,
-                cx,
-            );
-            view.set_show_workspace_actions(false, cx);
-            view
-        });
+        let terminal_view =
+            cx.new(|cx| TerminalView::new(terminal, self.workspace.clone(), window, cx));
         self.insert_terminal(
             terminal_id,
             terminal_view,
@@ -6493,7 +6397,7 @@ impl AgentPanel {
 mod tests {
     use super::*;
     use crate::NewWorktreeBranchTarget;
-    use crate::conversation_view::tests::{StubAgentServer, init_test};
+    use crate::conversation_view::tests::{StubAgentServer, buffer_selection, init_test};
     use crate::test_support::{
         active_session_id, active_thread_id, open_thread_with_connection,
         open_thread_with_custom_connection, register_test_sidebar, send_message,
@@ -8804,12 +8708,9 @@ mod tests {
                 .active_conversation_view()
                 .cloned()
                 .expect("draft must exist");
+            let selection = buffer_selection(&panel.project, "pending context", cx);
             conversation.update(cx, |view, cx| {
-                view.insert_selection(
-                    AgentContextSelection::Terminal(vec!["pending context".into()]),
-                    window,
-                    cx,
-                );
+                view.insert_selection(selection, window, cx);
             });
             panel.selected_agent = Agent::Stub;
             let draft = panel.ensure_draft(window, cx);
@@ -9174,95 +9075,6 @@ mod tests {
             written,
             expected_terminal_drop_text(std::slice::from_ref(&image_path))
         );
-    }
-
-    #[gpui::test]
-    async fn test_dragged_terminal_tab_moves_into_agent_panel(cx: &mut TestAppContext) {
-        let (panel, mut cx) = setup_panel(cx).await;
-
-        let workspace = panel
-            .read_with(&cx, |panel, _cx| panel.workspace.upgrade())
-            .expect("workspace should still be open");
-        let (source_pane, terminal_view, dragged_tab) =
-            workspace.update_in(&mut cx, |workspace, window, cx| {
-                let source_pane = workspace.active_pane().clone();
-                let project = workspace.project().clone();
-                let settings = TerminalSettings::get_global(cx).clone();
-                let path_style = project.read(cx).path_style(cx);
-                let terminal = cx.new(|cx| {
-                    terminal::TerminalBuilder::new_display_only(
-                        settings.cursor_shape,
-                        settings.alternate_scroll,
-                        settings.max_scroll_history_lines,
-                        0,
-                        cx.background_executor(),
-                        path_style,
-                    )
-                    .subscribe(cx)
-                });
-                let terminal_view = cx.new(|cx| {
-                    let mut view = TerminalView::new(
-                        terminal,
-                        workspace.weak_handle(),
-                        workspace.database_id(),
-                        project.downgrade(),
-                        window,
-                        cx,
-                    );
-                    view.set_custom_title(Some("Moved Terminal".to_string()), cx);
-                    view
-                });
-                source_pane.update(cx, |pane, cx| {
-                    pane.add_item(
-                        Box::new(terminal_view.clone()),
-                        true,
-                        false,
-                        None,
-                        window,
-                        cx,
-                    );
-                });
-
-                let dragged_tab = DraggedTab {
-                    pane: source_pane.clone(),
-                    item: Box::new(terminal_view.clone()),
-                    ix: 0,
-                    detail: 0,
-                    is_active: true,
-                };
-                (source_pane, terminal_view, dragged_tab)
-            });
-
-        let handled = panel.update_in(&mut cx, |panel, window, cx| {
-            panel.handle_dragged_terminal_tab(&dragged_tab, window, cx)
-        });
-        assert!(
-            handled,
-            "terminal tab drop should be handled by the agent panel"
-        );
-
-        source_pane.read_with(&cx, |pane, _cx| {
-            assert_eq!(
-                pane.items_len(),
-                0,
-                "terminal should move out of source pane"
-            );
-        });
-        panel.read_with(&cx, |panel, cx| {
-            let terminal_id = panel
-                .active_terminal_id()
-                .expect("moved terminal should become active");
-            let terminal = panel
-                .terminals
-                .get(&terminal_id)
-                .expect("moved terminal should be registered");
-            assert_eq!(terminal.view.entity_id(), terminal_view.entity_id());
-            assert_eq!(
-                terminal.custom_title(cx).as_deref(),
-                Some("Moved Terminal"),
-                "custom title should be preserved"
-            );
-        });
     }
 
     #[gpui::test]

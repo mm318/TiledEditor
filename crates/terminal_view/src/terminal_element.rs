@@ -1930,15 +1930,10 @@ mod tests {
 
     #[gpui::test]
     async fn terminal_input_handler_respects_read_only_mode(cx: &mut TestAppContext) {
-        let (project, _workspace, window_handle) = crate::tests::init_test_with_window(cx).await;
+        let (_project, _workspace, window_handle) = crate::tests::init_test_with_window(cx).await;
         for read_only in [false, true] {
-            let (_pane, terminal, terminal_view) = crate::tests::add_display_only_terminal(
-                &project,
-                window_handle,
-                true,
-                read_only,
-                cx,
-            );
+            let (terminal, terminal_view) =
+                crate::tests::add_display_only_terminal(window_handle, true, read_only, cx);
 
             window_handle
                 .update(cx, |_multi_workspace, window, cx| {
@@ -2914,9 +2909,8 @@ mod tests {
 
     #[gpui::test]
     async fn test_layout_grid_draws_tab_cells_as_spaces(cx: &mut TestAppContext) {
-        let (project, _, window) = crate::tests::init_test_with_window(cx).await;
-        let (_, terminal, _) =
-            crate::tests::add_display_only_terminal(&project, window, true, true, cx);
+        let (_project, _, window) = crate::tests::init_test_with_window(cx).await;
+        let (terminal, _) = crate::tests::add_display_only_terminal(window, true, true, cx);
         let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
         terminal.update(&mut cx, |terminal, cx| {
             terminal.write_output(b" ab\r\t\n\x1b[41m ab\x1b[0m\r\t", cx);

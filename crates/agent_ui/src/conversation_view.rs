@@ -54,7 +54,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 use std::{rc::Rc, time::Duration};
-use terminal_view::terminal_panel::TerminalPanel;
+use terminal_view::TerminalView;
 use text::Anchor;
 use theme_settings::{AgentBufferFontSize, AgentUiFontSize};
 use time::{OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
@@ -71,7 +71,7 @@ use util::{
     size::format_file_size,
     time::duration_alt_display,
 };
-use workspace::{MultiWorkspace, NewTerminal, PathList, Workspace, path_link::sanitize_path_text};
+use workspace::{MultiWorkspace, PathList, Workspace, path_link::sanitize_path_text};
 
 use super::config_options::ConfigOptionsView;
 use super::entry_view_state::EntryViewState;
@@ -1012,6 +1012,8 @@ enum AuthState {
     Unauthenticated {
         description: Option<Entity<Markdown>>,
         pending_auth_method: Option<acp_v2::AuthMethodId>,
+        /// Kept after a failed attempt so that the output of the login command stays readable.
+        login_terminal: Option<Entity<TerminalView>>,
     },
 }
 
@@ -1879,6 +1881,7 @@ impl ConversationView {
                 .map(|desc| agent_error_markdown(desc.into(), connection.protocol_version(), cx));
             let auth_state = AuthState::Unauthenticated {
                 pending_auth_method: None,
+                login_terminal: None,
                 description,
             };
             if let Some(connected) = this.as_connected_mut() {
@@ -2486,9 +2489,6 @@ impl ConversationView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(workspace) = self.workspace.upgrade() else {
-            return;
-        };
         let Some(connected) = self.as_connected_mut() else {
             return;
         };
@@ -2501,32 +2501,25 @@ impl ConversationView {
 
         let AuthState::Unauthenticated {
             pending_auth_method,
+            login_terminal,
             ..
         } = &mut connected.auth_state
         else {
             return;
         };
+        login_terminal.take();
 
         if let Some(login_task) = connection.terminal_auth_task(&method, cx) {
             pending_auth_method.replace(method.clone());
 
-            let project = self.project.clone();
             cx.emit(StateChange);
             cx.notify();
             self.auth_task = Some(cx.spawn_in(window, {
                 async move |this, cx| {
                     let result = async {
                         let login = login_task.await?;
-                        this.update_in(cx, |_this, window, cx| {
-                            Self::spawn_external_agent_login(
-                                login,
-                                workspace,
-                                project,
-                                method.clone(),
-                                false,
-                                window,
-                                cx,
-                            )
+                        this.update_in(cx, |this, window, cx| {
+                            this.spawn_external_agent_login(login, method, false, window, cx)
                         })?
                         .await
                     }
@@ -2578,6 +2571,7 @@ impl ConversationView {
                 AuthState::Unauthenticated {
                     pending_auth_method,
                     description,
+                    ..
                 },
             connection,
             ..
@@ -2734,20 +2728,35 @@ impl ConversationView {
         .detach_and_log_err(cx);
     }
 
+    fn show_login_terminal(
+        &mut self,
+        terminal: Entity<terminal::Terminal>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let workspace = self.workspace.clone();
+        if let Some(ConnectedServerState {
+            auth_state: AuthState::Unauthenticated { login_terminal, .. },
+            ..
+        }) = self.as_connected_mut()
+        {
+            let view = cx.new(|cx| TerminalView::new(terminal, workspace, window, cx));
+            window.focus(&view.focus_handle(cx), cx);
+            login_terminal.replace(view);
+            cx.notify();
+        }
+    }
+
     fn spawn_external_agent_login(
+        &mut self,
         login: task::SpawnInTerminal,
-        workspace: Entity<Workspace>,
-        project: Entity<Project>,
         method: acp_v2::AuthMethodId,
         previous_attempt: bool,
         window: &mut Window,
-        cx: &mut App,
+        cx: &mut Context<Self>,
     ) -> Task<Result<()>> {
-        let Some(terminal_panel) = workspace.read(cx).panel::<TerminalPanel>(cx) else {
-            return Task::ready(Err(anyhow!("Terminal panel is unavailable")));
-        };
-
-        window.spawn(cx, async move |cx| {
+        let project = self.project.clone();
+        cx.spawn_in(window, async move |this, cx| {
             let mut task = project
                 .update(cx, |project, cx| {
                     project.agent_server_store().update(cx, |store, cx| {
@@ -2761,11 +2770,12 @@ impl ConversationView {
                 title_override: None,
             };
 
-            let terminal = terminal_panel
-                .update_in(cx, |terminal_panel, window, cx| {
-                    terminal_panel.spawn_task(&task, window, cx)
-                })?
+            let terminal = project
+                .update(cx, |project, cx| project.spawn_task(&task, cx))
                 .await?;
+            this.update_in(cx, |this, window, cx| {
+                this.show_login_terminal(terminal.clone(), window, cx)
+            })?;
 
             let success_patterns = match method.0.as_ref() {
                 "claude-login" | GEMINI_TERMINAL_AUTH_METHOD_ID => vec![
@@ -2777,7 +2787,7 @@ impl ConversationView {
             if success_patterns.is_empty() {
                 // No success patterns specified: wait for the process to exit and check exit code
                 let exit_status = terminal
-                    .read_with(cx, |terminal, cx| terminal.wait_for_completed_task(cx))?
+                    .read_with(cx, |terminal, cx| terminal.wait_for_completed_task(cx))
                     .await;
 
                 match exit_status {
@@ -2791,7 +2801,7 @@ impl ConversationView {
             } else {
                 // Look for specific output patterns to detect successful login
                 let mut exit_status = terminal
-                    .read_with(cx, |terminal, cx| terminal.wait_for_completed_task(cx))?
+                    .read_with(cx, |terminal, cx| terminal.wait_for_completed_task(cx))
                     .fuse();
 
                 let logged_in = cx
@@ -2801,7 +2811,7 @@ impl ConversationView {
                             loop {
                                 cx.background_executor().timer(Duration::from_secs(1)).await;
                                 let content =
-                                    terminal.update(cx, |terminal, _cx| terminal.get_content())?;
+                                    terminal.update(cx, |terminal, _cx| terminal.get_content());
                                 if success_patterns
                                     .iter()
                                     .any(|pattern| content.contains(pattern))
@@ -2825,24 +2835,16 @@ impl ConversationView {
                             && project.read_with(cx, |project, _| project.is_via_remote_server())
                             && method.0.as_ref() == GEMINI_TERMINAL_AUTH_METHOD_ID
                         {
-                            return cx
-                                .update(|window, cx| {
-                                    Self::spawn_external_agent_login(
-                                        login,
-                                        workspace,
-                                        project.clone(),
-                                        method,
-                                        true,
-                                        window,
-                                        cx,
-                                    )
+                            return this
+                                .update_in(cx, |this, window, cx| {
+                                    this.spawn_external_agent_login(login, method, true, window, cx)
                                 })?
                                 .await;
                         }
                         return Err(anyhow!("exited before logging in"));
                     }
                 }
-                terminal.update(cx, |terminal, _| terminal.kill_active_task())?;
+                terminal.update(cx, |terminal, _| terminal.kill_active_task());
                 Ok(())
             }
         })
@@ -3873,6 +3875,7 @@ impl ConversationView {
                             connected.auth_state = AuthState::Unauthenticated {
                                 description: None,
                                 pending_auth_method: None,
+                                login_terminal: None,
                             };
                             cx.emit(StateChange);
                             if let Some(view) = connected.active_view()
@@ -4022,12 +4025,18 @@ impl Render for ConversationView {
                     AuthState::Unauthenticated {
                         description,
                         pending_auth_method,
+                        login_terminal,
                     },
                 ..
             }) => v_flex()
                 .flex_1()
                 .size_full()
                 .justify_end()
+                .children(
+                    login_terminal
+                        .clone()
+                        .map(|terminal| div().flex_1().min_h_0().child(terminal)),
+                )
                 .child(self.render_auth_required_state(
                     connection,
                     description.as_ref(),
@@ -6757,6 +6766,7 @@ pub(crate) mod tests {
                         &view.as_connected().expect("connection").auth_state,
                         AuthState::Unauthenticated {
                             pending_auth_method: None,
+                            login_terminal: None,
                             description: Some(_),
                             ..
                         }
@@ -9428,6 +9438,18 @@ pub(crate) mod tests {
         });
     }
 
+    pub(crate) fn buffer_selection(
+        project: &Entity<Project>,
+        text: &str,
+        cx: &mut App,
+    ) -> AgentContextSelection {
+        let buffer = project.update(cx, |project, cx| {
+            project.create_local_buffer(text, None, false, cx)
+        });
+        let range = buffer.read(cx).anchor_before(0)..buffer.read(cx).anchor_after(text.len());
+        vec![(buffer, range)]
+    }
+
     #[gpui::test]
     async fn test_pending_selections_survive_connection_retry(cx: &mut TestAppContext) {
         init_test(cx);
@@ -9439,18 +9461,12 @@ pub(crate) mod tests {
         conversation_view.update_in(cx, |view, window, cx| {
             assert!(matches!(view.server_state, ServerState::LoadError { .. }));
             assert!(!view.has_pending_selections());
-            view.insert_selection(
-                AgentContextSelection::Terminal(vec!["first selection".into()]),
-                window,
-                cx,
-            );
+            let selection = buffer_selection(&view.project, "first selection", cx);
+            view.insert_selection(selection, window, cx);
             view.retry_connection(window, cx);
             assert!(matches!(view.server_state, ServerState::Loading { .. }));
-            view.insert_selection(
-                AgentContextSelection::Terminal(vec!["second selection".into()]),
-                window,
-                cx,
-            );
+            let selection = buffer_selection(&view.project, "second selection", cx);
+            view.insert_selection(selection, window, cx);
         });
         cx.run_until_parked();
 
@@ -9735,6 +9751,7 @@ pub(crate) mod tests {
             let AuthState::Unauthenticated {
                 description,
                 pending_auth_method,
+                login_terminal: _,
             } = &connected.auth_state
             else {
                 panic!("Auth state should be Unauthenticated");
@@ -9774,16 +9791,8 @@ pub(crate) mod tests {
         let selection_text = "selected before authentication";
         conversation_view.update_in(cx, |view, window, cx| {
             assert!(!view.has_pending_selections());
-            let buffer = view.project.update(cx, |project, cx| {
-                project.create_local_buffer(selection_text, None, false, cx)
-            });
-            let range = buffer.read(cx).anchor_before(0)
-                ..buffer.read(cx).anchor_after(selection_text.len());
-            view.insert_selection(
-                AgentContextSelection::Editor(vec![(buffer, range)]),
-                window,
-                cx,
-            );
+            let selection = buffer_selection(&view.project, selection_text, cx);
+            view.insert_selection(selection, window, cx);
         });
         cx.run_until_parked();
         conversation_view.read_with(cx, |view, _cx| {
@@ -9805,6 +9814,7 @@ pub(crate) mod tests {
                         .auth_state,
                     AuthState::Unauthenticated {
                         pending_auth_method: None,
+                        login_terminal: None,
                         ..
                     }
                 ));
@@ -9972,6 +9982,7 @@ pub(crate) mod tests {
                         .auth_state,
                     AuthState::Unauthenticated {
                         pending_auth_method: None,
+                        login_terminal: None,
                         ..
                     }
                 ));
@@ -17371,8 +17382,7 @@ pub(crate) mod tests {
             let workspace = workspace.upgrade().unwrap();
             let selection = workspace
                 .update(cx, |workspace, cx| {
-                    AgentContextSource::from_active(workspace, cx)?
-                        .read_selection(workspace, false, cx)
+                    AgentContextSource::from_active(workspace, cx)?.read_selection(false, cx)
                 })
                 .unwrap();
             view.insert_selection(selection, window, cx);
@@ -17441,8 +17451,7 @@ pub(crate) mod tests {
             let workspace = view.workspace.upgrade().unwrap();
             let selection = workspace
                 .update(cx, |workspace, cx| {
-                    AgentContextSource::from_active(workspace, cx)?
-                        .read_selection(workspace, false, cx)
+                    AgentContextSource::from_active(workspace, cx)?.read_selection(false, cx)
                 })
                 .unwrap();
             view.insert_selection(selection, window, cx);
@@ -17621,7 +17630,6 @@ pub(crate) mod tests {
                     Default::default(),
                     terminal::terminal_settings::AlternateScroll::On,
                     None,
-                    0,
                     cx.background_executor(),
                     util::paths::PathStyle::local(),
                 )
@@ -17757,7 +17765,6 @@ pub(crate) mod tests {
                 Default::default(),
                 terminal::terminal_settings::AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 util::paths::PathStyle::local(),
             )
@@ -17889,7 +17896,6 @@ pub(crate) mod tests {
                 Default::default(),
                 terminal::terminal_settings::AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 util::paths::PathStyle::local(),
             )

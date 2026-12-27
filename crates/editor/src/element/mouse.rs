@@ -197,22 +197,14 @@ impl EditorElement {
             )?;
 
             let mouse_context_menu = editor.mouse_context_menu.as_ref()?;
-            let (source_display_point, position) = match mouse_context_menu.position {
-                mouse_context_menu::MenuPosition::PinnedToScreen(point) => (None, point),
-                mouse_context_menu::MenuPosition::PinnedToEditor { source, offset } => {
-                    let source_display_point = source.to_display_point(editor_snapshot);
-                    let source_point =
-                        editor.to_pixel_point(source, editor_snapshot, window, cx)?;
-                    let position = content_origin + source_point + offset;
-                    (Some(source_display_point), position)
-                }
-            };
+            let mouse_context_menu::MenuPosition { source, offset } = mouse_context_menu.position;
+            let source_display_point = source.to_display_point(editor_snapshot);
+            let source_point = editor.to_pixel_point(source, editor_snapshot, window, cx)?;
+            let position = content_origin + source_point + offset;
 
-            let source_included = source_display_point.is_none_or(|source_display_point| {
-                visible_range
-                    .to_inclusive()
-                    .contains(&source_display_point.row())
-            });
+            let source_included = visible_range
+                .to_inclusive()
+                .contains(&source_display_point.row());
             let position_included =
                 visible_start_point.y <= position.y && position.y <= visible_end_point.y;
             if !source_included && !position_included {

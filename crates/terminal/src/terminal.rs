@@ -27,13 +27,12 @@ use futures::StreamExt;
 use pty_info::{ProcessIdGetter, PtyProcessInfo};
 use serde::{Deserialize, Serialize};
 use settings::Settings;
-use task::{HideStrategy, Shell, ShellKind, SpawnInTerminal};
+use task::{Shell, ShellKind, SpawnInTerminal};
 use terminal_settings::{AlternateScroll, CursorShape as SettingsCursorShape, TerminalSettings};
 use theme::{ActiveTheme, Theme};
 use util::{ResultExt as _, paths::PathStyle, truncate_and_trailoff};
 
 #[cfg(unix)]
-use std::os::unix::process::ExitStatusExt;
 use std::{
     any::Any,
     borrow::Cow,
@@ -64,15 +63,14 @@ use crate::alacritty::current_child_signal_mask;
 use crate::alacritty::{
     AlacrittyCell, AlacrittyGridIterator, AlacrittyHyperlink, AlacrittySearch, AlacrittyTerm,
     AlacrittyTermConfig, AlacrittyTermLock, HyperlinkMatch, OutputParser, PtySender, RegexSearches,
-    append_text_to_term, apply_config, clear_saved_screen, content_text, cursor_blinking,
-    cursor_line, display_offset, display_only_term_config, find_from_terminal_point,
-    full_content_range, history_size, last_non_empty_lines, make_content, new_term, open_pty,
-    palette_color, pty_options, pty_term_config, renderable_cells, resize, screen_lines,
-    scroll_display, scroll_to_point, search_matches, selection_text, set_default_cursor_style,
-    set_selection as set_term_selection, shrink_to_used, spawn_event_loop,
-    toggle_vi_mode as toggle_term_vi_mode, total_lines, update_selection as update_term_selection,
-    update_selection_to_vi_cursor, update_vi_cursor_for_scroll, used_lines, vi_goto_point,
-    vi_motion,
+    apply_config, clear_saved_screen, content_text, cursor_blinking, cursor_line, display_offset,
+    display_only_term_config, find_from_terminal_point, full_content_range, history_size,
+    last_non_empty_lines, make_content, new_term, open_pty, palette_color, pty_options,
+    pty_term_config, renderable_cells, resize, screen_lines, scroll_display, scroll_to_point,
+    search_matches, selection_text, set_default_cursor_style, set_selection as set_term_selection,
+    shrink_to_used, spawn_event_loop, toggle_vi_mode as toggle_term_vi_mode, total_lines,
+    update_selection as update_term_selection, update_selection_to_vi_cursor,
+    update_vi_cursor_for_scroll, used_lines, vi_goto_point, vi_motion,
 };
 use crate::mappings::colors::to_vte_rgb;
 use crate::mappings::keys::to_esc_str;
@@ -981,7 +979,6 @@ impl TerminalBuilder {
         cursor_shape: SettingsCursorShape,
         alternate_scroll: AlternateScroll,
         max_scroll_history_lines: Option<usize>,
-        window_id: u64,
         background_executor: &BackgroundExecutor,
         path_style: PathStyle,
     ) -> TerminalBuilder {
@@ -989,7 +986,6 @@ impl TerminalBuilder {
             cursor_shape,
             alternate_scroll,
             max_scroll_history_lines,
-            window_id,
             background_executor,
             path_style,
             TerminalBounds::default(),
@@ -1000,7 +996,6 @@ impl TerminalBuilder {
         cursor_shape: SettingsCursorShape,
         alternate_scroll: AlternateScroll,
         max_scroll_history_lines: Option<usize>,
-        window_id: u64,
         background_executor: &BackgroundExecutor,
         path_style: PathStyle,
         terminal_bounds: TerminalBounds,
@@ -1054,16 +1049,11 @@ impl TerminalBuilder {
             mouse_down_hyperlink: None,
             #[cfg(windows)]
             shell_program: None,
-            activation_script: Vec::new(),
-            template: CopyTemplate {
+            launch_options: LaunchOptions {
                 shell: Shell::System,
-                env: HashMap::default(),
-                cursor_shape,
                 alternate_scroll,
-                max_scroll_history_lines,
                 path_hyperlink_regexes: Vec::default(),
                 path_hyperlink_timeout: Duration::ZERO,
-                window_id,
             },
             child_exited: None,
             exit_guard: None,
@@ -1345,16 +1335,11 @@ impl TerminalBuilder {
                 mouse_down_hyperlink: None,
                 #[cfg(windows)]
                 shell_program,
-                activation_script: activation_script.clone(),
-                template: CopyTemplate {
+                launch_options: LaunchOptions {
                     shell,
-                    env,
-                    cursor_shape,
                     alternate_scroll,
-                    max_scroll_history_lines,
                     path_hyperlink_regexes,
                     path_hyperlink_timeout,
-                    window_id,
                 },
                 child_exited: None,
                 exit_guard: None,
@@ -1552,8 +1537,7 @@ pub struct Terminal {
     mouse_down_hyperlink: Option<HyperlinkMatch>,
     #[cfg(windows)]
     shell_program: Option<String>,
-    template: CopyTemplate,
-    activation_script: Vec<String>,
+    launch_options: LaunchOptions,
     child_exited: Option<ExitStatus>,
     exit_guard: Option<Box<dyn Any + Send>>,
     keyboard_input_sent: bool,
@@ -1579,15 +1563,11 @@ struct CwdHistoryEntry {
     working_directory: PathBuf,
 }
 
-struct CopyTemplate {
+struct LaunchOptions {
     shell: Shell,
-    env: HashMap<String, String>,
-    cursor_shape: SettingsCursorShape,
     alternate_scroll: AlternateScroll,
-    max_scroll_history_lines: Option<usize>,
     path_hyperlink_regexes: Vec<String>,
     path_hyperlink_timeout: Duration,
-    window_id: u64,
 }
 
 /// Runtime state for a task-backed terminal.
@@ -2024,7 +2004,7 @@ impl Terminal {
             &self.term_config,
             bounds,
             events_tx.clone(),
-            self.template.alternate_scroll,
+            self.launch_options.alternate_scroll,
             generation,
         );
         self.output_generation = generation;
@@ -2045,8 +2025,8 @@ impl Terminal {
         self.next_link_id = 0;
         self.selection_phase = SelectionPhase::Ended;
         self.hyperlink_regex_searches = RegexSearches::new(
-            &self.template.path_hyperlink_regexes,
-            self.template.path_hyperlink_timeout,
+            &self.launch_options.path_hyperlink_regexes,
+            self.launch_options.path_hyperlink_timeout,
         );
         self.vi_mode_enabled = false;
         self.last_hyperlink_search_position = None;
@@ -2250,7 +2230,10 @@ impl Terminal {
         self.init_command_startup_marker = Some(init_command_startup_marker(marker_id));
         self.init_command_startup_tx = Some(startup_tx);
 
-        let shell_kind = self.template.shell.shell_kind(self.path_style.is_windows());
+        let shell_kind = self
+            .launch_options
+            .shell
+            .shell_kind(self.path_style.is_windows());
         let mut input = init_command_startup_marker_command(shell_kind, marker_id).into_bytes();
         input.push(b'\x0d');
         self.write_to_pty(input);
@@ -3260,144 +3243,11 @@ impl Terminal {
                 task.status.register_terminal_exit();
             }
         };
-
-        let (finished_successfully, task_line, command_line) = task_summary(task, exit_status);
-        let mut lines_to_show = Vec::new();
-        if task.spawned_task.show_summary {
-            lines_to_show.push(task_line.as_str());
-        }
-        if task.spawned_task.show_command {
-            lines_to_show.push(command_line.as_str());
-        }
-        let hide = task.spawned_task.hide;
-
-        if !lines_to_show.is_empty() {
-            // SAFETY: the invocation happens on non `TaskStatus::Running` tasks, once,
-            // after either `AlacTermEvent::Exit` or `AlacTermEvent::ChildExit` events that are spawned
-            // when CodeCraft task finishes and no more output is made.
-            // After the task summary is output once, no more text is appended to the terminal.
-            unsafe { append_text_to_term(&mut self.term.lock(), &lines_to_show) };
-        }
-
-        match hide {
-            HideStrategy::Never => {}
-            HideStrategy::Always => {
-                cx.emit(Event::CloseTerminal);
-            }
-            HideStrategy::OnSuccess => {
-                if finished_successfully {
-                    cx.emit(Event::CloseTerminal);
-                }
-            }
-        }
     }
 
     pub fn vi_mode_enabled(&self) -> bool {
         self.vi_mode_enabled
     }
-
-    pub fn clone_builder(&self, cx: &App, cwd: Option<PathBuf>) -> Task<Result<TerminalBuilder>> {
-        let working_directory = self.working_directory().or_else(|| cwd);
-        self.clone_template().build(
-            working_directory,
-            self.template.shell.clone(),
-            self.template.env.clone(),
-            cx,
-        )
-    }
-
-    pub fn clone_template(&self) -> TerminalCloneTemplate {
-        TerminalCloneTemplate {
-            cursor_shape: self.template.cursor_shape,
-            alternate_scroll: self.template.alternate_scroll,
-            max_scroll_history_lines: self.template.max_scroll_history_lines,
-            path_hyperlink_regexes: self.template.path_hyperlink_regexes.clone(),
-            path_hyperlink_timeout: self.template.path_hyperlink_timeout,
-            is_remote_terminal: self.is_remote_terminal,
-            window_id: self.template.window_id,
-            activation_script: self.activation_script.clone(),
-            path_style: self.path_style,
-        }
-    }
-}
-
-pub struct TerminalCloneTemplate {
-    cursor_shape: SettingsCursorShape,
-    alternate_scroll: AlternateScroll,
-    max_scroll_history_lines: Option<usize>,
-    path_hyperlink_regexes: Vec<String>,
-    path_hyperlink_timeout: Duration,
-    is_remote_terminal: bool,
-    window_id: u64,
-    activation_script: Vec<String>,
-    path_style: PathStyle,
-}
-
-impl TerminalCloneTemplate {
-    pub fn build(
-        self,
-        working_directory: Option<PathBuf>,
-        shell: Shell,
-        env: HashMap<String, String>,
-        cx: &App,
-    ) -> Task<Result<TerminalBuilder>> {
-        TerminalBuilder::new(
-            working_directory,
-            TerminalMode::interactive(),
-            shell,
-            env,
-            self.cursor_shape,
-            self.alternate_scroll,
-            self.max_scroll_history_lines,
-            self.path_hyperlink_regexes,
-            self.path_hyperlink_timeout,
-            self.is_remote_terminal,
-            self.window_id,
-            cx,
-            self.activation_script,
-            self.path_style,
-        )
-    }
-}
-
-const TASK_DELIMITER: &str = "⏵ ";
-fn task_summary(task: &TaskState, exit_status: Option<ExitStatus>) -> (bool, String, String) {
-    let escaped_full_label = task
-        .spawned_task
-        .full_label
-        .replace("\r\n", "\r")
-        .replace('\n', "\r");
-    let task_label = |suffix: &str| format!("{TASK_DELIMITER}Task `{escaped_full_label}` {suffix}");
-    let (success, task_line) = match exit_status {
-        Some(status) => {
-            let code = status.code();
-            #[cfg(unix)]
-            let signal = status.signal();
-            #[cfg(not(unix))]
-            let signal: Option<i32> = None;
-
-            match (code, signal) {
-                (Some(0), _) => (true, task_label("finished successfully")),
-                (Some(code), _) => (
-                    false,
-                    task_label(&format!("finished with exit code: {code}")),
-                ),
-                (None, Some(signal)) => (
-                    false,
-                    task_label(&format!("terminated by signal: {signal}")),
-                ),
-                (None, None) => (false, task_label("finished")),
-            }
-        }
-        None => (false, task_label("finished")),
-    };
-    let escaped_command_label = task
-        .spawned_task
-        .command_label
-        .replace("\r\n", "\r")
-        .replace('\n', "\r");
-    let command_line = format!("{TASK_DELIMITER}Command: {escaped_command_label}");
-    (success, task_line, command_line)
 }
 
 /// Converts bare LFs into CRLFs so output captured from a pipe (rather than a
@@ -3699,7 +3549,6 @@ mod tests {
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -3889,7 +3738,6 @@ mod tests {
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -3932,12 +3780,11 @@ mod tests {
         cx.executor().allow_parking();
 
         let window = cx.add_empty_window();
-        let builder = window.update(|window, cx| {
+        let builder = window.update(|_window, cx| {
             TerminalBuilder::new_display_only(
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                window.window_handle().window_id().as_u64(),
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -4560,7 +4407,6 @@ mod tests {
                 SettingsCursorShape::Block,
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -4642,7 +4488,6 @@ mod tests {
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -4682,7 +4527,6 @@ mod tests {
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -4711,7 +4555,6 @@ mod tests {
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -4751,7 +4594,6 @@ mod tests {
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -4773,7 +4615,6 @@ mod tests {
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -4820,7 +4661,6 @@ mod tests {
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -4861,7 +4701,6 @@ mod tests {
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -4902,7 +4741,6 @@ mod tests {
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -4935,7 +4773,6 @@ mod tests {
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
                 bounds,
@@ -5142,7 +4979,6 @@ mod tests {
                 SettingsCursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -6284,7 +6120,6 @@ mod tests {
             SettingsCursorShape::default(),
             AlternateScroll::On,
             None,
-            0,
             &executor,
             PathStyle::local(),
         )

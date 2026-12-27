@@ -1966,12 +1966,6 @@ impl Project {
     }
 
     #[inline]
-    pub fn worktree_root_names<'a>(&'a self, cx: &'a App) -> impl Iterator<Item = &'a str> {
-        self.visible_worktrees(cx)
-            .map(|tree| tree.read(cx).root_name().as_unix_str())
-    }
-
-    #[inline]
     pub fn worktree_for_id(&self, id: WorktreeId, cx: &App) -> Option<Entity<Worktree>> {
         self.worktree_store.read(cx).worktree_for_id(id, cx)
     }
@@ -2186,16 +2180,6 @@ impl Project {
     }
 
     #[inline]
-    pub fn trash_file(
-        &mut self,
-        path: ProjectPath,
-        cx: &mut Context<Self>,
-    ) -> Option<Task<Result<TrashId>>> {
-        let entry = self.entry_for_path(&path, cx)?;
-        self.trash_entry(entry.id, cx)
-    }
-
-    #[inline]
     pub fn delete_file(
         &mut self,
         path: ProjectPath,
@@ -2328,12 +2312,6 @@ impl Project {
             self.remote_connection_options(cx),
             Some(RemoteConnectionOptions::Wsl(_))
         )
-    }
-
-    pub fn disable_worktree_scanner(&mut self, cx: &mut Context<Self>) {
-        self.worktree_store.update(cx, |worktree_store, _cx| {
-            worktree_store.disable_scanner();
-        });
     }
 
     #[inline]

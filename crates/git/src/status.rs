@@ -62,22 +62,6 @@ pub enum StageStatus {
 }
 
 impl StageStatus {
-    pub const fn is_fully_staged(&self) -> bool {
-        matches!(self, StageStatus::Staged)
-    }
-
-    pub const fn is_fully_unstaged(&self) -> bool {
-        matches!(self, StageStatus::Unstaged)
-    }
-
-    pub const fn has_staged(&self) -> bool {
-        matches!(self, StageStatus::Staged | StageStatus::PartiallyStaged)
-    }
-
-    pub const fn has_unstaged(&self) -> bool {
-        matches!(self, StageStatus::Unstaged | StageStatus::PartiallyStaged)
-    }
-
     pub const fn as_bool(self) -> Option<bool> {
         match self {
             StageStatus::Staged => Some(true),

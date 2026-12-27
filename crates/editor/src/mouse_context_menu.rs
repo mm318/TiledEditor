@@ -15,19 +15,13 @@ use gpui::{Context, DismissEvent, Entity, Focusable as _, Pixels, Point, Subscri
 use project::DisableAiSettings;
 use std::ops::Range;
 use text::PointUtf16;
-use workspace::OpenInTerminal;
 
+/// The context menu follows the position it is associated with when the editor is scrolled.
+/// It disappears when the position is no longer visible.
 #[derive(Debug)]
-pub enum MenuPosition {
-    /// When the editor is scrolled, the context menu stays on the exact
-    /// same position on the screen, never disappearing.
-    PinnedToScreen(Point<Pixels>),
-    /// When the editor is scrolled, the context menu follows the position it is associated with.
-    /// Disappears when the position is no longer visible.
-    PinnedToEditor {
-        source: multi_buffer::Anchor,
-        offset: Point<Pixels>,
-    },
+pub struct MenuPosition {
+    pub(crate) source: multi_buffer::Anchor,
+    pub(crate) offset: Point<Pixels>,
 }
 
 pub struct MouseContextMenu {
@@ -62,7 +56,7 @@ impl MouseContextMenu {
                 y: Pixels::ZERO,
             };
         let source_position = editor.to_pixel_point(source, &editor_snapshot, window, cx)?;
-        let menu_position = MenuPosition::PinnedToEditor {
+        let menu_position = MenuPosition {
             source,
             offset: position - (source_position + content_origin),
         };
@@ -299,11 +293,6 @@ pub fn deploy_context_menu(
                     builder.action("Open SVG Preview", Box::new(OpenSvgPreview))
                 })
                 .action_disabled_when(
-                    !has_reveal_target,
-                    "Open in Terminal",
-                    Box::new(OpenInTerminal),
-                )
-                .action_disabled_when(
                     !has_git_repo,
                     "Copy Permalink to Line",
                     Box::new(CopyPermalinkToLine),
@@ -326,7 +315,7 @@ pub fn deploy_context_menu(
         ),
         None => {
             let character_size = editor.character_dimensions(window, cx);
-            let menu_position = MenuPosition::PinnedToEditor {
+            let menu_position = MenuPosition {
                 source: source_anchor,
                 offset: gpui::point(character_size.em_width, character_size.line_height),
             };

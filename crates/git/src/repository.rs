@@ -5,7 +5,7 @@ use collections::HashMap;
 use futures::future::BoxFuture;
 use futures::io::BufWriter;
 use futures::{AsyncWriteExt, FutureExt as _, select_biased};
-use gpui::{AppContext as _, AsyncApp, BackgroundExecutor, SharedString, Task};
+use gpui::{AsyncApp, BackgroundExecutor, SharedString, Task};
 use smol::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 
 use std::ffi::{OsStr, OsString};
@@ -342,11 +342,7 @@ pub struct CommitDetails {
     pub author_name: SharedString,
 }
 
-impl CommitDetails {
-    pub fn short_sha(&self) -> SharedString {
-        self.sha[..SHORT_SHA_LENGTH].to_string().into()
-    }
-}
+impl CommitDetails {}
 
 pub fn is_binary_content(content: &[u8]) -> bool {
     let check_len = content.len().min(8000);
@@ -697,54 +693,6 @@ impl RealGitRepository {
             })
             .boxed()
     }
-}
-
-#[derive(Debug)]
-pub struct GitCommitter {
-    pub name: Option<String>,
-    pub email: Option<String>,
-}
-
-pub async fn get_git_committer(cx: &AsyncApp) -> GitCommitter {
-    if cfg!(any(feature = "test-support", test)) {
-        return GitCommitter {
-            name: None,
-            email: None,
-        };
-    }
-
-    let git_binary_path = if cfg!(target_os = "macos")
-        && option_env!("CODECRAFT_BUNDLE").as_deref() == Some("true")
-    {
-        cx.update(|cx| {
-            cx.path_for_auxiliary_executable("git")
-                .context("could not find git binary path")
-                .log_err()
-        })
-    } else {
-        None
-    };
-
-    let git = GitBinary::new(
-        git_binary_path.unwrap_or(PathBuf::from("git")),
-        paths::home_dir().clone(),
-        paths::home_dir().join(".git"),
-        cx.background_executor().clone(),
-        true,
-    );
-
-    cx.background_spawn(async move {
-        let name = git
-            .run(&["config", "--global", "user.name"])
-            .await
-            .log_err();
-        let email = git
-            .run(&["config", "--global", "user.email"])
-            .await
-            .log_err();
-        GitCommitter { name, email }
-    })
-    .await
 }
 
 fn parse_remote_urls(stdout: &str) -> HashMap<String, String> {

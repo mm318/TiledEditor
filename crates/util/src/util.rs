@@ -40,7 +40,6 @@ use std::{
     cmp::{self, Ordering},
     ops::{Range, RangeInclusive},
 };
-use unicase::UniCase;
 
 pub use gpui_util::*;
 pub use path::PathExt;
@@ -920,49 +919,6 @@ impl<T: Ord + Clone> RangeExt<T> for RangeInclusive<T> {
     }
 }
 
-/// A way to sort strings with starting numbers numerically first, falling back to alphanumeric one,
-/// case-insensitive.
-///
-/// This is useful for turning regular alphanumerically sorted sequences as `1-abc, 10, 11-def, .., 2, 21-abc`
-/// into `1-abc, 2, 10, 11-def, .., 21-abc`
-#[derive(Debug, PartialEq, Eq)]
-pub struct NumericPrefixWithSuffix<'a>(Option<u64>, &'a str);
-
-impl<'a> NumericPrefixWithSuffix<'a> {
-    pub fn from_numeric_prefixed_str(str: &'a str) -> Self {
-        let i = str.chars().take_while(|c| c.is_ascii_digit()).count();
-        let (prefix, remainder) = str.split_at(i);
-
-        let prefix = prefix.parse().ok();
-        Self(prefix, remainder)
-    }
-}
-
-/// When dealing with equality, we need to consider the case of the strings to achieve strict equality
-/// to handle cases like "a" < "A" instead of "a" == "A".
-impl Ord for NumericPrefixWithSuffix<'_> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        match (self.0, other.0) {
-            (None, None) => UniCase::new(self.1)
-                .cmp(&UniCase::new(other.1))
-                .then_with(|| self.1.cmp(other.1).reverse()),
-            (None, Some(_)) => Ordering::Greater,
-            (Some(_), None) => Ordering::Less,
-            (Some(a), Some(b)) => a.cmp(&b).then_with(|| {
-                UniCase::new(self.1)
-                    .cmp(&UniCase::new(other.1))
-                    .then_with(|| self.1.cmp(other.1).reverse())
-            }),
-        }
-    }
-}
-
-impl PartialOrd for NumericPrefixWithSuffix<'_> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
 fn emoji_regex() -> &'static Regex {
     static EMOJI_REGEX: LazyLock<Regex> =
         LazyLock::new(|| Regex::new("(\\p{Emoji}|\u{200D})").unwrap());
@@ -1175,72 +1131,6 @@ mod tests {
         assert_eq!(truncate_and_remove_front("èèèèèè", 7), "èèèèèè");
         assert_eq!(truncate_and_remove_front("èèèèèè", 6), "èèèèèè");
         assert_eq!(truncate_and_remove_front("èèèèèè", 5), "…èèèèè");
-    }
-
-    #[test]
-    fn test_numeric_prefix_str_method() {
-        let target = "1a";
-        assert_eq!(
-            NumericPrefixWithSuffix::from_numeric_prefixed_str(target),
-            NumericPrefixWithSuffix(Some(1), "a")
-        );
-
-        let target = "12ab";
-        assert_eq!(
-            NumericPrefixWithSuffix::from_numeric_prefixed_str(target),
-            NumericPrefixWithSuffix(Some(12), "ab")
-        );
-
-        let target = "12_ab";
-        assert_eq!(
-            NumericPrefixWithSuffix::from_numeric_prefixed_str(target),
-            NumericPrefixWithSuffix(Some(12), "_ab")
-        );
-
-        let target = "1_2ab";
-        assert_eq!(
-            NumericPrefixWithSuffix::from_numeric_prefixed_str(target),
-            NumericPrefixWithSuffix(Some(1), "_2ab")
-        );
-
-        let target = "1.2";
-        assert_eq!(
-            NumericPrefixWithSuffix::from_numeric_prefixed_str(target),
-            NumericPrefixWithSuffix(Some(1), ".2")
-        );
-
-        let target = "1.2_a";
-        assert_eq!(
-            NumericPrefixWithSuffix::from_numeric_prefixed_str(target),
-            NumericPrefixWithSuffix(Some(1), ".2_a")
-        );
-
-        let target = "12.2_a";
-        assert_eq!(
-            NumericPrefixWithSuffix::from_numeric_prefixed_str(target),
-            NumericPrefixWithSuffix(Some(12), ".2_a")
-        );
-
-        let target = "12a.2_a";
-        assert_eq!(
-            NumericPrefixWithSuffix::from_numeric_prefixed_str(target),
-            NumericPrefixWithSuffix(Some(12), "a.2_a")
-        );
-    }
-
-    #[test]
-    fn test_numeric_prefix_with_suffix() {
-        let mut sorted = vec!["1-abc", "10", "11def", "2", "21-abc"];
-        sorted.sort_by_key(|s| NumericPrefixWithSuffix::from_numeric_prefixed_str(s));
-        assert_eq!(sorted, ["1-abc", "2", "10", "11def", "21-abc"]);
-
-        for numeric_prefix_less in ["numeric_prefix_less", "aaa", "~™£"] {
-            assert_eq!(
-                NumericPrefixWithSuffix::from_numeric_prefixed_str(numeric_prefix_less),
-                NumericPrefixWithSuffix(None, numeric_prefix_less),
-                "String without numeric prefix `{numeric_prefix_less}` should not be converted into NumericPrefixWithSuffix"
-            )
-        }
     }
 
     #[test]

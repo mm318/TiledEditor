@@ -1734,20 +1734,6 @@
     //         }
     //     }
     "shell": "system",
-    // Where to dock terminals panel. Can be `left`, `right`, `bottom`.
-    "dock": "bottom",
-    // Whether the terminal panel should open on startup.
-    //
-    // Default: false
-    "starts_open": false,
-    // Whether the terminal panel should use flexible (proportional) sizing.
-    //
-    // Default: true
-    "flexible": true,
-    // Default width when the terminal is docked to the left or right.
-    "default_width": 640,
-    // Default height when the terminal is docked to the bottom.
-    "default_height": 320,
     // What working directory to use when launching the terminal.
     // May take 5 values:
     // 1. Use the current file's directory, falling back to the project
@@ -1820,8 +1806,6 @@
     // instead, and hyperlinks can still be opened with shift-cmd-click
     // (shift-ctrl-click).
     "open_links_in_mouse_mode": true,
-    // Whether to show the terminal button in the status bar
-    "button": true,
     // Any key-value pairs added to this list will be added to the terminal's
     // environment. Use `:` to separate multiple values.
     "env": {
@@ -1855,14 +1839,6 @@
         // Default: "auto"
         "conda_manager": "auto",
       },
-    },
-    "toolbar": {
-      // Whether to display the terminal title in its toolbar's breadcrumbs.
-      // Only shown if the terminal title is not empty.
-      //
-      // The shell running in the terminal needs to be configured to emit the title.
-      // Example: `echo -e "\e]2;New Title\007";`
-      "breadcrumbs": false,
     },
     // Scrollbar-related settings
     "scrollbar": {
@@ -1971,8 +1947,6 @@
     // Timeout for hover and Cmd-click path hyperlink discovery in milliseconds. Specifying a
     // timeout of `0` will disable path hyperlinking in terminal.
     "path_hyperlink_timeout_ms": 1,
-    // Whether to show a badge on the terminal panel icon with the count of open terminals.
-    "show_count_badge": false,
     // Whether to invoke the OS-specific alert sound when the terminal bell (BEL character) is printed.
     "bell": "off",
   },

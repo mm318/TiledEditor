@@ -90,7 +90,6 @@ pub fn init(cx: &mut App) -> Arc<AgentCliAppState> {
     language_model::init(cx);
     language_models::init(client.clone(), cx);
     languages::init(languages.clone(), fs.clone(), managed_resources.clone(), cx);
-    terminal_view::init(cx);
 
     // The eval CLI runs headless with no controlling TTY, so PTY allocation and
     // acquiring a controlling terminal fail with `ENOTTY`. Tell the agent to run

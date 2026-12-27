@@ -12,7 +12,7 @@ use language_model::DisabledReason;
 use project::{AgentId, Project};
 use serde::{Deserialize, Serialize};
 use std::{any::Any, error::Error, fmt, path::PathBuf, rc::Rc};
-use task::{HideStrategy, SpawnInTerminal, TaskId};
+use task::{SpawnInTerminal, TaskId};
 use ui::{App, IconName};
 use util::path_list::PathList;
 use uuid::Uuid;
@@ -89,9 +89,6 @@ pub fn build_terminal_auth_task(
         args,
         command_label: label,
         env,
-        use_new_terminal: true,
-        allow_concurrent_runs: true,
-        hide: HideStrategy::Always,
         ..Default::default()
     }
 }

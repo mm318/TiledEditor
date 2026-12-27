@@ -2196,10 +2196,6 @@ impl MultiBuffer {
         self.buffers.values().for_each(|state| f(&state.buffer))
     }
 
-    pub fn explicit_title(&self) -> Option<&str> {
-        self.title.as_deref()
-    }
-
     /// The title used for buffers not backed by a file and with no title of their own.
     pub const DEFAULT_TITLE: &str = "untitled";
 
@@ -4624,21 +4620,6 @@ impl MultiBufferSnapshot {
         indent
     }
 
-    pub fn is_line_whitespace_upto<T>(&self, position: T) -> bool
-    where
-        T: ToOffset,
-    {
-        for char in self.reversed_chars_at(position) {
-            if !char.is_whitespace() {
-                return false;
-            }
-            if char == '\n' {
-                return true;
-            }
-        }
-        true
-    }
-
     pub fn prev_non_blank_row(&self, mut row: MultiBufferRow) -> Option<MultiBufferRow> {
         while row.0 > 0 {
             row.0 -= 1;
@@ -6712,11 +6693,6 @@ impl MultiBufferSnapshot {
 
     fn diff_state(&self, buffer_id: BufferId) -> Option<&DiffStateSnapshot> {
         find_diff_state(&self.diffs, buffer_id)
-    }
-
-    pub fn total_changed_lines(&self) -> (u32, u32) {
-        let summary = self.diffs.summary();
-        (summary.added_rows, summary.removed_rows)
     }
 
     pub fn all_diff_hunks_expanded(&self) -> bool {

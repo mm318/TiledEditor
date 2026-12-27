@@ -8923,7 +8923,6 @@ impl AcpThread {
             ::terminal::terminal_settings::CursorShape::default(),
             ::terminal::terminal_settings::AlternateScroll::On,
             None,
-            0,
             cx.background_executor(),
             self.project.read(cx).path_style(cx),
         );
@@ -11372,7 +11371,6 @@ mod tests {
                 ::terminal::terminal_settings::CursorShape::default(),
                 ::terminal::terminal_settings::AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             );
@@ -11430,7 +11428,6 @@ mod tests {
                 ::terminal::terminal_settings::CursorShape::default(),
                 ::terminal::terminal_settings::AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             );
@@ -11804,7 +11801,6 @@ mod tests {
                     Default::default(),
                     ::terminal::terminal_settings::AlternateScroll::On,
                     None,
-                    0,
                     cx.background_executor(),
                     PathStyle::local(),
                 )
@@ -12108,7 +12104,6 @@ mod tests {
                 ::terminal::terminal_settings::CursorShape::default(),
                 ::terminal::terminal_settings::AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -12233,7 +12228,6 @@ mod tests {
                 ::terminal::terminal_settings::CursorShape::default(),
                 ::terminal::terminal_settings::AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             );
@@ -19904,7 +19898,6 @@ mod tests {
                 ::terminal::terminal_settings::CursorShape::default(),
                 ::terminal::terminal_settings::AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -22670,7 +22663,6 @@ mod tests {
                 ::terminal::terminal_settings::CursorShape::default(),
                 ::terminal::terminal_settings::AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             );
@@ -22716,7 +22708,6 @@ mod tests {
                 ::terminal::terminal_settings::CursorShape::default(),
                 ::terminal::terminal_settings::AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             );
@@ -22776,7 +22767,6 @@ mod tests {
                 ::terminal::terminal_settings::CursorShape::default(),
                 ::terminal::terminal_settings::AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             );

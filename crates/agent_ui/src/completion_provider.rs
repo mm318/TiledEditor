@@ -24,9 +24,6 @@ use project::{
 };
 
 use rope::Point;
-use settings::Settings;
-use terminal::terminal_settings::TerminalSettings;
-use terminal_view::{TerminalView, terminal_panel::TerminalPanel};
 use text::{Anchor, ToOffset as _, ToPoint as _};
 use ui::IconName;
 use ui::prelude::*;
@@ -40,43 +37,20 @@ use crate::AgentPanel;
 use crate::mention_set::MentionSet;
 use crate::message_editor::{MessageEditor, MessageEditorEvent, SharedSessionCapabilities};
 
-#[derive(Clone)]
-pub(crate) enum AgentContextSelection {
-    Editor(Vec<(Entity<Buffer>, Range<text::Anchor>)>),
-    Terminal(Vec<String>),
-}
+pub(crate) type AgentContextSelection = Vec<(Entity<Buffer>, Range<text::Anchor>)>;
 
 #[derive(Clone)]
-pub(crate) enum AgentContextSource {
-    Editor(WeakEntity<Editor>),
-    TerminalView(WeakEntity<TerminalView>),
-    TerminalPanel,
-}
+pub(crate) struct AgentContextSource(WeakEntity<Editor>);
 
 impl AgentContextSource {
     pub(crate) fn read_selection(
         &self,
-        workspace: &Workspace,
         include_current_line: bool,
         cx: &mut App,
     ) -> Option<AgentContextSelection> {
-        match self {
-            Self::Editor(handle) => {
-                let editor = handle.upgrade()?;
-                let ranges = editor_selection_ranges(&editor, include_current_line, cx);
-                (!ranges.is_empty()).then_some(AgentContextSelection::Editor(ranges))
-            }
-            Self::TerminalView(handle) => {
-                let terminal_view = handle.upgrade()?;
-                terminal_view_selection(&terminal_view, cx)
-                    .map(|text| AgentContextSelection::Terminal(vec![text]))
-            }
-            Self::TerminalPanel => {
-                let panel = workspace.panel::<TerminalPanel>(cx)?;
-                let selections = panel.read(cx).terminal_selections(cx);
-                (!selections.is_empty()).then_some(AgentContextSelection::Terminal(selections))
-            }
-        }
+        let editor = self.0.upgrade()?;
+        let ranges = editor_selection_ranges(&editor, include_current_line, cx);
+        (!ranges.is_empty()).then_some(ranges)
     }
 
     pub(crate) fn from_focused(workspace: &Workspace, window: &Window, cx: &App) -> Option<Self> {
@@ -86,56 +60,21 @@ impl AgentContextSource {
             return None;
         }
 
-        if let Some(active_item) = workspace.active_item(cx) {
-            if let Some(editor) = active_item.act_as::<Editor>(cx) {
-                if editor.focus_handle(cx).is_focused(window) {
-                    return Some(Self::Editor(editor.downgrade()));
-                }
-            } else if let Some(terminal_view) = active_item.act_as::<TerminalView>(cx)
-                && terminal_view.focus_handle(cx).is_focused(window)
-            {
-                return Some(Self::TerminalView(terminal_view.downgrade()));
-            }
-        }
-
-        if let Some(panel) = workspace.panel::<TerminalPanel>(cx)
-            && panel.focus_handle(cx).contains_focused(window, cx)
-        {
-            return Some(Self::TerminalPanel);
-        }
-
-        None
+        let editor = workspace.active_item(cx)?.act_as::<Editor>(cx)?;
+        editor
+            .focus_handle(cx)
+            .is_focused(window)
+            .then(|| Self(editor.downgrade()))
     }
 
     pub(crate) fn from_active(workspace: &Workspace, cx: &App) -> Option<Self> {
-        if let Some(active_item) = workspace.active_item(cx) {
-            if let Some(editor) = active_item.act_as::<Editor>(cx) {
-                return Some(Self::Editor(editor.downgrade()));
-            } else if let Some(terminal_view) = active_item.act_as::<TerminalView>(cx) {
-                return Some(Self::TerminalView(terminal_view.downgrade()));
-            }
-        }
-        if terminal_panel_dock_is_open(workspace, cx) {
-            return Some(Self::TerminalPanel);
-        }
-        None
+        let editor = workspace.active_item(cx)?.act_as::<Editor>(cx)?;
+        Some(Self(editor.downgrade()))
     }
 
-    pub(crate) fn exists(&self, workspace: &Workspace, cx: &App) -> bool {
-        match self {
-            Self::Editor(handle) => handle.upgrade().is_some(),
-            Self::TerminalView(handle) => handle.upgrade().is_some(),
-            Self::TerminalPanel => terminal_panel_dock_is_open(workspace, cx),
-        }
+    pub(crate) fn exists(&self) -> bool {
+        self.0.upgrade().is_some()
     }
-}
-
-fn terminal_panel_dock_is_open(workspace: &Workspace, cx: &App) -> bool {
-    if workspace.panel::<TerminalPanel>(cx).is_none() {
-        return false;
-    }
-    let position = TerminalSettings::get_global(cx).dock.into();
-    workspace.dock_at_position(position).read(cx).is_open()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -438,8 +377,7 @@ impl PromptCompletionProvider {
             }),
             PromptContextEntry::Selection => {
                 let selection = workspace.update(cx, |workspace, cx| {
-                    AgentContextSource::from_active(workspace, cx)?
-                        .read_selection(workspace, false, cx)
+                    AgentContextSource::from_active(workspace, cx)?.read_selection(false, cx)
                 })?;
                 Some(MessageEditor::completion_for_selection(
                     message_editor.clone(),
@@ -1225,7 +1163,7 @@ impl PromptCompletionProvider {
 
         let has_active_selection = workspace.update(cx, |workspace, cx| {
             AgentContextSource::from_active(workspace, cx)
-                .and_then(|source| source.read_selection(workspace, false, cx))
+                .and_then(|source| source.read_selection(false, cx))
                 .is_some()
         });
         if has_active_selection {
@@ -2221,16 +2159,6 @@ fn build_code_label_for_path(
     label.build()
 }
 
-fn terminal_view_selection(terminal_view: &Entity<TerminalView>, cx: &App) -> Option<String> {
-    terminal_view
-        .read(cx)
-        .terminal()
-        .read(cx)
-        .selection_text()
-        .filter(|text| !text.is_empty())
-        .map(str::to_owned)
-}
-
 fn editor_selection_ranges(
     editor: &Entity<Editor>,
     include_current_line: bool,
@@ -2941,36 +2869,30 @@ mod tests {
             });
         });
 
-        let source = AgentContextSource::Editor(editor.downgrade());
+        let source = AgentContextSource(editor.downgrade());
 
-        workspace.update(cx, |workspace, cx| {
-            let selection = source
-                .read_selection(workspace, true, cx)
+        workspace.update(cx, |_, cx| {
+            let ranges = source
+                .read_selection(true, cx)
                 .expect("editor source with cursor on a line should yield a selection");
-            assert!(
-                matches!(selection, AgentContextSelection::Editor(_)),
-                "expected Editor variant"
+            assert_eq!(
+                ranges.len(),
+                1,
+                "expected exactly one range for whole-line fallback"
             );
-            if let AgentContextSelection::Editor(ranges) = selection {
-                assert_eq!(
-                    ranges.len(),
-                    1,
-                    "expected exactly one range for whole-line fallback"
-                );
-                let (range_buffer, range) = &ranges[0];
-                let snapshot = range_buffer.read(cx).snapshot();
-                let start_offset = range.start.to_offset(&snapshot);
-                let end_offset = range.end.to_offset(&snapshot);
-                assert_eq!(
-                    &snapshot.text()[start_offset..end_offset],
-                    "def",
-                    "whole-line fallback should capture the current row"
-                );
-            }
+            let (range_buffer, range) = &ranges[0];
+            let snapshot = range_buffer.read(cx).snapshot();
+            let start_offset = range.start.to_offset(&snapshot);
+            let end_offset = range.end.to_offset(&snapshot);
+            assert_eq!(
+                &snapshot.text()[start_offset..end_offset],
+                "def",
+                "whole-line fallback should capture the current row"
+            );
 
             // With include_current_line = false and no non-empty selection, the
             // fallback is suppressed and read_selection should return None.
-            assert!(source.read_selection(workspace, false, cx).is_none());
+            assert!(source.read_selection(false, cx).is_none());
         });
     }
 }

@@ -6755,7 +6755,7 @@ impl ThreadView {
         let available_skills = session_capabilities.completion_skills();
         drop(session_capabilities);
 
-        let has_editor_selection = workspace
+        let has_selection = workspace
             .upgrade()
             .and_then(|ws| {
                 ws.read(cx)
@@ -6767,13 +6767,6 @@ impl ThreadView {
                     editor.has_non_empty_selection(&editor.display_snapshot(cx))
                 })
             });
-
-        let has_terminal_selection = workspace
-            .upgrade()
-            .and_then(|ws| ws.read(cx).panel::<TerminalPanel>(cx))
-            .is_some_and(|panel| !panel.read(cx).terminal_selections(cx).is_empty());
-
-        let has_selection = has_editor_selection || has_terminal_selection;
 
         ContextMenu::build(window, cx, move |menu, _window, _cx| {
             menu.key_context("AddContextMenu")
@@ -9328,14 +9321,7 @@ impl ThreadView {
                 .rounded_b_md()
                 .text_ui_sm(cx)
                 .h_full()
-                .child(
-                    div()
-                        .on_action(cx.listener(|_this, _: &NewTerminal, window, cx| {
-                            window.dispatch_action(NewThread.boxed_clone(), cx);
-                            cx.stop_propagation();
-                        }))
-                        .child(element),
-                )
+                .child(element)
         });
 
         v_flex()

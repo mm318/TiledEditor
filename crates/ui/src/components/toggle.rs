@@ -97,14 +97,6 @@ impl Checkbox {
         self
     }
 
-    pub fn on_click_ext(
-        mut self,
-        handler: impl Fn(&ToggleState, &ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_click = Some(Box::new(handler));
-        self
-    }
-
     /// Sets the `fill` setting of the checkbox, indicating whether it should be filled.
     pub fn fill(mut self) -> Self {
         self.filled = true;

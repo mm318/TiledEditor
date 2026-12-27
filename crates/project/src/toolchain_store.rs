@@ -2,15 +2,11 @@ use std::{path::PathBuf, str::FromStr, sync::Arc};
 
 use anyhow::{Context as _, Result, bail};
 
-use async_trait::async_trait;
 use collections::{BTreeMap, IndexSet};
 
-use gpui::{
-    App, AppContext as _, AsyncApp, Context, Entity, EventEmitter, Subscription, Task, WeakEntity,
-};
+use gpui::{App, AppContext as _, AsyncApp, Context, Entity, EventEmitter, Subscription, Task};
 use language::{
-    LanguageName, LanguageRegistry, LanguageToolchainStore, ManifestDelegate, Toolchain,
-    ToolchainList, ToolchainScope,
+    LanguageName, LanguageRegistry, ManifestDelegate, Toolchain, ToolchainList, ToolchainScope,
 };
 use rpc::{
     AnyProtoClient, TypedEnvelope,
@@ -397,12 +393,6 @@ impl ToolchainStore {
         })
     }
 
-    pub fn as_language_toolchain_store(&self) -> Arc<dyn LanguageToolchainStore> {
-        match &self.mode {
-            ToolchainStoreInner::Local(local) => Arc::new(LocalStore(local.downgrade())),
-            ToolchainStoreInner::Remote(remote) => Arc::new(RemoteStore(remote.downgrade())),
-        }
-    }
     pub fn as_local_store(&self) -> Option<&Entity<LocalToolchainStore>> {
         match &self.mode {
             ToolchainStoreInner::Local(local) => Some(local),
@@ -419,41 +409,6 @@ pub struct LocalToolchainStore {
     manifest_tree: Entity<ManifestTree>,
 }
 
-#[async_trait(?Send)]
-impl language::LocalLanguageToolchainStore for LocalStore {
-    fn active_toolchain(
-        self: Arc<Self>,
-        worktree_id: WorktreeId,
-        path: &Arc<RelPath>,
-        language_name: LanguageName,
-        cx: &mut AsyncApp,
-    ) -> Option<Toolchain> {
-        self.0
-            .update(cx, |this, _| {
-                this.active_toolchain(worktree_id, path, language_name)
-            })
-            .ok()?
-    }
-}
-
-#[async_trait(?Send)]
-impl language::LanguageToolchainStore for RemoteStore {
-    async fn active_toolchain(
-        self: Arc<Self>,
-        worktree_id: WorktreeId,
-        path: Arc<RelPath>,
-        language_name: LanguageName,
-        cx: &mut AsyncApp,
-    ) -> Option<Toolchain> {
-        self.0
-            .update(cx, |this, cx| {
-                this.active_toolchain(ProjectPath { worktree_id, path }, language_name, cx)
-            })
-            .ok()?
-            .await
-    }
-}
-
 pub struct EmptyToolchainStore;
 impl language::LocalLanguageToolchainStore for EmptyToolchainStore {
     fn active_toolchain(
@@ -466,8 +421,6 @@ impl language::LocalLanguageToolchainStore for EmptyToolchainStore {
         None
     }
 }
-pub(crate) struct LocalStore(WeakEntity<LocalToolchainStore>);
-struct RemoteStore(WeakEntity<RemoteToolchainStore>);
 
 #[derive(Clone)]
 pub enum ToolchainStoreEvent {

@@ -6,7 +6,6 @@
 
 use gpui::App;
 use http_client::{HttpClientWithUrl, Url};
-use release_channel::ReleaseChannel;
 use settings::Settings;
 
 use crate::ClientSettings;
@@ -33,21 +32,6 @@ fn server_url(cx: &App) -> &str {
     &ClientSettings::get_global(cx).server_url
 }
 
-fn docs_url(cx: &App) -> String {
-    let server_url = server_url(cx);
-    match ReleaseChannel::try_global(cx).unwrap_or_default() {
-        ReleaseChannel::Stable => {
-            format!("{server_url}/docs")
-        }
-        ReleaseChannel::Preview => {
-            format!("{server_url}/docs/preview")
-        }
-        ReleaseChannel::Dev | ReleaseChannel::Nightly => {
-            format!("{server_url}/docs/nightly")
-        }
-    }
-}
-
 /// Returns the URL to CodeCraft's Agent sandboxing documentation.
 ///
 /// Pass `section` to deep-link to a specific section anchor on the page (for
@@ -64,10 +48,6 @@ pub fn sandboxing_docs(section: Option<&str>, cx: &App) -> String {
         Some(section) => format!("{base}#{section}"),
         None => base,
     }
-}
-
-pub fn llm_provider_docs(cx: &App) -> String {
-    format!("{docs_url}/ai/llm-providers", docs_url = docs_url(cx))
 }
 
 /// Returns the URL to CodeCraft's ACP registry blog post.

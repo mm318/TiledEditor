@@ -62,15 +62,6 @@ pub fn indent_guides(indent_size: Pixels, colors: IndentGuideColors) -> IndentGu
 }
 
 impl IndentGuides {
-    /// Sets a horizontal offset applied to every guide, used to line the guides
-    /// up with the icon column of the list's rows. Ignored when a custom render
-    /// function is set via [`Self::with_render_fn`], which is responsible for its
-    /// own positioning.
-    pub fn with_left_offset(mut self, left_offset: Pixels) -> Self {
-        self.left_offset = left_offset;
-        self
-    }
-
     /// Sets the callback that will be called when the user clicks on an indent guide.
     pub fn on_click(
         mut self,

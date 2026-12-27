@@ -200,11 +200,6 @@ impl ReleaseChannel {
             .map(|channel| channel.0)
     }
 
-    /// Returns whether we want to poll for updates for this [`ReleaseChannel`]
-    pub fn poll_for_updates(&self) -> bool {
-        !matches!(self, ReleaseChannel::Dev)
-    }
-
     /// Returns the display name for this [`ReleaseChannel`].
     pub fn display_name(&self) -> &'static str {
         match self {
@@ -244,16 +239,6 @@ impl ReleaseChannel {
                 ReleaseChannel::Preview => "dev.codecraft.CodeCraft-Preview",
                 ReleaseChannel::Stable => "dev.codecraft.CodeCraft",
             }
-        }
-    }
-
-    /// Returns the query parameter for this [`ReleaseChannel`].
-    pub fn release_query_param(&self) -> Option<&'static str> {
-        match self {
-            Self::Dev => None,
-            Self::Nightly => Some("nightly=1"),
-            Self::Preview => Some("preview=1"),
-            Self::Stable => None,
         }
     }
 

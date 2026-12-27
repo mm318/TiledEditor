@@ -17,7 +17,6 @@ use thiserror::Error;
 
 pub use language_model_core::InputTransformation;
 
-pub mod batches;
 pub mod completion;
 
 pub const ANTHROPIC_API_URL: &str = "https://api.anthropic.com";
@@ -510,39 +509,6 @@ pub async fn list_models(
         .map(Model::from_listed)
         .collect::<Vec<_>>();
     Ok(models)
-}
-
-/// Generate completion without streaming.
-pub async fn non_streaming_completion(
-    client: &dyn HttpClient,
-    api_url: &str,
-    api_key: &str,
-    request: Request,
-    beta_headers: Option<String>,
-    extra_headers: &CustomHeaders,
-) -> Result<Response, AnthropicError> {
-    let (mut response, rate_limits) = send_request(
-        client,
-        api_url,
-        api_key,
-        &request,
-        beta_headers,
-        extra_headers,
-    )
-    .await?;
-
-    if response.status().is_success() {
-        let mut body = String::new();
-        response
-            .body_mut()
-            .read_to_string(&mut body)
-            .await
-            .map_err(AnthropicError::ReadResponse)?;
-
-        serde_json::from_str(&body).map_err(AnthropicError::DeserializeResponse)
-    } else {
-        Err(handle_error_response(response, rate_limits).await)
-    }
 }
 
 /// Estimates input tokens without generating a message.

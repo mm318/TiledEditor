@@ -139,7 +139,6 @@ impl TerminalOutput {
             TerminalSettings::get_global(cx).cursor_shape,
             TerminalSettings::get_global(cx).alternate_scroll,
             None,
-            0,
             &background_executor,
             PathStyle::local(),
             terminal_bounds,

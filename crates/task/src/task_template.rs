@@ -5,12 +5,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use util::schemars::{AllowTrailingCommas, DefaultDenyUnknownFields};
-use util::serde::default_true;
 use util::{ResultExt, truncate_and_remove_front};
 
 use crate::{
-    CODECRAFT_VARIABLE_NAME_PREFIX, ResolvedTask, RevealTarget, Shell, SpawnInTerminal,
-    TaskContext, TaskId, VariableName,
+    CODECRAFT_VARIABLE_NAME_PREFIX, ResolvedTask, Shell, SpawnInTerminal, TaskContext, TaskId,
+    VariableName,
 };
 
 /// A template definition of a CodeCraft task to run.
@@ -35,91 +34,20 @@ pub struct TaskTemplate {
     /// Current working directory to spawn the command into, defaults to current project root.
     #[serde(default)]
     pub cwd: Option<String>,
-    /// Whether to use a new terminal tab or reuse the existing one to spawn the process.
-    #[serde(default)]
-    pub use_new_terminal: bool,
-    /// Whether to allow multiple instances of the same task to be run, or rather wait for the existing ones to finish.
-    #[serde(default)]
-    pub allow_concurrent_runs: bool,
-    /// What to do with the terminal pane and tab, after the command was started:
-    /// * `always` — always show the task's pane, and focus the corresponding tab in it (default)
-    // * `no_focus` — always show the task's pane, add the task's tab in it, but don't focus it
-    // * `never` — do not alter focus, but still add/reuse the task's tab in its pane
-    #[serde(default)]
-    pub reveal: RevealStrategy,
-    /// Where to place the task's terminal item after starting the task.
-    /// * `dock` — in the terminal dock, "regular" terminal items' place (default).
-    /// * `center` — in the central pane group, "main" editor area.
-    #[serde(default)]
-    pub reveal_target: RevealTarget,
-    /// What to do with the terminal pane and tab, after the command had finished:
-    /// * `never` — do nothing when the command finishes (default)
-    /// * `always` — always hide the terminal tab, hide the pane also if it was the last tab in it
-    /// * `on_success` — hide the terminal tab on task success only, otherwise behaves similar to `always`.
-    #[serde(default)]
-    pub hide: HideStrategy,
     /// Which shell to use when spawning the task.
     #[serde(default)]
     pub shell: Shell,
-    /// Whether to show the task line in the task output.
-    #[serde(default = "default_true")]
-    pub show_summary: bool,
-    /// Whether to show the command line in the task output.
-    #[serde(default = "default_true")]
-    pub show_command: bool,
-    /// Which edited buffers to save before running the task.
-    #[serde(default)]
-    pub save: SaveStrategy,
     /// Hooks that this task runs when emitted.
     #[serde(default)]
     pub hooks: HashSet<TaskHook>,
 }
 
-/// What to do with the terminal pane and tab, after the command was started.
+/// An event that runs a task.
 #[derive(Clone, Copy, Debug, PartialEq, Hash, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskHook {
     #[serde(alias = "create_git_worktree")]
     CreateWorktree,
-}
-
-/// What to do with the terminal pane and tab, after the command was started.
-#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RevealStrategy {
-    /// Always show the task's pane, and focus the corresponding tab in it.
-    #[default]
-    Always,
-    /// Always show the task's pane, add the task's tab in it, but don't focus it.
-    NoFocus,
-    /// Do not alter focus, but still add/reuse the task's tab in its pane.
-    Never,
-}
-
-/// What to do with the terminal pane and tab, after the command has finished.
-#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum HideStrategy {
-    /// Do nothing when the command finishes.
-    #[default]
-    Never,
-    /// Always hide the terminal tab, hide the pane also if it was the last tab in it.
-    Always,
-    /// Hide the terminal tab on task success only, otherwise behaves similar to `Always`.
-    OnSuccess,
-}
-
-/// Which edited buffers to save before running a task.
-#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SaveStrategy {
-    /// Save all edited buffers.
-    All,
-    /// Save the current buffer.
-    Current,
-    #[default]
-    /// Don't save any buffers.
-    None,
 }
 
 /// A group of Tasks defined in a JSON file.
@@ -275,15 +203,7 @@ impl TaskTemplate {
                 command: Some(command),
                 args: args_with_substitutions,
                 env,
-                use_new_terminal: self.use_new_terminal,
-                allow_concurrent_runs: self.allow_concurrent_runs,
-                reveal: self.reveal,
-                reveal_target: self.reveal_target,
-                hide: self.hide,
                 shell: self.shell.clone(),
-                show_summary: self.show_summary,
-                show_command: self.show_command,
-                save: self.save,
             },
         })
     }

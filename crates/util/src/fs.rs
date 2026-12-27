@@ -1,7 +1,7 @@
 use crate::ResultExt;
 use async_fs as fs;
 use futures_lite::StreamExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Removes all files and directories matching the given predicate
 pub async fn remove_matching<F>(dir: &Path, predicate: F)
@@ -24,29 +24,6 @@ where
             }
         }
     }
-}
-
-pub async fn find_file_name_in_dir<F>(dir: &Path, predicate: F) -> Option<PathBuf>
-where
-    F: Fn(&str) -> bool,
-{
-    if let Some(mut entries) = fs::read_dir(dir).await.log_err() {
-        while let Some(entry) = entries.next().await {
-            if let Some(entry) = entry.log_err() {
-                let entry_path = entry.path();
-
-                if let Some(file_name) = entry_path
-                    .file_name()
-                    .map(|file_name| file_name.to_string_lossy())
-                    && predicate(&file_name)
-                {
-                    return Some(entry_path);
-                }
-            }
-        }
-    }
-
-    None
 }
 
 #[cfg(unix)]

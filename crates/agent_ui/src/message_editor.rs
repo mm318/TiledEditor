@@ -328,75 +328,6 @@ fn completion_text_for_editor_selections(
     (new_text, callback)
 }
 
-fn completion_text_for_terminal_selections(
-    source_range: Range<text::Anchor>,
-    message_editor: WeakEntity<MessageEditor>,
-    terminal_selections: Vec<String>,
-) -> (String, ConfirmCallback) {
-    const TERMINAL_PLACEHOLDER: &str = "terminal ";
-
-    let mut new_text = String::new();
-    let terminal_ranges: Vec<(String, std::ops::Range<usize>)> = terminal_selections
-        .into_iter()
-        .map(|text| {
-            let start = new_text.len();
-            new_text.push_str(TERMINAL_PLACEHOLDER);
-            (text, start..(new_text.len() - 1))
-        })
-        .collect();
-
-    let callback = on_mention_confirmed(message_editor, move |this, window, cx| {
-        let editor = &this.editor;
-        for (terminal_text, terminal_range) in terminal_ranges {
-            let snapshot = editor.read(cx).buffer().read(cx).snapshot(cx);
-            let Some(start) = snapshot.anchor_in_excerpt(source_range.start) else {
-                return;
-            };
-            let offset = start.to_offset(&snapshot);
-
-            let line_count = terminal_text.lines().count() as u32;
-            let mention_uri = MentionUri::TerminalSelection { line_count };
-            let range = snapshot.anchor_after(offset + terminal_range.start)
-                ..snapshot.anchor_after(offset + terminal_range.end);
-
-            let crease = crate::mention_set::crease_for_mention(
-                mention_uri.name().into(),
-                mention_uri.icon_path(cx),
-                None,
-                None,
-                None,
-                range,
-                editor.downgrade(),
-            );
-
-            let Some(crease_id) = editor.update(cx, |editor, cx| {
-                let crease_ids = editor.insert_creases(vec![crease.clone()], cx);
-                editor.fold_creases(vec![crease], false, window, cx);
-                crease_ids.first().copied()
-            }) else {
-                log::error!("insert_creases returned no ids for terminal selection");
-                continue;
-            };
-
-            this.mention_set.update(cx, |mention_set, cx| {
-                mention_set.insert_mention(
-                    crease_id,
-                    mention_uri,
-                    Task::ready(Ok(Mention::Text {
-                        content: terminal_text,
-                        tracked_buffers: vec![],
-                    }))
-                    .shared(),
-                    None,
-                    cx,
-                );
-            });
-        }
-    });
-
-    (new_text, callback)
-}
-
 enum ResolvedPastedContextItem {
     Image(gpui::Image, gpui::SharedString),
     ProjectPath(ProjectPath),
@@ -1707,18 +1638,8 @@ impl MessageEditor {
         source_range: Range<text::Anchor>,
         selection: AgentContextSelection,
     ) -> Completion {
-        let (new_text, confirm) = match selection {
-            AgentContextSelection::Editor(selections) => completion_text_for_editor_selections(
-                source_range.clone(),
-                message_editor,
-                selections,
-            ),
-            AgentContextSelection::Terminal(selections) => completion_text_for_terminal_selections(
-                source_range.clone(),
-                message_editor,
-                selections,
-            ),
-        };
+        let (new_text, confirm) =
+            completion_text_for_editor_selections(source_range.clone(), message_editor, selection);
         Completion {
             replace_range: source_range,
             new_text,
@@ -2427,7 +2348,7 @@ mod tests {
     use util::{path, paths::PathStyle, rel_path::rel_path};
     use workspace::{AppState, Item, MultiWorkspace, Workspace};
 
-    use crate::completion_provider::{AgentContextSelection, AvailableSkill, PromptContextType};
+    use crate::completion_provider::{AvailableSkill, PromptContextType};
     use crate::{
         conversation_view::tests::init_test,
         mention_set::insert_crease_for_mention,
@@ -4482,7 +4403,7 @@ mod tests {
             let buffer_snapshot = buffer.read(cx).snapshot();
             let start = buffer_snapshot.anchor_before(0);
             let end = buffer_snapshot.anchor_after(5);
-            AgentContextSelection::Editor(vec![(buffer, start..end)])
+            vec![(buffer, start..end)]
         });
 
         message_editor.update_in(&mut cx, |message_editor, window, cx| {

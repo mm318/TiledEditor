@@ -1,4 +1,3 @@
-pub mod batches;
 pub mod completion;
 pub mod responses;
 
@@ -989,24 +988,6 @@ where
         provider: provider_name.to_string(),
         error,
     })
-}
-
-pub async fn non_streaming_completion(
-    client: &dyn HttpClient,
-    api_url: &str,
-    api_key: &str,
-    request: Request,
-) -> Result<Response, RequestError> {
-    let response = non_streaming_chat_completion(
-        client,
-        "openai",
-        api_url,
-        api_key,
-        &CustomHeaders::default(),
-        &request,
-    )
-    .await?;
-    serde_json::from_value(response).map_err(|error| RequestError::Other(error.into()))
 }
 
 /// Starts a streaming compatible Chat Completions request.

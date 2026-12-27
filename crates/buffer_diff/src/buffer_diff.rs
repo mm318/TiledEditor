@@ -1276,14 +1276,6 @@ fn diff_lines(base_text: &str, buffer_text: &str) -> Diff {
     diff
 }
 
-/// Returns the changed rows of `base_text` and `buffer_text`, with the same hunks as a [`BufferDiff`].
-pub fn changed_row_ranges(base_text: &str, buffer_text: &str) -> Vec<(Range<u32>, Range<u32>)> {
-    diff_lines(base_text, buffer_text)
-        .hunks()
-        .map(|hunk| (hunk.before, hunk.after))
-        .collect()
-}
-
 struct HunkSink<'a> {
     diff_base_rope: &'a Rope,
     buffer: &'a text::BufferSnapshot,
@@ -1842,95 +1834,6 @@ impl BufferDiff {
                 base_text_changed: false,
             }));
         }
-    }
-
-    /// Optimistically marks every stageable (resp. unstageable) hunk in this diff
-    /// as staging (resp. unstaging). Used by whole-file staging from the git
-    /// panel, where the actual index change is performed by `git add`/`reset`
-    /// rather than the optimistic index patch.
-    pub fn mark_all_hunks_pending(
-        &mut self,
-        stage: bool,
-        buffer: &text::BufferSnapshot,
-        cx: &mut Context<Self>,
-    ) {
-        let sense = PendingSense::SetSecondaryStatus { stage };
-        let version = buffer.version().clone();
-        let hunks = self
-            .snapshot(cx)
-            .hunks_intersecting_range(Anchor::min_max_range_for_buffer(buffer.remote_id()), buffer)
-            .filter(|hunk| {
-                !((stage && hunk.secondary_status == DiffHunkSecondaryStatus::NoSecondaryHunk)
-                    || (!stage
-                        && hunk.secondary_status == DiffHunkSecondaryStatus::HasSecondaryHunk))
-            })
-            .map(|hunk| {
-                PendingHunk::new(
-                    hunk.buffer_range,
-                    hunk.diff_base_byte_range,
-                    version.clone(),
-                    sense,
-                )
-            })
-            .collect::<Vec<_>>();
-        self.set_pending_hunks(&hunks, buffer, cx);
-    }
-
-    pub fn suppress_all_hunks_pending(
-        &mut self,
-        buffer: &text::BufferSnapshot,
-        cx: &mut Context<Self>,
-    ) {
-        let version = buffer.version().clone();
-        let hunks = self
-            .snapshot(cx)
-            .raw_hunks_intersecting_range(
-                Anchor::min_max_range_for_buffer(buffer.remote_id()),
-                buffer,
-            )
-            .map(|hunk| {
-                PendingHunk::new(
-                    hunk.buffer_range,
-                    hunk.diff_base_byte_range,
-                    version.clone(),
-                    PendingSense::Suppress,
-                )
-            })
-            .collect::<Vec<_>>();
-        self.set_pending_hunks(&hunks, buffer, cx);
-    }
-
-    /// Computes the index-text edits for unstaging the given staged (HEAD-vs-index)
-    /// hunks. `index_buffer` is this diff's main buffer (the index text). The
-    /// returned edits are in index coordinates.
-    pub fn unstage_staged_hunks(
-        &self,
-        hunks: &[DiffHunk],
-        index_buffer: &text::BufferSnapshot,
-    ) -> Option<Vec<(Range<usize>, Arc<str>)>> {
-        let Some(diff_snapshot) = self.diff_snapshot.as_ref() else {
-            return Some(Vec::new());
-        };
-        // With no HEAD, the whole file is one staged addition; unstaging it
-        // removes the file from the index entirely.
-        if !diff_snapshot.base_text_exists {
-            return None;
-        }
-        let head_text = diff_snapshot.base_text.as_rope();
-        let mut edits = hunks
-            .iter()
-            .map(|hunk| {
-                let index_range = hunk.buffer_range.to_offset(index_buffer);
-                let replacement_text: Arc<str> = Arc::from(
-                    head_text
-                        .chunks_in_range(hunk.diff_base_byte_range.clone())
-                        .collect::<String>(),
-                );
-                (index_range, replacement_text)
-            })
-            .collect::<Vec<_>>();
-        edits.sort_by_key(|(range, _)| range.start);
-        Some(edits)
     }
 
     #[cfg(any(test, feature = "test-support"))]

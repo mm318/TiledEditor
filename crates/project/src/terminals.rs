@@ -1,6 +1,6 @@
 use anyhow::{Context as _, Result, anyhow};
 use collections::HashMap;
-use gpui::{App, AppContext as _, Context, Entity, EntityId, Global, Task, WeakEntity};
+use gpui::{App, AppContext as _, Context, Entity, Task, WeakEntity};
 
 use futures::{FutureExt, future::Shared};
 use itertools::Itertools as _;
@@ -60,6 +60,32 @@ impl Project {
         } else {
             None
         }
+    }
+
+    /// Runs the task's command through the shell of the machine the project is on.
+    pub fn spawn_task(
+        &mut self,
+        task: &SpawnInTerminal,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<Entity<Terminal>>> {
+        if !self.supports_terminal(cx) {
+            return Task::ready(Err(anyhow!(
+                "commands can't be run while the project is disconnected"
+            )));
+        }
+        let remote_shell = self
+            .remote_client
+            .as_ref()
+            .and_then(|remote_client| remote_client.read(cx).shell());
+        let shell = if let Some(remote_shell) = remote_shell
+            && task.shell == Shell::System
+        {
+            Shell::Program(remote_shell)
+        } else {
+            task.shell.clone()
+        };
+        let task = wrap_task_in_shell(task, &shell, self.path_style(cx).is_windows());
+        self.create_terminal_task(task, cx)
     }
 
     pub fn create_terminal_task(
@@ -275,37 +301,8 @@ impl Project {
         cwd: Option<PathBuf>,
         cx: &mut Context<Self>,
     ) -> Task<Result<Entity<Terminal>>> {
-        self.create_terminal_shell_internal(cwd, false, cx)
-    }
-
-    /// Creates a local terminal even if the project is remote.
-    /// In remote projects: opens in CodeCraft's launch directory (bypasses SSH).
-    /// In local projects: opens in the project directory (same as regular terminals).
-    pub fn create_local_terminal(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<Entity<Terminal>>> {
-        let working_directory = if self.remote_client.is_some() {
-            // Remote project: don't use remote paths, let shell use CodeCraft's cwd
-            None
-        } else {
-            // Local project: use project directory like normal terminals
-            self.active_project_directory(cx).map(|p| p.to_path_buf())
-        };
-        self.create_terminal_shell_internal(working_directory, true, cx)
-    }
-
-    /// Internal method for creating terminal shells.
-    /// If force_local is true, creates a local terminal even if the project has a remote client.
-    /// This allows "breaking out" to a local shell in remote projects.
-    fn create_terminal_shell_internal(
-        &mut self,
-        cwd: Option<PathBuf>,
-        force_local: bool,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<Entity<Terminal>>> {
         let path = cwd.map(|p| Arc::from(&*p));
-        let is_via_remote = !force_local && self.remote_client.is_some();
+        let is_via_remote = self.remote_client.is_some();
 
         let mut settings_location = None;
         if let Some(path) = path.as_ref()
@@ -337,11 +334,7 @@ impl Project {
             .filter(|_| detect_venv)
             .map(|p| self.active_toolchain(p, LanguageName::new_static("Python"), cx))
             .collect::<Vec<_>>();
-        let remote_client = if force_local {
-            None
-        } else {
-            self.remote_client.clone()
-        };
+        let remote_client = self.remote_client.clone();
         let remote_shell_request = remote_client.as_ref().map(|remote_client| {
             remote_client
                 .read(cx)
@@ -382,7 +375,7 @@ impl Project {
                 let shell = task::shell_from_proto(shell)
                     .context("remote server returned an invalid terminal shell")?;
                 log::debug!(
-                    "create_terminal_shell_internal: using remote terminal shell setting: {shell:?}"
+                    "create_terminal_shell: using remote terminal shell setting: {shell:?}"
                 );
                 Some(shell)
             } else {
@@ -454,59 +447,6 @@ impl Project {
             project.update(cx, move |project, cx| {
                 project.add_terminal(builder, None, cx)
             })
-        })
-    }
-
-    pub fn clone_terminal(
-        &mut self,
-        terminal: &Entity<Terminal>,
-        cx: &mut Context<'_, Project>,
-        cwd: Option<PathBuf>,
-    ) -> Task<Result<Entity<Terminal>>> {
-        // We cannot clone the task's terminal, as it will effectively re-spawn the task, which might not be desirable.
-        // For now, create a new shell instead.
-        if terminal.read(cx).task().is_some() {
-            return self.create_terminal_shell(cwd, cx);
-        }
-        if let Some((remote_client, remote_launch)) = cx
-            .try_global::<RemoteTerminalLaunches>()
-            .and_then(|launches| launches.0.get(&terminal.entity_id()).cloned())
-        {
-            let Some(remote_client) = remote_client.upgrade() else {
-                return Task::ready(Err(anyhow!(
-                    "The remote connection of this terminal is closed"
-                )));
-            };
-            let shell = create_remote_shell(remote_launch.clone(), &remote_client, cx);
-            let template = terminal.read(cx).clone_template();
-            return cx.spawn(async move |project, cx| {
-                let LaunchShell {
-                    shell,
-                    env,
-                    reservation,
-                } = shell.await?;
-                let builder = cx.update(|cx| template.build(None, shell, env, cx)).await?;
-                project.update(cx, |project, cx| {
-                    project.add_remote_terminal(
-                        builder,
-                        remote_launch,
-                        &remote_client,
-                        reservation,
-                        cx,
-                    )
-                })
-            });
-        }
-        let local_path = if self.is_via_remote_server() {
-            None
-        } else {
-            cwd
-        };
-
-        let builder = terminal.read(cx).clone_builder(cx, local_path);
-        cx.spawn(async |project, cx| {
-            let terminal = builder.await?;
-            project.update(cx, |project, cx| project.add_terminal(terminal, None, cx))
         })
     }
 
@@ -681,29 +621,9 @@ impl Project {
                 })?
                 .await?;
             project.update(cx, |project, cx| {
-                project.add_remote_terminal(builder, remote_launch, &remote_client, reservation, cx)
+                project.add_terminal(builder, reservation, cx)
             })
         })
-    }
-
-    fn add_remote_terminal(
-        &mut self,
-        builder: TerminalBuilder,
-        remote_launch: RemoteShellLaunch,
-        remote_client: &Entity<RemoteClient>,
-        reservation: Option<StagedCommandReservation>,
-        cx: &mut Context<Self>,
-    ) -> Entity<Terminal> {
-        let terminal = self.add_terminal(builder, reservation, cx);
-        let id = terminal.entity_id();
-        cx.default_global::<RemoteTerminalLaunches>()
-            .0
-            .insert(id, (remote_client.downgrade(), remote_launch));
-        App::observe_release(cx, &terminal, move |_, cx| {
-            cx.default_global::<RemoteTerminalLaunches>().0.remove(&id);
-        })
-        .detach();
-        terminal
     }
 
     fn remote_terminal_settings(
@@ -718,11 +638,6 @@ impl Project {
         self.terminal_settings(&working_directory, cx).clone()
     }
 }
-
-#[derive(Default)]
-struct RemoteTerminalLaunches(HashMap<EntityId, (WeakEntity<RemoteClient>, RemoteShellLaunch)>);
-
-impl Global for RemoteTerminalLaunches {}
 
 #[derive(Clone)]
 struct RemoteShellLaunch {
@@ -850,6 +765,19 @@ fn quote_cmd_command_arg_for_outer_shell(arg: &str, shell_kind: ShellKind) -> Op
     }
 }
 
+fn wrap_task_in_shell(task: &SpawnInTerminal, shell: &Shell, is_windows: bool) -> SpawnInTerminal {
+    let builder = ShellBuilder::new(shell, is_windows);
+    let command_label = builder.command_label(task.command.as_deref().unwrap_or(""));
+    let (command, args) = builder.build_no_quote(task.command.clone(), &task.args);
+
+    SpawnInTerminal {
+        command_label,
+        command: Some(command),
+        args,
+        ..task.clone()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -860,6 +788,64 @@ mod tests {
     use remote::{ConnectionState, RemoteConnectionOptions};
     use rpc::TypedEnvelope;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    #[test]
+    fn test_prepare_empty_task() {
+        let input = SpawnInTerminal::default();
+        let shell = Shell::System;
+
+        let result = wrap_task_in_shell(&input, &shell, false);
+
+        let expected_shell = util::get_system_shell();
+        assert_eq!(result.env, HashMap::default());
+        assert_eq!(result.cwd, None);
+        assert_eq!(result.shell, Shell::System);
+        assert_eq!(
+            result.command,
+            Some(expected_shell.clone()),
+            "Empty tasks should spawn a -i shell"
+        );
+        assert_eq!(result.args, Vec::<String>::new());
+        assert_eq!(
+            result.command_label, expected_shell,
+            "We show the shell launch for empty commands"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_prepare_script_like_task() {
+        let user_command = r#"REPO_URL=$(git remote get-url origin | sed -e \"s/^git@\\(.*\\):\\(.*\\)\\.git$/https:\\/\\/\\1\\/\\2/\"); COMMIT_SHA=$(git log -1 --format=\"%H\" -- \"${CODECRAFT_RELATIVE_FILE}\"); echo \"${REPO_URL}/blob/${COMMIT_SHA}/${CODECRAFT_RELATIVE_FILE}#L${CODECRAFT_ROW}-$(echo $(($(wc -l <<< \"$CODECRAFT_SELECTED_TEXT\") + $CODECRAFT_ROW - 1)))\" | xclip -selection clipboard"#.to_string();
+        let expected_cwd = PathBuf::from("/some/work");
+
+        let input = SpawnInTerminal {
+            command: Some(user_command.clone()),
+            cwd: Some(expected_cwd.clone()),
+            ..SpawnInTerminal::default()
+        };
+        let shell = Shell::System;
+
+        let result = wrap_task_in_shell(&input, &shell, false);
+
+        let system_shell = util::get_system_shell();
+        assert_eq!(result.env, HashMap::default());
+        assert_eq!(result.cwd, Some(expected_cwd));
+        assert_eq!(result.shell, Shell::System);
+        assert_eq!(result.command, Some(system_shell.clone()));
+        assert_eq!(
+            result.args,
+            vec!["-i".to_string(), "-c".to_string(), user_command.clone()],
+            "User command should have been moved into the arguments, as we're spawning a new -i shell",
+        );
+        assert_eq!(
+            result.command_label,
+            format!(
+                "{system_shell} {interactive}-c '{user_command}'",
+                interactive = if cfg!(windows) { "" } else { "-i " }
+            ),
+            "We want to show to the user the entire command spawned"
+        );
+    }
 
     fn prepared_cmd_task(command_arg: &str) -> SpawnInTerminal {
         SpawnInTerminal {
@@ -997,21 +983,19 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn remote_terminal_stages_clones_and_releases(
+    async fn remote_terminal_stages_and_releases(
         cx: &mut TestAppContext,
         server_cx: &mut TestAppContext,
     ) {
         cx.executor().allow_parking();
         cx.update(|cx| cx.set_global(terminal::HeadlessTerminal(true)));
         let sent_messages = Arc::new(Mutex::new(Vec::new()));
-        let staging_gate = Arc::new(Mutex::new(None));
-        let (remote_client, staged_requests) =
-            init_gated_remote_client(cx, server_cx, staging_gate.clone(), {
-                let sent_messages = sent_messages.clone();
-                move |options, cx| record_client_messages(options, sent_messages, cx)
-            })
-            .await;
-        let source_project = remote_project(remote_client.clone(), cx);
+        let (remote_client, staged_requests) = init_remote_client(cx, server_cx, {
+            let sent_messages = sent_messages.clone();
+            move |options, cx| record_client_messages(options, sent_messages, cx)
+        })
+        .await;
+        let project = remote_project(remote_client.clone(), cx);
         let remote_launch = test_remote_launch("/repo/subdir");
         let expected_title = cx.update(|cx| {
             format!(
@@ -1024,7 +1008,7 @@ mod tests {
             env,
             reservation,
         } = cx
-            .update(|cx| create_remote_shell(remote_launch.clone(), &remote_client, cx))
+            .update(|cx| create_remote_shell(remote_launch, &remote_client, cx))
             .await
             .unwrap();
         let requests = take_staged_requests(&staged_requests, server_cx);
@@ -1056,80 +1040,13 @@ mod tests {
             }]
         );
 
-        let terminal = add_test_remote_terminal(
-            &source_project,
-            remote_launch,
-            &remote_client,
-            reservation,
-            cx,
-        );
+        let terminal = add_test_remote_terminal(&project, reservation, cx);
         cx.run_until_parked();
         assert_eq!(released_tokens(&sent_messages), Vec::<String>::new());
 
-        let other_project = Project::test(fs::FakeFs::new(cx.executor()), [], cx).await;
-        let cloned = other_project
-            .update(cx, |project, cx| {
-                project.clone_terminal(&terminal, cx, Some(PathBuf::from("/elsewhere")))
-            })
-            .await
-            .unwrap();
-        let clone_requests = take_staged_requests(&staged_requests, server_cx);
-        assert_eq!(clone_requests.len(), 1);
-        let clone_token = clone_requests[0].token.clone();
-        assert_ne!(clone_token, token);
-        assert_eq!(
-            clone_requests,
-            [proto::StageRemoteCommand {
-                token: clone_token.clone(),
-                ..requests[0].clone()
-            }]
-        );
-
-        let (release_reply, gate_rx) = oneshot::channel();
-        *staging_gate.lock() = Some(gate_rx.shared());
-        let weak_cloned = cloned.downgrade();
-        let gated_clone =
-            other_project.update(cx, |project, cx| project.clone_terminal(&cloned, cx, None));
-        cx.run_until_parked();
-        assert_eq!(
-            staged_requests.read_with(server_cx, |requests, _| requests.len()),
-            1
-        );
-        cx.update(|_| drop(cloned));
-        cx.run_until_parked();
-        assert!(weak_cloned.upgrade().is_none());
-        assert_eq!(
-            released_tokens(&sent_messages),
-            std::slice::from_ref(&clone_token)
-        );
-
-        *staging_gate.lock() = None;
-        release_reply.send(()).ok();
-        let cloned_again = gated_clone.await.unwrap();
-        let third_token = take_staged_requests(&staged_requests, server_cx)[0]
-            .token
-            .clone();
-        cx.update(|_| drop(cloned_again));
-        cx.run_until_parked();
-
-        cx.update(|_| drop(source_project));
-        cx.run_until_parked();
-        assert_eq!(
-            other_project
-                .update(cx, |project, cx| {
-                    project.clone_terminal(&terminal, cx, Some(PathBuf::from("/elsewhere")))
-                })
-                .await
-                .map(|_| ())
-                .map_err(|error| format!("{error:#}")),
-            Err(String::from("no remote connection"))
-        );
         cx.update(|_| drop(terminal));
         cx.run_until_parked();
-        assert_eq!(
-            released_tokens(&sent_messages),
-            [clone_token, third_token, token]
-        );
+        assert_eq!(released_tokens(&sent_messages), [token]);
     }
 
     #[gpui::test]
@@ -1298,45 +1215,33 @@ mod tests {
         );
 
         let project = remote_project(remote_client.clone(), cx);
-        let terminal = add_test_remote_terminal(
-            &project,
-            test_remote_launch("/repo/subdir"),
-            &remote_client,
-            staged.reservation,
-            cx,
-        );
-        let (reconnect_slot, _observe_reconnect) = on_next_reconnect(&remote_client, cx, {
-            let project = project.clone();
-            let terminal = terminal.clone();
-            move |client, cx| {
+        let terminal = add_test_remote_terminal(&project, staged.reservation, cx);
+        let (reconnect_slot, _observe_reconnect) =
+            on_next_reconnect(&remote_client, cx, |client, cx| {
                 let shells = (
                     client.read(cx).shell(),
                     client.read(cx).default_system_shell(),
                 );
-                let task = project.update(cx, |project, cx| {
-                    project.clone_terminal(&terminal, cx, None)
-                });
-                (shells, task)
-            }
-        });
+                (shells, client.update(cx, stage_login_shell))
+            });
         remote_client
             .update(cx, |client, cx| client.simulate_disconnect(cx))
             .await;
         server_cx.run_until_parked();
         cx.run_until_parked();
         drop(_observe_reconnect);
-        let ((shell, default_shell), clone_task) = reconnect_slot
+        let ((shell, default_shell), relaunch) = reconnect_slot
             .lock()
             .take()
-            .expect("clone_terminal should start while reconnecting");
+            .expect("stage_login_shell should start while reconnecting");
         assert_eq!(
             (shell, default_shell),
             (Some(String::from("sh")), Some(String::from("sh")))
         );
-        let cloned = clone_task.await.unwrap();
-        let clone_requests = take_staged_requests(&staged_requests, server_cx);
-        assert_eq!(clone_requests.len(), 1);
-        assert_ne!(clone_requests[0].token, initial_token);
+        let relaunched = relaunch.await.unwrap();
+        let relaunch_requests = take_staged_requests(&staged_requests, server_cx);
+        assert_eq!(relaunch_requests.len(), 1);
+        assert_ne!(relaunch_requests[0].token, initial_token);
 
         let (shutdown_slot, _observe_shutdown) =
             on_next_reconnect(&remote_client, cx, |client, cx| {
@@ -1371,7 +1276,7 @@ mod tests {
         );
 
         cx.update(|_| {
-            drop(cloned);
+            drop(relaunched);
             drop(terminal);
             drop(project);
         });
@@ -1448,19 +1353,11 @@ mod tests {
 
     fn add_test_remote_terminal(
         project: &Entity<Project>,
-        remote_launch: RemoteShellLaunch,
-        remote_client: &Entity<RemoteClient>,
         reservation: Option<StagedCommandReservation>,
         cx: &mut TestAppContext,
     ) -> Entity<Terminal> {
         project.update(cx, |project, cx| {
-            project.add_remote_terminal(
-                display_only_builder(cx),
-                remote_launch,
-                remote_client,
-                reservation,
-                cx,
-            )
+            project.add_terminal(display_only_builder(cx), reservation, cx)
         })
     }
 
@@ -1583,7 +1480,6 @@ mod tests {
             terminal::terminal_settings::CursorShape::default(),
             terminal::terminal_settings::AlternateScroll::On,
             None,
-            0,
             cx.background_executor(),
             util::paths::PathStyle::Unix,
         )

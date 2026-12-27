@@ -51,7 +51,7 @@ pub struct CommandPalette {
 ///
 /// This improves the likelihood of a match by either humanized name or keymap-style name.
 /// Underscores are converted to spaces because `humanize_action_name` converts them to spaces
-/// when building the search candidates (e.g. `terminal_panel::Toggle` -> `terminal panel: toggle`).
+/// when building the search candidates (e.g. `project_panel::ToggleFocus` -> `project panel: toggle focus`).
 pub fn normalize_action_query(input: &str) -> String {
     let mut result = String::with_capacity(input.len());
     let mut last_char = None;
@@ -983,10 +983,6 @@ mod tests {
         assert_eq!(
             normalize_action_query("editor: :GoToDefinition"),
             "editor: :GoToDefinition"
-        );
-        assert_eq!(
-            normalize_action_query("terminal_panel::Toggle"),
-            "terminal panel:Toggle"
         );
         assert_eq!(
             normalize_action_query("project_panel::ToggleFocus"),

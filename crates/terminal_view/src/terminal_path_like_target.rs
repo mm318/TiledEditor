@@ -206,7 +206,6 @@ mod tests {
                 CursorShape::default(),
                 AlternateScroll::On,
                 None,
-                0,
                 cx.background_executor(),
                 PathStyle::local(),
             )
@@ -215,14 +214,7 @@ mod tests {
 
         let workspace_a = workspace.clone();
         let (terminal_view, cx) = app_cx.add_window_view(|window, cx| {
-            TerminalView::new(
-                terminal,
-                workspace_a.downgrade(),
-                None,
-                project.downgrade(),
-                window,
-                cx,
-            )
+            TerminalView::new(terminal, workspace_a.downgrade(), window, cx)
         });
 
         async move |hovered_word: HoveredWord,

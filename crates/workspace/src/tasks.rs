@@ -1,6 +1,6 @@
 use std::process::ExitStatus;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use collections::HashSet;
 use gpui::{Context, Task, TaskExt};
 use project::{WorktreeId, trusted_worktrees::TrustedWorktrees};
@@ -10,17 +10,27 @@ use ui::Window;
 use crate::Workspace;
 
 impl Workspace {
-    pub fn spawn_in_terminal(
-        self: &mut Workspace,
-        spawn_in_terminal: SpawnInTerminal,
-        window: &mut Window,
-        cx: &mut Context<Workspace>,
-    ) -> Task<Option<Result<ExitStatus>>> {
-        if let Some(terminal_provider) = self.terminal_provider.as_ref() {
-            terminal_provider.spawn(spawn_in_terminal, window, cx)
-        } else {
-            Task::ready(None)
+    /// Runs a task to completion in the background. A failure is shown with the end of the
+    /// task's output, since there is no terminal to look at.
+    fn run_task(&mut self, task: SpawnInTerminal, cx: &mut Context<Self>) -> Task<Result<()>> {
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(runner) = self.test_task_runner.as_ref() {
+            return Task::ready(check_task_status(&task.label, runner(&task), String::new()));
         }
+
+        let label = task.label.clone();
+        let terminal = self
+            .project
+            .update(cx, |project, cx| project.spawn_task(&task, cx));
+        cx.spawn(async move |_, cx| {
+            let terminal = terminal.await?;
+            let status = terminal
+                .read_with(cx, |terminal, cx| terminal.wait_for_completed_task(cx))
+                .await
+                .context("the command was stopped");
+            let output = terminal.read_with(cx, |terminal, _| terminal.get_content());
+            check_task_status(&label, status, output)
+        })
     }
 
     pub fn run_create_worktree_tasks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -98,25 +108,16 @@ impl Workspace {
                                 continue;
                             };
 
-                            let status = workspace.update_in(cx, |workspace, window, cx| {
-                                workspace.spawn_in_terminal(resolved.resolved, window, cx)
-                            })?;
-
-                            if let Some(result) = status.await {
-                                match result {
-                                    Ok(exit_status) if !exit_status.success() => {
-                                        log::error!(
-                                            "Git worktree setup task failed with status: {:?}",
-                                            exit_status.code()
-                                        );
-                                        break;
-                                    }
-                                    Err(error) => {
-                                        log::error!("Git worktree setup task error: {error:#}");
-                                        break;
-                                    }
-                                    _ => {}
-                                }
+                            let result = workspace
+                                .update(cx, |workspace, cx| {
+                                    workspace.run_task(resolved.resolved, cx)
+                                })?
+                                .await;
+                            if let Err(error) = result {
+                                log::error!("Git worktree setup task failed: {error:#}");
+                                workspace
+                                    .update(cx, |workspace, cx| workspace.show_error(error, cx))?;
+                                break;
                             }
                         }
                         anyhow::Ok(())
@@ -129,4 +130,16 @@ impl Workspace {
         });
         task.detach_and_log_err(cx);
     }
+}
+
+const TASK_ERROR_OUTPUT_LINES: usize = 10;
+
+fn check_task_status(label: &str, status: Result<ExitStatus>, output: String) -> Result<()> {
+    let status = status.with_context(|| format!("Failed to run {label:?}"))?;
+    if status.success() {
+        return Ok(());
+    }
+    let lines = output.trim_end().lines().collect::<Vec<_>>();
+    let last_lines = &lines[lines.len().saturating_sub(TASK_ERROR_OUTPUT_LINES)..];
+    anyhow::bail!("{label:?} failed with {status}\n{}", last_lines.join("\n"))
 }

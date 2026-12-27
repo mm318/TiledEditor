@@ -42,7 +42,6 @@ reqwest_client.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 settings.workspace = true
-terminal_view.workspace = true
 theme.workspace = true
 theme_settings.workspace = true
 util.workspace = true

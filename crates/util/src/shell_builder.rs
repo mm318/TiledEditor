@@ -196,18 +196,6 @@ impl ShellBuilder {
         (self.program, self.args)
     }
 
-    /// Builds a `smol::process::Command` with the given task command and arguments.
-    ///
-    /// Prefer this over manually constructing a command with the output of `Self::build`,
-    /// as this method handles `cmd` weirdness on windows correctly.
-    pub fn build_smol_command(
-        self,
-        task_command: Option<String>,
-        task_args: &[String],
-    ) -> smol::process::Command {
-        smol::process::Command::from(self.build_std_command(task_command, task_args))
-    }
-
     /// Builds a `std::process::Command` with the given task command and arguments.
     ///
     /// Prefer this over manually constructing a command with the output of `Self::build`,

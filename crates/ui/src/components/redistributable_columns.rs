@@ -146,18 +146,6 @@ impl RedistributableColumnsState {
         self.preview_widths.map_cloned(Length::Definite)
     }
 
-    pub fn preview_fractions(&self, rem_size: Pixels) -> TableRow<f32> {
-        if self.cached_container_width > px(0.) {
-            self.preview_widths
-                .map_ref(|length| Self::get_fraction(length, self.cached_container_width, rem_size))
-        } else {
-            self.preview_widths.map_ref(|length| match length {
-                DefiniteLength::Fraction(fraction) => *fraction,
-                DefiniteLength::Absolute(_) => 0.0,
-            })
-        }
-    }
-
     pub fn cached_container_width(&self) -> Pixels {
         self.cached_container_width
     }

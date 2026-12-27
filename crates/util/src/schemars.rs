@@ -23,18 +23,6 @@ pub fn replace_subschema<T: JsonSchema>(
     schemars::Schema::new_ref(format!("{DEFS_PATH}{schema_name}"))
 }
 
-/// Adds a new JSON schema definition and returns a reference to it. **Panics** if the name is
-/// already in use.
-pub fn add_new_subschema(
-    generator: &mut schemars::SchemaGenerator,
-    name: &str,
-    schema: serde_json::Value,
-) -> schemars::Schema {
-    let old_definition = generator.definitions_mut().insert(name.to_string(), schema);
-    assert_eq!(old_definition, None);
-    schemars::Schema::new_ref(format!("{DEFS_PATH}{name}"))
-}
-
 /// Defaults `additionalProperties` to `true`, as if `#[schemars(deny_unknown_fields)]` was on every
 /// struct. Skips structs that have `additionalProperties` set (such as if #[serde(flatten)] is used
 /// on a map).

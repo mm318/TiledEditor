@@ -430,14 +430,9 @@ impl EntryViewState {
                         let terminal_id = terminal.entity_id();
                         match views.entry(terminal_id) {
                             collections::hash_map::Entry::Vacant(entry) => {
-                                let element = create_terminal(
-                                    self.workspace.clone(),
-                                    self.project.clone(),
-                                    terminal,
-                                    window,
-                                    cx,
-                                )
-                                .into_any();
+                                let element =
+                                    create_terminal(self.workspace.clone(), terminal, window, cx)
+                                        .into_any();
                                 let was_restored = restored_view_ids.remove(&terminal_id);
                                 if emit_new_view_events && !was_restored {
                                     cx.emit(EntryViewEvent {
@@ -829,22 +824,14 @@ impl Focusable for Entry {
 
 fn create_terminal(
     workspace: WeakEntity<Workspace>,
-    project: WeakEntity<Project>,
     terminal: Entity<acp_thread::Terminal>,
     window: &mut Window,
     cx: &mut App,
 ) -> Entity<TerminalView> {
     cx.new(|cx| {
         let read_only = !terminal.read(cx).is_process_backed();
-        let mut view = TerminalView::new(
-            terminal.read(cx).inner().clone(),
-            workspace,
-            None,
-            project,
-            window,
-            cx,
-        )
-        .with_read_only(read_only);
+        let mut view = TerminalView::new(terminal.read(cx).inner().clone(), workspace, window, cx)
+            .with_read_only(read_only);
 
         // GPUI can't clip children to rounded corners, so the terminal has to
         // round its own background to avoid painting over the corners of the

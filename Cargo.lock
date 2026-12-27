@@ -4691,7 +4691,6 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
- "terminal_view",
  "theme",
  "theme_settings",
  "util",
@@ -7959,7 +7958,6 @@ dependencies = [
  "task",
  "text",
  "theme",
- "theme_settings",
  "toml 0.9.8",
  "tracing",
  "tree-sitter",
@@ -10620,7 +10618,6 @@ dependencies = [
  "language_model_core",
  "log",
  "pretty_assertions",
- "rand 0.9.4",
  "schemars 1.0.4",
  "serde",
  "serde_json",
@@ -10937,12 +10934,6 @@ dependencies = [
  "digest 0.11.3",
  "hmac",
 ]
-
-[[package]]
-name = "pciid-parser"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0008e816fcdaf229cdd540e9b6ca2dc4a10d65c31624abb546c6420a02846e61"
 
 [[package]]
 name = "peg"
@@ -15118,12 +15109,10 @@ dependencies = [
 name = "system_specs"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "gpui",
  "human_bytes",
  "log",
  "objc2-foundation 0.3.2",
- "pciid-parser",
  "regex",
  "release_channel",
  "semver",
@@ -15323,22 +15312,16 @@ dependencies = [
 name = "terminal_view"
 version = "0.1.0"
 dependencies = [
- "agent_settings",
  "anyhow",
- "async-recursion",
- "breadcrumbs",
  "codecraft_actions",
  "collections",
- "db",
  "dirs",
  "editor",
- "futures 0.3.34",
  "gpui",
  "itertools 0.14.0",
  "language",
  "log",
  "menu",
- "pretty_assertions",
  "project",
  "regex",
  "release_channel",
@@ -15351,7 +15334,6 @@ dependencies = [
  "settings",
  "shellexpand",
  "shlex 2.0.1",
- "task",
  "terminal",
  "theme",
  "theme_settings",
@@ -16641,7 +16623,6 @@ dependencies = [
  "shlex 2.0.1",
  "smol",
  "tempfile",
- "unicase",
  "url",
  "util_macros",
  "walkdir",

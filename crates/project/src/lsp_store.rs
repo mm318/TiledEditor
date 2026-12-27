@@ -10295,17 +10295,6 @@ impl LspStore {
             )
     }
 
-    pub fn language_servers_for_local_buffer(
-        &self,
-        buffer: &Buffer,
-        cx: &mut App,
-    ) -> Vec<LanguageServerId> {
-        let local = self.as_local();
-        local
-            .map(|local| local.language_server_ids_for_buffer(buffer, cx))
-            .unwrap_or_default()
-    }
-
     pub fn language_server_ids_for_opened_buffer(
         &self,
         buffer_id: BufferId,

@@ -15,13 +15,6 @@ use std::{
 pub struct TableRow<T>(Vec<T>);
 
 impl<T> TableRow<T> {
-    pub fn from_element(element: T, length: usize) -> Self
-    where
-        T: Clone,
-    {
-        Self::from_vec(vec![element; length], length)
-    }
-
     /// Constructs a `TableRow` from a `Vec<T>`, panicking if the length does not match `expected_length`.
     ///
     /// Use this when you want to ensure at construction time that the row has the correct number of columns.

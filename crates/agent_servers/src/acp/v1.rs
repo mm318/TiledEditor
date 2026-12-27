@@ -10912,7 +10912,6 @@ fn handle_session_notification(
                                 CursorShape::default(),
                                 AlternateScroll::On,
                                 None,
-                                0,
                                 cx.background_executor(),
                                 thread.project().read(cx).path_style(cx),
                             );

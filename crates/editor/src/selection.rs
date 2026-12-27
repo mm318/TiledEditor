@@ -13,37 +13,6 @@ enum SelectNextOrigin {
 }
 
 impl Editor {
-    pub fn sync_selections(
-        &mut self,
-        other: Entity<Editor>,
-        cx: &mut Context<Self>,
-    ) -> gpui::Subscription {
-        self.sync_selections_from(other.read(cx).selections.disjoint_anchors().to_vec(), cx);
-
-        let other_subscription = cx.subscribe(&other, |editor, other, event, cx| {
-            if let EditorEvent::SelectionsChanged { local: true } = event {
-                editor.sync_selections_from(
-                    other.read(cx).selections.disjoint_anchors().to_vec(),
-                    cx,
-                );
-            }
-        });
-
-        let editor_subscription = cx.subscribe_self::<EditorEvent>(move |editor, event, cx| {
-            if let EditorEvent::SelectionsChanged { local: true } = event {
-                if editor.selections.disjoint_anchors().is_empty() {
-                    return;
-                }
-                let selections = editor.selections.disjoint_anchors().to_vec();
-                other.update(cx, |other_editor, cx| {
-                    other_editor.sync_selections_from(selections, cx);
-                });
-            }
-        });
-
-        Subscription::join(other_subscription, editor_subscription)
-    }
-
     /// Changes selections using the provided mutation function. Changes to `self.selections` occur
     /// immediately, but when run within `transact` or `with_selection_effects_deferred` other
     /// effects of selection change occur at the end of the transaction.
@@ -1928,14 +1897,6 @@ impl Editor {
             if state.groups.is_empty() {
                 self.add_selections_state = None;
             }
-        }
-    }
-
-    fn sync_selections_from(&mut self, selections: Vec<Selection<Anchor>>, cx: &mut Context<Self>) {
-        if !selections.is_empty() {
-            self.change_selections_without_effects(&self.display_snapshot(cx), |collection| {
-                collection.select_anchors(selections);
-            });
         }
     }
 

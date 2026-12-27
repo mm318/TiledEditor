@@ -17,7 +17,6 @@ doctest = false
 default = []
 
 [dependencies]
-anyhow.workspace = true
 gpui.workspace = true
 human_bytes.workspace = true
 log.workspace = true
@@ -28,7 +27,6 @@ sysinfo.workspace = true
 util.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
-pciid-parser.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation.workspace = true

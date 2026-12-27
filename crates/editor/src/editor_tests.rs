@@ -14281,54 +14281,6 @@ async fn test_add_selection_overlap_invalidates_goal(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-async fn test_add_selection_sync_preserves_unchanged_goals(cx: &mut TestAppContext) {
-    init_test(cx, |_| {});
-    let mut cx = EditorTestContext::new(cx).await;
-    for subscribe_before in [false, true] {
-        for move_source in [false, true] {
-            cx.set_state("a«bc\ndefgˇ»hi\nuvwxyz\nabcdef");
-            cx.update_editor(|editor, window, cx| {
-                add_selection_in_direction(editor, false, true, window, cx);
-            });
-            let (_source, _subscription) = cx.update_editor(|editor, window, cx| {
-                let source = cx.new(|cx| editor.clone(window, cx));
-                let subscription =
-                    subscribe_before.then(|| editor.sync_selections(source.clone(), cx));
-                source.update(cx, |source, cx| {
-                    source.change_selections(
-                        SelectionEffects::no_scroll(),
-                        window,
-                        cx,
-                        |collection| {
-                            let mut selections = collection.all_unexpanded::<MultiBufferOffset>(
-                                &collection.display_snapshot(),
-                            );
-                            for selection in &mut selections {
-                                if move_source && selection.start == MultiBufferOffset(1) {
-                                    selection.end = MultiBufferOffset(2);
-                                }
-                            }
-                            collection.select(selections);
-                        },
-                    );
-                });
-                let subscription =
-                    subscription.unwrap_or_else(|| editor.sync_selections(source.clone(), cx));
-                (source, subscription)
-            });
-            cx.update_editor(|editor, window, cx| {
-                add_selection_in_direction(editor, false, true, window, cx);
-            });
-            cx.assert_editor_state(if move_source {
-                "a«bˇ»c\nd«efgˇ»hi\nu«vwxˇ»yz\na«bˇ»cdef"
-            } else {
-                "a«bcˇ»\nd«efgˇ»hi\nu«vwxˇ»yz\na«bcdˇ»ef"
-            });
-        }
-    }
-}
-
-#[gpui::test]
 async fn test_add_selection_unwrapped_goal_reseeds_from_oldest_survivor(cx: &mut TestAppContext) {
     init_test(cx, |_| {});
     let mut cx = EditorTestContext::new(cx).await;
@@ -37521,9 +37473,7 @@ async fn test_gutter_context_menu_anchor_in_multibuffer(cx: &mut TestAppContext)
     editor.update(cx, |editor, cx| {
         let menu = editor.mouse_context_menu.as_ref().unwrap();
         let snapshot = editor.buffer().read(cx).snapshot(cx);
-        let MenuPosition::PinnedToEditor { source, .. } = &menu.position else {
-            panic!("expected gutter context menu to be pinned to the editor");
-        };
+        let MenuPosition { source, .. } = &menu.position;
 
         let (buffer_anchor, buffer_snapshot) = snapshot
             .anchor_to_buffer_anchor(*source)

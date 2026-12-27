@@ -176,28 +176,6 @@ impl LanguageModelRegistry {
         self.providers.values().cloned().collect()
     }
 
-    pub fn configuration_error(
-        &self,
-        model: Option<LanguageModel>,
-        cx: &App,
-    ) -> Option<ConfigurationError> {
-        let Some(model) = model else {
-            if !self.has_authenticated_provider(cx) {
-                return Some(ConfigurationError::NoProvider);
-            }
-            return Some(ConfigurationError::ModelNotFound);
-        };
-
-        let Some(provider) = self.provider(&model.provider_id) else {
-            return Some(ConfigurationError::ModelNotFound);
-        };
-        if !provider.is_authenticated(cx) {
-            return Some(ConfigurationError::ProviderNotAuthenticated(provider));
-        }
-
-        None
-    }
-
     /// Returns `true` if at least one provider that is authenticated.
     pub fn has_authenticated_provider(&self, cx: &App) -> bool {
         self.providers.values().any(|p| p.is_authenticated(cx))

@@ -1,6 +1,6 @@
 use anyhow::{Result, anyhow};
-use codecraft_actions::{OpenDocs, RevealTarget};
-use collections::{HashMap, HashSet};
+use codecraft_actions::OpenDocs;
+use collections::HashSet;
 use command_palette_hooks::{CommandInterceptItem, CommandInterceptResult};
 use editor::{
     Bias, Editor, EditorSettings, SelectionEffects, ToPoint,
@@ -9,12 +9,12 @@ use editor::{
 };
 use futures::AsyncWriteExt as _;
 use gpui::{
-    Action, App, AppContext as _, Context, Global, Keystroke, Task, TaskExt, WeakEntity, Window,
-    actions,
+    Action, App, AppContext as _, AsyncWindowContext, Context, Global, Keystroke, Task, TaskExt,
+    WeakEntity, Window, actions,
 };
 use itertools::Itertools;
-use language::Point;
-use multi_buffer::MultiBufferRow;
+use language::{Capability, Point};
+use multi_buffer::{MultiBuffer, MultiBufferRow};
 use project::ProjectPath;
 use regex::Regex;
 use schemars::JsonSchema;
@@ -30,7 +30,6 @@ use std::{
     sync::{Arc, OnceLock},
     time::Instant,
 };
-use task::{HideStrategy, RevealStrategy, SaveStrategy, Shell, SpawnInTerminal, TaskId};
 use ui::ActiveTheme;
 use util::{
     ResultExt,
@@ -1757,8 +1756,6 @@ fn generate_commands(_: &App) -> Vec<VimCommand> {
         VimCommand::str(("L", "explore"), "project_panel::ToggleFocus"),
         VimCommand::str(("S", "explore"), "project_panel::ToggleFocus"),
         VimCommand::str(("Ve", "xplore"), "project_panel::ToggleFocus"),
-        VimCommand::str(("te", "rm"), "terminal_panel::Toggle"),
-        VimCommand::str(("T", "erm"), "terminal_panel::Toggle"),
         VimCommand::str(("A", "I"), "agent::ToggleFocus"),
         VimCommand::new(("noh", "lsearch"), search::buffer_search::Dismiss),
         VimCommand::new(("$", ""), EndOfDocument),
@@ -2444,47 +2441,37 @@ impl ShellExec {
         let command = vim.prepare_shell_command(&self.command, window, cx);
 
         if self.range.is_none() && !self.is_read {
-            workspace.update(cx, |workspace, cx| {
-                let project = workspace.project().read(cx);
-                let cwd = project.first_project_directory(cx);
-                let shell = Shell::System;
-
-                let spawn_in_terminal = SpawnInTerminal {
-                    id: TaskId("vim".to_string()),
-                    full_label: command.clone(),
-                    label: command.clone(),
-                    command: Some(command.clone()),
-                    args: Vec::new(),
-                    command_label: command.clone(),
-                    cwd,
-                    env: HashMap::default(),
-                    use_new_terminal: true,
-                    allow_concurrent_runs: true,
-                    reveal: RevealStrategy::NoFocus,
-                    reveal_target: RevealTarget::Dock,
-                    hide: HideStrategy::Never,
-                    shell,
-                    show_summary: false,
-                    show_command: false,
-                    save: SaveStrategy::default(),
-                };
-
-                let task_status = workspace.spawn_in_terminal(spawn_in_terminal, window, cx);
-                cx.background_spawn(async move {
-                    match task_status.await {
-                        Some(Ok(status)) => {
-                            if status.success() {
-                                log::debug!("Vim shell exec succeeded");
-                            } else {
-                                log::debug!("Vim shell exec failed, code: {:?}", status.code());
-                            }
+            let process =
+                project.update(cx, |project, cx| project.exec_in_shell(command.clone(), cx));
+            let workspace = workspace.downgrade();
+            let task = cx.spawn_in(window, async move |vim, cx| {
+                let result = async {
+                    let mut process = process.await?;
+                    process.stdin(Stdio::null()).kill_on_drop(true);
+                    let output = cx.background_spawn(process.output()).await?;
+                    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+                    text.push_str(&String::from_utf8_lossy(&output.stderr));
+                    if !output.status.success() {
+                        if !text.is_empty() && !text.ends_with('\n') {
+                            text.push('\n');
                         }
-                        Some(Err(e)) => log::error!("Vim shell exec failed: {e}"),
-                        None => log::debug!("Vim shell exec got cancelled"),
+                        text.push_str(&format!("{}\n", output.status));
                     }
-                })
-                .detach();
+                    if !text.is_empty() {
+                        show_shell_output(&workspace, format!("!{command}"), text, cx).await?;
+                    }
+                    anyhow::Ok(())
+                }
+                .await;
+                if let Err(error) = result {
+                    workspace
+                        .update(cx, |workspace, cx| workspace.show_error(error, cx))
+                        .log_err();
+                }
+                vim.update_in(cx, |vim, window, cx| vim.cancel_running_command(window, cx))
+                    .log_err();
             });
+            vim.running_command.replace(task);
             return;
         };
 
@@ -2614,6 +2601,32 @@ impl ShellExec {
     }
 }
 
+async fn show_shell_output(
+    workspace: &WeakEntity<Workspace>,
+    title: String,
+    text: String,
+    cx: &mut AsyncWindowContext,
+) -> Result<()> {
+    let project = workspace.read_with(cx, |workspace, _| workspace.project().clone())?;
+    let buffer = project
+        .update(cx, |project, cx| project.create_buffer(None, false, cx))
+        .await?;
+    buffer.update(cx, |buffer, cx| {
+        buffer.set_text(text, cx);
+        buffer.set_capability(Capability::ReadOnly, cx);
+    });
+    let buffer = cx.new(|cx| MultiBuffer::singleton(buffer, cx).with_title(title));
+    workspace.update_in(cx, |workspace, window, cx| {
+        let editor = cx.new(|cx| {
+            let mut editor = Editor::for_multibuffer(buffer, Some(project), window, cx);
+            editor.set_read_only(true);
+            editor.set_should_serialize(false, cx);
+            editor
+        });
+        workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
+    })
+}
+
 #[cfg(test)]
 mod test {
     use std::{
@@ -2636,6 +2649,31 @@ mod test {
     use settings::Settings;
     use util::path;
     use workspace::{OpenOptions, Workspace};
+
+    #[gpui::test]
+    async fn test_shell_output_opens_in_read_only_tab(cx: &mut TestAppContext) {
+        let mut cx = VimTestContext::new(cx, true).await;
+        let workspace = cx.workspace(|workspace, _, _| workspace.weak_handle());
+
+        let task = cx.update_editor(|_, window, cx| {
+            cx.spawn_in(window, async move |_, cx| {
+                super::show_shell_output(&workspace, "!ls".to_string(), "a\nb\n".to_string(), cx)
+                    .await
+            })
+        });
+        task.await.expect("opening the output should succeed");
+
+        cx.workspace(|workspace, _, cx| {
+            let editor = workspace
+                .active_item_as::<Editor>(cx)
+                .expect("the output should be opened in an editor");
+            let editor = editor.read(cx);
+            assert_eq!(editor.text(cx), "a\nb\n");
+            assert_eq!(editor.title(cx), "!ls");
+            assert!(editor.read_only(cx));
+            assert!(!workspace::Item::is_dirty(editor, cx));
+        });
+    }
 
     #[gpui::test]
     async fn test_command_basics(cx: &mut TestAppContext) {

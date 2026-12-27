@@ -74,8 +74,8 @@ use util::{
     rel_path::{RelPath, RelPathBuf},
 };
 use workspace::{
-    DraggedSelection, OpenInTerminal, OpenMode, OpenOptions, OpenVisible, PreviewTabsSettings,
-    SelectedEntry, SplitDirection, Workspace, WorkspaceSettings, copy_file_permalink,
+    DraggedSelection, OpenMode, OpenOptions, OpenVisible, PreviewTabsSettings, SelectedEntry,
+    SplitDirection, Workspace, WorkspaceSettings, copy_file_permalink,
     dock::{DockPosition, Panel, PanelEvent},
     focus_follows_mouse::FocusFollowsMouse as _,
     notifications::{DetachAndPromptErr, NotifyResultExt, NotifyTaskExt},
@@ -1159,7 +1159,6 @@ impl ProjectPanel {
                             .when(self.quick_look_entry(window, cx).is_some(), |menu| {
                                 menu.action("Quick Look", Box::new(QuickLook))
                             })
-                            .action("Open in Terminal", Box::new(OpenInTerminal))
                             .when(is_markdown, |menu| {
                                 menu.action("Open Markdown Preview", Box::new(OpenMarkdownPreview))
                             })
@@ -4118,36 +4117,6 @@ impl ProjectPanel {
         }
     }
 
-    fn open_in_terminal(
-        &mut self,
-        _: &OpenInTerminal,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some((worktree, entry)) = self.selected_sub_entry(cx) {
-            let abs_path = match &entry.canonical_path {
-                Some(canonical_path) => canonical_path.to_path_buf(),
-                None => worktree.read(cx).absolutize(&entry.path),
-            };
-
-            let working_directory = if entry.is_dir() {
-                Some(abs_path)
-            } else {
-                abs_path.parent().map(|path| path.to_path_buf())
-            };
-            if let Some(working_directory) = working_directory {
-                window.dispatch_action(
-                    workspace::OpenTerminal {
-                        working_directory,
-                        local: false,
-                    }
-                    .boxed_clone(),
-                    cx,
-                )
-            }
-        }
-    }
-
     pub fn new_search_in_directory(
         &mut self,
         _: &NewSearchInDirectory,
@@ -4371,14 +4340,6 @@ impl ProjectPanel {
     pub fn selected_entry<'a>(&self, cx: &'a App) -> Option<(&'a Worktree, &'a project::Entry)> {
         let (worktree, entry) = self.selected_entry_handle(cx)?;
         Some((worktree.read(cx), entry))
-    }
-
-    pub fn selected_entry_project_path(&self, cx: &App) -> Option<ProjectPath> {
-        let (worktree, entry) = self.selected_sub_entry(cx)?;
-        Some(ProjectPath {
-            worktree_id: worktree.read(cx).id(),
-            path: entry.path.clone(),
-        })
     }
 
     /// Compared to selected_entry, this function resolves to the currently
@@ -7626,12 +7587,10 @@ impl Render for ProjectPanel {
                     |el| {
                         el.on_action(cx.listener(Self::reveal_in_finder))
                             .on_action(cx.listener(Self::open_system))
-                            .on_action(cx.listener(Self::open_in_terminal))
                     },
                 )
                 .when(project.is_via_remote_server(), |el| {
-                    el.on_action(cx.listener(Self::open_in_terminal))
-                        .on_action(cx.listener(Self::download_from_remote))
+                    el.on_action(cx.listener(Self::download_from_remote))
                 })
                 .track_focus(&self.focus_handle(cx))
                 .child(

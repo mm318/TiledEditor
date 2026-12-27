@@ -130,7 +130,6 @@ use std::{
     env,
     hash::Hash,
     path::{Path, PathBuf},
-    process::ExitStatus,
     rc::Rc,
     sync::{
         Arc, LazyLock,
@@ -138,7 +137,6 @@ use std::{
     },
     time::Duration,
 };
-use task::SpawnInTerminal;
 use theme::{ActiveTheme, SystemAppearance};
 use theme_settings::ThemeSettings;
 pub use toolbar::{
@@ -321,14 +319,8 @@ static CODECRAFT_WINDOW_POSITION: LazyLock<Option<Point<Pixels>>> = LazyLock::ne
         .and_then(parse_pixel_position_env_var)
 });
 
-pub trait TerminalProvider {
-    fn spawn(
-        &self,
-        task: SpawnInTerminal,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Task<Option<Result<ExitStatus>>>;
-}
+#[cfg(any(test, feature = "test-support"))]
+type TestTaskRunner = Box<dyn Fn(&task::SpawnInTerminal) -> Result<std::process::ExitStatus>>;
 
 /// Opens a file or directory.
 #[derive(Clone, PartialEq, Deserialize, JsonSchema, Action)]
@@ -405,8 +397,6 @@ actions!(
         NewWindow,
         /// Opens multiple files.
         OpenFiles,
-        /// Opens the current location in terminal.
-        OpenInTerminal,
         /// Opens the component preview.
         OpenComponentPreview,
         /// Reopens the most recently dismissed picker in the current window.
@@ -578,26 +568,6 @@ pub struct ToggleFileFinder {
     pub separate_history: bool,
     #[serde(default)]
     pub include_ignored: Option<bool>,
-}
-
-/// Opens a new terminal in the center.
-#[derive(Default, PartialEq, Eq, Clone, Deserialize, JsonSchema, Action)]
-#[action(namespace = workspace)]
-#[serde(deny_unknown_fields)]
-pub struct NewCenterTerminal {
-    /// If true, creates a local terminal even in remote projects.
-    #[serde(default)]
-    pub local: bool,
-}
-
-/// Opens a new terminal.
-#[derive(Default, PartialEq, Eq, Clone, Deserialize, JsonSchema, Action)]
-#[action(namespace = workspace)]
-#[serde(deny_unknown_fields)]
-pub struct NewTerminal {
-    /// If true, creates a local terminal even in remote projects.
-    #[serde(default)]
-    pub local: bool,
 }
 
 /// Increases size of a currently focused dock by a given amount of pixels.
@@ -790,17 +760,6 @@ impl PartialEq for Toast {
             && self.message == other.message
             && self.on_click.is_some() == other.on_click.is_some()
     }
-}
-
-/// Opens a new terminal with the specified working directory.
-#[derive(Debug, Default, Clone, Deserialize, PartialEq, JsonSchema, Action)]
-#[action(namespace = workspace)]
-#[serde(deny_unknown_fields)]
-pub struct OpenTerminal {
-    pub working_directory: PathBuf,
-    /// If true, creates a local terminal even in remote projects.
-    #[serde(default)]
-    pub local: bool,
 }
 
 #[derive(
@@ -1613,7 +1572,8 @@ pub struct Workspace {
     bounds_save_task_queued: Option<Task<()>>,
     on_prompt_for_new_path: Option<PromptForNewPath>,
     on_prompt_for_open_path: Option<PromptForOpenPath>,
-    terminal_provider: Option<Box<dyn TerminalProvider>>,
+    #[cfg(any(test, feature = "test-support"))]
+    test_task_runner: Option<TestTaskRunner>,
     serializable_items_tx: UnboundedSender<Box<dyn SerializableItemHandle>>,
     _items_serializer: Task<Result<()>>,
     session_id: Option<String>,
@@ -2029,7 +1989,8 @@ impl Workspace {
             bounds_save_task_queued: None,
             on_prompt_for_new_path: None,
             on_prompt_for_open_path: None,
-            terminal_provider: None,
+            #[cfg(any(test, feature = "test-support"))]
+            test_task_runner: None,
             serializable_items_tx,
             _items_serializer,
             session_id: Some(session_id),
@@ -2513,14 +2474,6 @@ impl Workspace {
         }
     }
 
-    pub fn panel_size_state<T: Panel>(&self, cx: &App) -> Option<dock::PanelSizeState> {
-        self.all_docks().into_iter().find_map(|dock| {
-            let dock = dock.read(cx);
-            let panel = dock.panel::<T>()?;
-            dock.stored_panel_size_state(&panel)
-        })
-    }
-
     pub fn persisted_panel_size_state(
         &self,
         panel_key: &'static str,
@@ -2719,18 +2672,7 @@ impl Workspace {
         let dock_position = panel.position(window, cx);
         let dock = self.dock_at_position(dock_position);
         let any_panel = panel.to_any();
-        let persisted_size_state =
-            self.persisted_panel_size_state(T::panel_key(), cx)
-                .or_else(|| {
-                    load_legacy_panel_size(T::panel_key(), dock_position, self, cx).map(|size| {
-                        let state = dock::PanelSizeState {
-                            size: Some(size),
-                            flex: None,
-                        };
-                        self.persist_panel_size_state(T::panel_key(), state, cx);
-                        state
-                    })
-                });
+        let persisted_size_state = self.persisted_panel_size_state(T::panel_key(), cx);
 
         dock.update(cx, |dock, cx| {
             let index = dock.add_panel(panel.clone(), self.weak_self.clone(), window, cx);
@@ -3326,8 +3268,13 @@ impl Workspace {
         self.on_prompt_for_open_path = Some(prompt)
     }
 
-    pub fn set_terminal_provider(&mut self, provider: impl TerminalProvider + 'static) {
-        self.terminal_provider = Some(Box::new(provider));
+    /// Replaces running tasks as real processes, which tests on a fake file system can't do.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_test_task_runner(
+        &mut self,
+        runner: impl Fn(&task::SpawnInTerminal) -> Result<std::process::ExitStatus> + 'static,
+    ) {
+        self.test_task_runner = Some(Box::new(runner));
     }
 
     pub fn set_open_in_dev_container(&mut self, value: bool) {
@@ -4149,18 +4096,6 @@ impl Workspace {
                 cx,
             ),
         }
-    }
-
-    pub fn absolute_path_of_worktree(
-        &self,
-        worktree_id: WorktreeId,
-        cx: &mut Context<Self>,
-    ) -> Option<PathBuf> {
-        self.project
-            .read(cx)
-            .worktree_for_id(worktree_id, cx)
-            // TODO: use `abs_path` or `root_dir`
-            .map(|wt| wt.read(cx).abs_path().as_ref().to_path_buf())
     }
 
     pub fn add_folder_to_project(
@@ -6303,13 +6238,6 @@ impl Workspace {
     pub fn pane_for_item_id(&self, item_id: EntityId) -> Option<Entity<Pane>> {
         let weak_pane = self.panes_by_item.get(&item_id)?;
         weak_pane.upgrade()
-    }
-
-    pub fn pane_for_entity_id(&self, entity_id: EntityId) -> Option<Entity<Pane>> {
-        self.panes
-            .iter()
-            .find(|pane| pane.entity_id() == entity_id)
-            .cloned()
     }
 
     pub(crate) fn active_item_path_changed(
@@ -11446,51 +11374,6 @@ pub fn with_active_or_new_workspace(
             .detach_and_log_err(cx);
         }
     }
-}
-
-/// Reads a panel's pixel size from its legacy KVP format and deletes the legacy
-/// key. This migration path only runs once per panel per workspace.
-fn load_legacy_panel_size(
-    panel_key: &str,
-    dock_position: DockPosition,
-    workspace: &Workspace,
-    cx: &mut App,
-) -> Option<Pixels> {
-    #[derive(Deserialize)]
-    struct LegacyPanelState {
-        #[serde(default)]
-        width: Option<Pixels>,
-        #[serde(default)]
-        height: Option<Pixels>,
-    }
-
-    let workspace_id = workspace
-        .database_id()
-        .map(|id| i64::from(id).to_string())
-        .or_else(|| workspace.session_id())?;
-
-    let legacy_key = match panel_key {
-        "ProjectPanel" => {
-            format!("{}-{:?}", "ProjectPanel", workspace_id)
-        }
-        "TerminalPanel" => {
-            format!("{:?}-{:?}", "TerminalPanel", workspace_id)
-        }
-        _ => return None,
-    };
-
-    let kvp = db::kvp::KeyValueStore::global(cx);
-    let json = kvp.read_kvp(&legacy_key).log_err().flatten()?;
-    let state = serde_json::from_str::<LegacyPanelState>(&json).log_err()?;
-    let size = match dock_position {
-        DockPosition::Bottom => state.height,
-        DockPosition::Left | DockPosition::Right => state.width,
-    }?;
-
-    cx.background_spawn(async move { kvp.delete_kvp(legacy_key).await })
-        .detach_and_log_err(cx);
-
-    Some(size)
 }
 
 #[cfg(test)]

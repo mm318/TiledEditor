@@ -141,12 +141,6 @@
     },
   },
   {
-    "context": "Workspace || Editor",
-    "bindings": {
-      "alt-f12": "terminal_panel::Toggle",
-    },
-  },
-  {
     "context": "Pane",
     "bindings": {
       "cmd-alt-left": "pane::GoBack",
@@ -170,7 +164,6 @@
   {
     "context": "Terminal",
     "bindings": {
-      "cmd-t": "workspace::NewTerminal",
       "alt-f12": "workspace::CloseActiveDock",
       "cmd-up": "terminal::ScrollLineUp",
       "cmd-down": "terminal::ScrollLineDown",

@@ -9,27 +9,23 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 use std::str::FromStr;
 
-pub use codecraft_actions::RevealTarget;
 pub use task_template::{
-    HideStrategy, RevealStrategy, SaveStrategy, TaskHook, TaskTemplate, TaskTemplates,
-    substitute_variables_in_map, substitute_variables_in_str,
+    TaskHook, TaskTemplate, TaskTemplates, substitute_variables_in_map, substitute_variables_in_str,
 };
 pub use util::shell::{Shell, ShellKind};
 pub use util::shell_builder::ShellBuilder;
 
 /// Task identifier, unique within the application.
-/// Based on it, task reruns and terminal tabs are managed.
 #[derive(Default, Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 pub struct TaskId(pub String);
 
-/// Contains all information needed by CodeCraft to spawn a new terminal tab for the given task.
+/// Contains all information needed by CodeCraft to spawn a new terminal for the given task.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 pub struct SpawnInTerminal {
-    /// Id of the task to use when determining task tab affinity.
     pub id: TaskId,
     /// Full unshortened form of `label` field.
     pub full_label: String,
-    /// Human readable name of the terminal tab.
+    /// Human readable name of the terminal.
     pub label: String,
     /// Executable command to spawn.
     pub command: Option<String>,
@@ -42,24 +38,8 @@ pub struct SpawnInTerminal {
     pub cwd: Option<PathBuf>,
     /// Env overrides for the command, will be appended to the terminal's environment from the settings.
     pub env: HashMap<String, String>,
-    /// Whether to use a new terminal tab or reuse the existing one to spawn the process.
-    pub use_new_terminal: bool,
-    /// Whether to allow multiple instances of the same task to be run, or rather wait for the existing ones to finish.
-    pub allow_concurrent_runs: bool,
-    /// What to do with the terminal pane and tab, after the command was started.
-    pub reveal: RevealStrategy,
-    /// Where to show tasks' terminal output.
-    pub reveal_target: RevealTarget,
-    /// What to do with the terminal pane and tab, after the command had finished.
-    pub hide: HideStrategy,
     /// Which shell to use when spawning the task.
     pub shell: Shell,
-    /// Whether to show the task summary line in the task output (success/failure).
-    pub show_summary: bool,
-    /// Whether to show the command line in the task output.
-    pub show_command: bool,
-    /// Which edited buffers to save before running the task.
-    pub save: SaveStrategy,
 }
 
 /// A final form of the [`TaskTemplate`], that got resolved with a particular [`TaskContext`] and now is ready to spawn the actual task.
@@ -157,10 +137,6 @@ impl VariableName {
     /// Generates a `$VARIABLE`-like string value to be used in templates.
     pub fn template_value(&self) -> String {
         format!("${self}")
-    }
-    /// Generates a `"$VARIABLE"`-like string, to be used instead of `Self::template_value` when expanded value could contain spaces or special characters.
-    pub fn template_value_with_whitespace(&self) -> String {
-        format!("\"${self}\"")
     }
 }
 
