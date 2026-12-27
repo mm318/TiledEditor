@@ -42000,6 +42000,7 @@ pub(crate) fn init_test(cx: &mut TestAppContext, f: fn(&mut AllLanguageSettingsC
         theme_settings::init(theme::LoadThemes::JustBase, cx);
         release_channel::init(semver::Version::new(0, 0, 0), cx);
         crate::init(cx);
+        workspace::mouse_gestures::bind_default_gestures(cx);
     });
     zlog::init_test();
     update_test_language_settings(cx, &f);

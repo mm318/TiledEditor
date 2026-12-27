@@ -11,17 +11,19 @@ A file has one window at most. Opening it again brings that window into view.
 
 ## Moving Around
 
-| To...                | Do this                                                                         |
-| -------------------- | ------------------------------------------------------------------------------- |
-| Zoom                 | `Ctrl` + mouse wheel, or pinch on a touchpad                                    |
-| Pan                  | Drag with the middle mouse button, `Alt` + mouse wheel, or a three-finger swipe |
-| Pan on empty space   | Scroll                                                                          |
-| Zoom in or out       | {#kb canvas::ZoomIn} or {#kb canvas::ZoomOut}                                   |
-| Go back to 100%      | {#kb canvas::ResetZoom}                                                         |
-| See all windows      | {#kb canvas::ZoomToFit}                                                         |
-| Go to another window | {#kb tab_switcher::Toggle}, or click its file in the Project Panel              |
+| To...                | Do this                                                                                       |
+| -------------------- | --------------------------------------------------------------------------------------------- |
+| Zoom                 | `Ctrl` + mouse wheel, or pinch on a touchpad                                                  |
+| Pan                  | `Alt` + drag, drag with the middle mouse button, `Alt` + mouse wheel, or a three-finger swipe |
+| Pan on empty space   | Scroll                                                                                        |
+| Zoom in or out       | {#kb canvas::ZoomIn} or {#kb canvas::ZoomOut}                                                 |
+| Go back to 100%      | {#kb canvas::ResetZoom}                                                                       |
+| See all windows      | {#kb canvas::ZoomToFit}                                                                       |
+| Go to another window | {#kb tab_switcher::Toggle}, or click its file in the Project Panel                            |
 
 Scrolling over a window scrolls its file, as in any other editor.
+
+You can change what the mouse does in the [keymap](./key-bindings.md#mouse).
 
 > **Note:** Desktop environments often use three-finger swipes themselves, for example to switch between virtual desktops. Turn that gesture off in the system settings to use it in CodeCraft.
 
@@ -37,7 +39,7 @@ CodeCraft remembers the windows, their positions, and the part of the canvas in 
 
 ## The Minimap
 
-The minimap below the [Project Panel](./project-panel.md) shows all windows, and which part of the canvas is in view. Click it to go somewhere else, or drag to look around. This doesn't move the cursor out of the file you're editing.
+The minimap below the [Project Panel](./project-panel.md) shows all windows, and which part of the canvas is in view. Click it to go somewhere else, or drag to look around. Scrolling on it pans the canvas, and it zooms in the same way as the canvas. This doesn't move the cursor out of the file you're editing.
 
 ## Title Bars and the Status Bar
 

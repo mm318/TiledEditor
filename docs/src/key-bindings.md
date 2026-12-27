@@ -20,7 +20,7 @@ We currently support:
 - Sublime Text
 - TextMate
 - Cursor
-- None (disables _all_ key bindings)
+- None (disables _all_ key bindings, including those for the mouse)
 
 This setting can also be changed via the command palette through the {#action codecraft::ToggleBaseKeymapSelector} action.
 
@@ -116,6 +116,50 @@ The `shift-` modifier can only be used in combination with a letter to indicate 
 The `alt-` modifier can be used on many layouts to generate a different key. For example, on a macOS US keyboard, the combination `alt-c` types `ç`. You can match against either in your keymap file, though by convention, CodeCraft spells this combination as `alt-c`.
 
 It is possible to match against typing a modifier key on its own. For example, `shift shift` can be used to implement JetBrains' 'Search Everywhere' shortcut. In this case, the binding happens on key release instead of on keypress.
+
+### Mouse {#mouse}
+
+Clicks, drags and scrolling can have bindings, too. They're written in place of a key:
+
+- `click`: a click with the left mouse button
+- `drag`: moving the mouse with the left button held
+- `middledrag`: moving the mouse with the middle button held
+- `scroll`: the mouse wheel, or scrolling on a touchpad
+
+These are the actions for them, with their default bindings on Linux and Windows. On macOS, `cmd` takes the place of `ctrl`, except that both of them zoom.
+
+| Action                                           | Context  | Default binding                                            |
+| ------------------------------------------------ | -------- | ---------------------------------------------------------- |
+| {#action mouse::PanCanvas}                       | `Canvas` | `alt-drag`, `middledrag`, `alt-scroll`, `alt-shift-scroll` |
+| {#action mouse::ZoomCanvas}                      | `Canvas` | `ctrl-scroll`                                              |
+| {#action mouse::AddCursor}                       | `Editor` | `ctrl-click`                                               |
+| {#action mouse::AddSelection}                    | `Editor` | `ctrl-drag`                                                |
+| {#action mouse::SelectColumns}                   | `Editor` | `alt-shift-drag`                                           |
+| {#action mouse::ExtendColumns}                   | `Editor` | `ctrl-shift-drag`                                          |
+| {#action mouse::GoToDefinition}                  | `Editor` | `alt-click`                                                |
+| {#action mouse::GoToTypeDefinition}              | `Editor` | `alt-shift-click`                                          |
+| {#action mouse::GoToDefinitionInAnotherView}     | `Editor` | `ctrl-alt-click`                                           |
+| {#action mouse::GoToTypeDefinitionInAnotherView} | `Editor` | `ctrl-alt-shift-click`                                     |
+
+The last four also open links in the text.
+
+To change them in the keymap editor, search for `mouse`, edit the binding of an action, and make the gesture in the box that records keystrokes. `click` and `drag` need a modifier, because without one they always place the cursor, select text or move a window. Gestures can't be part of a sequence, and they can only be bound to these actions.
+
+For example, this swaps `ctrl-click` and `alt-click`:
+
+```json [keymap]
+[
+  {
+    "context": "Editor",
+    "bindings": {
+      "ctrl-click": "mouse::GoToDefinition",
+      "alt-click": "mouse::AddCursor"
+    }
+  }
+]
+```
+
+A drag or scroll that's bound for the canvas doesn't reach the file under the mouse. With `alt-drag` for {#action mouse::PanCanvas}, binding it to {#action mouse::AddSelection} has no effect in the windows on the canvas.
 
 ### Contexts
 

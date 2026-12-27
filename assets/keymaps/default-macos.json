@@ -1363,4 +1363,28 @@
       "escape": "tabular_data::ClearSelection",
     },
   },
+  {
+    "context": "Canvas",
+    "bindings": {
+      "cmd-scroll": "mouse::ZoomCanvas",
+      "ctrl-scroll": "mouse::ZoomCanvas",
+      "alt-scroll": "mouse::PanCanvas",
+      "alt-shift-scroll": "mouse::PanCanvas",
+      "alt-drag": "mouse::PanCanvas",
+      "middledrag": "mouse::PanCanvas",
+    },
+  },
+  {
+    "context": "Editor",
+    "bindings": {
+      "cmd-click": "mouse::AddCursor",
+      "cmd-drag": "mouse::AddSelection",
+      "alt-shift-drag": "mouse::SelectColumns",
+      "cmd-shift-drag": "mouse::ExtendColumns",
+      "alt-click": "mouse::GoToDefinition",
+      "alt-shift-click": "mouse::GoToTypeDefinition",
+      "cmd-alt-click": "mouse::GoToDefinitionInAnotherView",
+      "cmd-alt-shift-click": "mouse::GoToTypeDefinitionInAnotherView",
+    },
+  },
 ]

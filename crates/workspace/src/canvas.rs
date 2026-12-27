@@ -6,17 +6,18 @@ use crate::{
     canvas_layout::{
         CELL_SIZE, CanvasLayout, DEFAULT_WINDOW_SIZE, GridBounds, ResizeEdges, nearest_cell,
     },
+    mouse_gestures::{MouseGesture, PanCanvas, ZoomCanvas},
     welcome::WelcomePage,
 };
 use collections::HashMap;
 use gpui::{
-    AnyElement, AnyView, App, Bounds, BoxShadow, ContentMask, Context, Corners, CursorStyle,
-    DispatchPhase, Element, ElementId, ElementTransform, Entity, EntityId, EventEmitter,
-    ExternalPaths, FocusHandle, Focusable as _, GlobalElementId, Hitbox, HitboxBehavior, Hsla,
-    InspectorElementId, KeyDownEvent, LayoutId, Modifiers, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point, Render, ScrollDelta, ScrollEvent,
-    Size, Style, StyleRefinement, SwipeEvent, TouchPhase, WeakEntity, Window, actions, fill,
-    outline, point, px, relative, size,
+    Action, AnyElement, AnyView, App, Bounds, BoxShadow, ContentMask, Context, Corners,
+    CursorStyle, DispatchPhase, Element, ElementId, ElementTransform, Entity, EntityId,
+    EventEmitter, ExternalPaths, FocusHandle, Focusable as _, GlobalElementId, Hitbox,
+    HitboxBehavior, Hsla, InputEvent as _, InspectorElementId, KeyContext, KeyDownEvent, LayoutId,
+    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels,
+    Point, Render, ScrollDelta, ScrollEvent, Size, Style, StyleRefinement, SwipeEvent, TouchPhase,
+    WeakEntity, Window, actions, fill, outline, point, px, relative, size,
 };
 use project::Project;
 use std::time::{Duration, Instant};
@@ -192,10 +193,11 @@ pub enum CanvasEvent {
     LayoutChanged,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 enum Gesture {
     Pan {
-        start: Point<Pixels>,
+        /// What started this, which is for the window under the mouse if it's only a click.
+        mouse_down: MouseDownEvent,
         previous: Point<Pixels>,
         moved: bool,
     },
@@ -225,6 +227,8 @@ pub struct Canvas {
     pending_view: Option<PendingView>,
     pending_placement: Option<WindowPlacement>,
     gesture: Option<Gesture>,
+    /// Whether the windows are getting a click that could have become a drag of the canvas.
+    is_passing_on_click: bool,
     pointer: Point<Pixels>,
     wheel_pan_until: Option<Instant>,
     /// The zoom that windows were last drawn at, rather than stretched from another one.
@@ -251,6 +255,7 @@ impl Canvas {
             pending_view: None,
             pending_placement: None,
             gesture: None,
+            is_passing_on_click: false,
             pointer: Point::default(),
             wheel_pan_until: None,
             drawn_zooms: HashMap::default(),
@@ -595,7 +600,7 @@ impl Canvas {
     }
 
     /// Pans by a distance on screen, right away.
-    fn pan_by(&mut self, distance: Point<Pixels>, cx: &mut Context<Self>) {
+    pub(crate) fn pan_by(&mut self, distance: Point<Pixels>, cx: &mut Context<Self>) {
         self.camera = self.camera.panned(distance);
         self.camera_target = self.camera_target.map(|target| target.panned(distance));
         self.camera_moved(cx);
@@ -663,11 +668,11 @@ impl Canvas {
         match &mut self.gesture {
             None => false,
             Some(Gesture::Pan {
-                start,
+                mouse_down,
                 previous,
                 moved,
             }) => {
-                *moved |= exceeds_threshold(*start);
+                *moved |= exceeds_threshold(mouse_down.position);
                 if *moved {
                     let distance = position - *previous;
                     *previous = position;
@@ -686,13 +691,16 @@ impl Canvas {
         }
     }
 
-    /// Ends a drag. Returns whether anything moved, as opposed to a click.
-    fn stop_dragging(&mut self, cx: &mut Context<Self>) -> bool {
+    /// Ends a drag. Returns the press of the mouse button that it started with if the canvas wasn't
+    /// panned, as that makes it a click.
+    fn stop_dragging(&mut self, cx: &mut Context<Self>) -> Option<MouseDownEvent> {
         match self.gesture.take() {
-            None => false,
-            Some(Gesture::Pan { moved, .. }) => {
+            None => None,
+            Some(Gesture::Pan {
+                mouse_down, moved, ..
+            }) => {
                 cx.notify();
-                moved
+                (!moved).then_some(mouse_down)
             }
             Some(Gesture::Window { moved, .. }) => {
                 if moved {
@@ -702,9 +710,22 @@ impl Canvas {
                 }
                 self.settle_unless_animated(cx);
                 self.layout_changed(cx);
-                moved
+                None
             }
         }
+    }
+
+    /// Whether the keymap has an action for a gesture on the canvas.
+    pub(crate) fn has_gesture<A: Action>(
+        gesture: MouseGesture,
+        modifiers: Modifiers,
+        cx: &App,
+    ) -> bool {
+        let mut context = KeyContext::default();
+        context.add("Canvas");
+        gesture
+            .action(modifiers, context, cx)
+            .is_some_and(|action| action.as_any().is::<A>())
     }
 
     /// Puts back the window that's being moved or resized. Returns whether there was one.
@@ -719,27 +740,15 @@ impl Canvas {
         true
     }
 
+    /// Scrolls the canvas, unless that's up to the window under the mouse.
     fn handle_wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) -> bool {
-        let Modifiers {
-            control,
-            alt,
-            platform,
-            ..
-        } = event.modifiers;
-        let now = cx.background_executor().now();
-        if control || platform {
-            let notches = match event.delta {
-                ScrollDelta::Lines(lines) => lines.y / 3.,
-                ScrollDelta::Pixels(distance) => distance.y / px(100.),
-            };
-            if notches != 0. {
-                let zoom = self.camera().zoom * ZOOM_STEP.powf(notches);
-                self.zoom_to(zoom, event.position - self.viewport.origin, cx);
-            }
+        if Self::has_gesture::<ZoomCanvas>(MouseGesture::Scroll, event.modifiers, cx) {
+            self.zoom_by_scrolling(event.delta, event.position - self.viewport.origin, cx);
             return true;
         }
 
-        if !alt {
+        if !Self::has_gesture::<PanCanvas>(MouseGesture::Scroll, event.modifiers, cx) {
+            let now = cx.background_executor().now();
             let is_over_window = self
                 .layout
                 .window_at(self.camera.to_canvas(event.position - self.viewport.origin))
@@ -751,14 +760,48 @@ impl Canvas {
             self.wheel_pan_until =
                 (event.touch_phase != TouchPhase::Ended).then(|| now + WHEEL_PAN_TIMEOUT);
         }
-        match event.delta {
+        self.pan_by_scrolling(event.delta, cx);
+        true
+    }
+
+    pub(crate) fn pan_by_scrolling(&mut self, delta: ScrollDelta, cx: &mut Context<Self>) {
+        match delta {
             ScrollDelta::Pixels(distance) => self.pan_by(distance, cx),
             ScrollDelta::Lines(lines) => {
                 let distance = point(WHEEL_LINE_HEIGHT * lines.x, WHEEL_LINE_HEIGHT * lines.y);
                 self.move_camera_to(self.camera().panned(distance), cx);
             }
         }
-        true
+    }
+
+    /// Zooms around a position in the viewport.
+    pub(crate) fn zoom_by_scrolling(
+        &mut self,
+        delta: ScrollDelta,
+        anchor: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let notches = match delta {
+            ScrollDelta::Lines(lines) => lines.y / 3.,
+            ScrollDelta::Pixels(distance) => distance.y / px(100.),
+        };
+        if notches != 0. {
+            self.zoom_to(self.camera().zoom * ZOOM_STEP.powf(notches), anchor, cx);
+        }
+    }
+
+    /// Zooms around a position in the viewport.
+    pub(crate) fn zoom_by_pinching(
+        &mut self,
+        delta: f32,
+        anchor: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.zoom_to(self.camera().zoom * (1. + delta).max(0.1), anchor, cx);
+    }
+
+    pub(crate) fn viewport_center(&self) -> Point<Pixels> {
+        point(self.viewport.size.width, self.viewport.size.height) / 2.
     }
 
     /// Advances animations. Returns whether there's more to animate.
@@ -884,7 +927,7 @@ impl Canvas {
     }
 
     fn cursor_style(&self) -> Option<CursorStyle> {
-        match self.gesture? {
+        match self.gesture.as_ref()? {
             Gesture::Pan { moved, .. } => moved.then_some(CursorStyle::ClosedHand),
             Gesture::Window { moved, .. } => match self.layout.held_edges() {
                 Some(edges) => Some(edges.cursor_style()),
@@ -1115,8 +1158,8 @@ impl CanvasElement {
             move |event: &PinchEvent, phase, window, cx| {
                 if phase == DispatchPhase::Capture && hitbox.should_handle_scroll(window) {
                     canvas.update(cx, |canvas, cx| {
-                        let zoom = canvas.camera().zoom * (1. + event.delta).max(0.1);
-                        canvas.zoom_to(zoom, event.position - canvas.viewport.origin, cx);
+                        let anchor = event.position - canvas.viewport.origin;
+                        canvas.zoom_by_pinching(event.delta, anchor, cx);
                     });
                     cx.stop_propagation();
                 }
@@ -1138,20 +1181,14 @@ impl CanvasElement {
                 })
                 .collect::<Vec<_>>();
             move |event: &MouseDownEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || !hitbox.should_handle_scroll(window) {
+                if phase != DispatchPhase::Capture
+                    || !hitbox.should_handle_scroll(window)
+                    || canvas.read(cx).is_passing_on_click
+                {
                     return;
                 }
-                match event.button {
-                    MouseButton::Middle => {
-                        canvas.update(cx, |canvas, _| {
-                            canvas.gesture = Some(Gesture::Pan {
-                                start: event.position,
-                                previous: event.position,
-                                moved: false,
-                            });
-                        });
-                        cx.stop_propagation();
-                    }
+                let gesture = match event.button {
+                    MouseButton::Middle => MouseGesture::MiddleDrag,
                     MouseButton::Left => {
                         let grabbed = resize_handles
                             .iter()
@@ -1163,9 +1200,21 @@ impl CanvasElement {
                             });
                             focus_window(&canvas, id, window, cx);
                             cx.stop_propagation();
+                            return;
                         }
+                        MouseGesture::Drag
                     }
-                    _ => {}
+                    _ => return,
+                };
+                if Canvas::has_gesture::<PanCanvas>(gesture, event.modifiers, cx) {
+                    canvas.update(cx, |canvas, _| {
+                        canvas.gesture = Some(Gesture::Pan {
+                            mouse_down: event.clone(),
+                            previous: event.position,
+                            moved: false,
+                        });
+                    });
+                    cx.stop_propagation();
                 }
             }
         });
@@ -1194,20 +1243,20 @@ impl CanvasElement {
                 if phase != DispatchPhase::Capture || canvas.read(cx).gesture.is_none() {
                     return;
                 }
-                let moved = canvas.update(cx, |canvas, cx| {
+                let click = canvas.update(cx, |canvas, cx| {
                     canvas.drag_to(event.position, cx);
                     canvas.stop_dragging(cx)
                 });
-                if moved || event.button != MouseButton::Middle {
-                    cx.stop_propagation();
-                } else {
-                    // A middle click is for the window under the mouse, for instance to paste.
-                    let window_under_mouse = canvas.read_with(cx, |canvas, _| {
-                        canvas.layout.window_at(canvas.pointer_on_canvas())
+                cx.stop_propagation();
+                if let Some(mouse_down) = click {
+                    let canvas = canvas.clone();
+                    let mouse_up = event.clone();
+                    window.defer(cx, move |window, cx| {
+                        canvas.update(cx, |canvas, _| canvas.is_passing_on_click = true);
+                        window.dispatch_event(mouse_down.to_platform_input(), cx);
+                        window.dispatch_event(mouse_up.to_platform_input(), cx);
+                        canvas.update(cx, |canvas, _| canvas.is_passing_on_click = false);
                     });
-                    if let Some(id) = window_under_mouse {
-                        focus_window(&canvas, id, window, cx);
-                    }
                 }
             }
         });
@@ -1413,7 +1462,7 @@ mod tests {
         StatusItemView,
         item::test::{TestItem, TestProjectItem},
     };
-    use gpui::{InputEvent, TestAppContext, VisualTestContext};
+    use gpui::{TestAppContext, VisualTestContext};
     use project::FakeFs;
     use serde_json::json;
     use util::path;
@@ -1486,10 +1535,20 @@ mod tests {
         button: MouseButton,
         cx: &mut VisualTestContext,
     ) {
-        cx.simulate_mouse_down(from, button, Modifiers::default());
-        cx.simulate_mouse_move(from + (to - from) / 2., button, Modifiers::default());
-        cx.simulate_mouse_move(to, button, Modifiers::default());
-        cx.simulate_mouse_up(to, button, Modifiers::default());
+        drag_with_modifiers(from, to, button, Modifiers::default(), cx);
+    }
+
+    fn drag_with_modifiers(
+        from: Point<Pixels>,
+        to: Point<Pixels>,
+        button: MouseButton,
+        modifiers: Modifiers,
+        cx: &mut VisualTestContext,
+    ) {
+        cx.simulate_mouse_down(from, button, modifiers);
+        cx.simulate_mouse_move(from + (to - from) / 2., button, modifiers);
+        cx.simulate_mouse_move(to, button, modifiers);
+        cx.simulate_mouse_up(to, button, modifiers);
         cx.run_until_parked();
     }
 
@@ -1764,6 +1823,26 @@ mod tests {
         drag(over_window, over_window + distance, MouseButton::Middle, cx);
         assert_eq!(camera(cx).origin, before.origin - distance);
 
+        // The left button does the same with alt held.
+        let before = camera(cx);
+        let bounds = screen_bounds(&canvas, &first, cx);
+        drag_with_modifiers(
+            bounds.center(),
+            bounds.center() - distance,
+            MouseButton::Left,
+            Modifiers::alt(),
+            cx,
+        );
+        assert_eq!(camera(cx).origin, before.origin + distance);
+        drag_with_modifiers(
+            bounds.center(),
+            bounds.center() + distance,
+            MouseButton::Left,
+            Modifiers::alt(),
+            cx,
+        );
+        assert_eq!(camera(cx), before);
+
         // Three fingers move the canvas along.
         let before = camera(cx);
         cx.simulate_event(SwipeEvent {
@@ -1774,6 +1853,92 @@ mod tests {
         });
         assert_eq!(camera(cx).origin, before.origin - distance);
         assert_ne!(camera(cx), initial_camera);
+    }
+
+    #[gpui::test]
+    async fn test_windows_get_clicks_that_do_not_pan(cx: &mut TestAppContext) {
+        struct ClickCounter {
+            clicks: Vec<(MouseButton, Modifiers, usize)>,
+        }
+
+        impl Render for ClickCounter {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let on_click = |this: &mut Self, event: &gpui::ClickEvent| {
+                    let button = if event.is_middle_click() {
+                        MouseButton::Middle
+                    } else {
+                        MouseButton::Left
+                    };
+                    this.clicks
+                        .push((button, event.modifiers(), event.click_count()));
+                };
+                div()
+                    .id("click-counter")
+                    .debug_selector(|| "CLICK-COUNTER".into())
+                    .size_4()
+                    .on_click(cx.listener(move |this, event, _, _| on_click(this, event)))
+                    .on_aux_click(cx.listener(move |this, event, _, _| on_click(this, event)))
+            }
+        }
+
+        impl StatusItemView for ClickCounter {
+            fn set_active_pane_item(
+                &mut self,
+                _: Option<&dyn ItemHandle>,
+                _: &mut Window,
+                _: &mut Context<Self>,
+            ) {
+            }
+
+            fn hide_setting(&self, _: &App) -> Option<HideStatusItem> {
+                None
+            }
+        }
+
+        let (workspace, [file], cx) = workspace_with_files(["a.txt"], cx).await;
+        let canvas = canvas_of(&workspace, cx);
+        let counter = cx.new(|_| ClickCounter { clicks: Vec::new() });
+        let title_items = file.read_with(cx, |pane, _| pane.title_items().cloned().unwrap());
+        title_items.update_in(cx, |title_items, window, cx| {
+            title_items.add_item(counter.clone(), window, cx);
+        });
+        cx.run_until_parked();
+
+        let camera = canvas.read_with(cx, |canvas, _| canvas.camera());
+        let position = cx.debug_bounds("CLICK-COUNTER").unwrap().center();
+        let clicks = [
+            (MouseButton::Left, Modifiers::alt(), 1),
+            (MouseButton::Middle, Modifiers::none(), 1),
+            (MouseButton::Left, Modifiers::none(), 1),
+        ];
+        for (button, modifiers, _) in clicks {
+            cx.simulate_mouse_down(position, button, modifiers);
+            cx.simulate_mouse_up(position, button, modifiers);
+            cx.run_until_parked();
+        }
+        assert_eq!(
+            counter.read_with(cx, |counter, _| counter.clicks.clone()),
+            clicks
+        );
+        assert_eq!(canvas.read_with(cx, |canvas, _| canvas.camera()), camera);
+
+        // Without its binding, the gesture is up to the window as well.
+        cx.update(|_, cx| {
+            cx.bind_keys([gpui::KeyBinding::new(
+                "alt-drag",
+                gpui::NoAction {},
+                Some("Canvas"),
+            )]);
+        });
+        let distance = point(px(30.), px(30.));
+        drag_with_modifiers(
+            position,
+            position + distance,
+            MouseButton::Left,
+            Modifiers::alt(),
+            cx,
+        );
+        assert_eq!(canvas.read_with(cx, |canvas, _| canvas.camera()), camera);
     }
 
     #[gpui::test]

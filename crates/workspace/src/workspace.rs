@@ -7,6 +7,7 @@ pub mod history_manager;
 pub mod invalid_item_view;
 pub mod item;
 mod modal_layer;
+pub mod mouse_gestures;
 mod multi_workspace;
 #[cfg(test)]
 mod multi_workspace_tests;
@@ -16412,6 +16413,7 @@ mod tests {
             cx.set_global(settings_store);
             cx.set_global(db::AppDatabase::test_new());
             theme_settings::init(theme::LoadThemes::JustBase, cx);
+            mouse_gestures::bind_default_gestures(cx);
         });
     }
 

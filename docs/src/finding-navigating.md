@@ -41,7 +41,7 @@ Results appear in a [multibuffer](./multibuffers.md), letting you edit matches i
 
 ## Go to Definition
 
-Jump to where a symbol is defined with {#kb editor::GoToDefinition} (or `Cmd+Click` / `Ctrl+Click`). If there are multiple definitions, they open in a multibuffer.
+Jump to where a symbol is defined with {#kb editor::GoToDefinition} (or `Option+Click` / `Alt+Click`). If there are multiple definitions, they open in a multibuffer.
 
 ## Go to Symbol
 

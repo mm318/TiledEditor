@@ -820,7 +820,7 @@ There are three options to choose from:
 }
 ```
 
-For the case of "open", regular selection behavior can be achieved by holding `alt` when double clicking.
+For the case of "open", regular selection behavior can be achieved by holding `shift` when double clicking.
 
 ## Current Line Highlight
 
@@ -3598,30 +3598,6 @@ Positive `integer` values or `null` for unlimited tabs
 **Options**
 
 Positive `integer` values, or `0` to disable modeline parsing
-
-## Multi Cursor Modifier
-
-- Description: Determines the modifier to be used to add multiple cursors with the mouse. The open hover link mouse gestures will adapt such that it does not conflict with the multicursor modifier.
-- Setting: `multi_cursor_modifier`
-- Default: `alt`
-
-**Options**
-
-1. Maps to `Alt` on Linux and Windows and to `Option` on macOS:
-
-```json [settings]
-{
-  "multi_cursor_modifier": "alt"
-}
-```
-
-2. Maps to `Control` on Linux and Windows and to `Command` on macOS:
-
-```json [settings]
-{
-  "multi_cursor_modifier": "cmd_or_ctrl" // alias: "cmd", "ctrl"
-}
-```
 
 ## Node
 

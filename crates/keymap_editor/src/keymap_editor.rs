@@ -39,8 +39,8 @@ use ui::{
 use ui_input::InputField;
 use util::ResultExt;
 use workspace::{
-    Item, ModalView, SerializableItem, Workspace, notifications::NotifyTaskExt as _,
-    register_serializable_item, with_active_or_new_workspace,
+    Item, ModalView, SerializableItem, Workspace, mouse_gestures::MouseGesture,
+    notifications::NotifyTaskExt as _, register_serializable_item, with_active_or_new_workspace,
 };
 
 use codecraft_actions::{ChangeKeybinding, OpenKeymap};
@@ -2744,6 +2744,12 @@ impl KeybindingEditorModal {
         let fs = self.fs.clone();
 
         let mut new_keystrokes = self.validate_keystrokes(cx).map_err(InputError::error)?;
+        validate_mouse_gestures(
+            &new_keystrokes,
+            self.get_selected_action_name(cx)
+                .map_err(InputError::error)?,
+        )
+        .map_err(InputError::error)?;
         new_keystrokes
             .iter_mut()
             .for_each(|ks| ks.remove_key_char());
@@ -3025,6 +3031,10 @@ impl Render for KeybindingEditorModal {
 
         let theme = cx.theme().colors();
         let matching_bindings_count = self.get_matching_bindings_count(cx);
+        let mouse_gestures = self
+            .get_selected_action_name(cx)
+            .ok()
+            .and_then(describe_mouse_gestures);
         let key_context = self.key_context_internal(window, cx);
         let showing_completions = key_context.contains("showing_completions");
 
@@ -3084,6 +3094,15 @@ impl Render for KeybindingEditorModal {
                                         .gap_1()
                                         .child(Label::new("Edit Keystroke"))
                                         .child(self.keybind_editor.clone())
+                                        .when_some(mouse_gestures, |this, gestures| {
+                                            this.child(
+                                                Label::new(format!(
+                                                    "This is for the mouse. Record it by {gestures} in the box above."
+                                                ))
+                                                .size(LabelSize::Small)
+                                                .color(Color::Muted),
+                                            )
+                                        })
                                         .child(h_flex().gap_px().when(
                                             matching_bindings_count > 0,
                                             |this| {
@@ -3161,6 +3180,52 @@ impl Render for KeybindingEditorModal {
                     ),
             )
     }
+}
+
+/// Describes the gestures that an action can be bound to, if it's one for the mouse.
+fn describe_mouse_gestures(action_name: &str) -> Option<String> {
+    let descriptions = MouseGesture::for_action(action_name)
+        .iter()
+        .map(|gesture| match gesture {
+            MouseGesture::Click => "clicking with a modifier key held",
+            MouseGesture::Drag => "dragging with a modifier key held",
+            MouseGesture::MiddleDrag => "dragging with the middle mouse button",
+            MouseGesture::Scroll => "scrolling",
+        })
+        .collect::<Vec<_>>();
+    let (last, others) = descriptions.split_last()?;
+    Some(if others.is_empty() {
+        last.to_string()
+    } else {
+        format!("{} or {last}", others.join(", "))
+    })
+}
+
+fn validate_mouse_gestures(
+    keystrokes: &[KeybindingKeystroke],
+    action_name: &str,
+) -> anyhow::Result<()> {
+    let Some(suitable_gestures) = describe_mouse_gestures(action_name) else {
+        anyhow::ensure!(
+            !keystrokes
+                .iter()
+                .any(|keystroke| MouseGesture::from_key(keystroke.key()).is_some()),
+            "This action can't be bound to the mouse"
+        );
+        return Ok(());
+    };
+    let is_suitable = match keystrokes {
+        [keystroke] => MouseGesture::from_key(keystroke.key()).is_some_and(|gesture| {
+            MouseGesture::for_action(action_name).contains(&gesture)
+                && (keystroke.modifiers().modified() || !gesture.needs_modifiers())
+        }),
+        _ => false,
+    };
+    anyhow::ensure!(
+        is_suitable,
+        "This action can only be bound to {suitable_gestures}"
+    );
+    Ok(())
 }
 
 struct KeybindingEditorModalFocusState {
@@ -4088,6 +4153,48 @@ mod tests {
                 "query: {query:?}, binding: {binding:?}"
             );
         }
+    }
+
+    #[test]
+    fn test_validate_mouse_gestures() {
+        for (keystrokes, action_name, is_valid) in [
+            ("alt-drag", "mouse::PanCanvas", true),
+            ("middledrag", "mouse::PanCanvas", true),
+            ("alt-middledrag", "mouse::PanCanvas", true),
+            ("scroll", "mouse::PanCanvas", true),
+            ("drag", "mouse::PanCanvas", false),
+            ("alt-click", "mouse::PanCanvas", false),
+            ("ctrl-k alt-drag", "mouse::PanCanvas", false),
+            ("ctrl-p", "mouse::PanCanvas", false),
+            ("", "mouse::PanCanvas", false),
+            ("ctrl-click", "mouse::AddCursor", true),
+            ("click", "mouse::AddCursor", false),
+            ("ctrl-drag", "mouse::AddCursor", false),
+            ("ctrl-p", "codecraft::OpenKeymap", true),
+            ("ctrl-click", "codecraft::OpenKeymap", false),
+            ("ctrl-k ctrl-click", "codecraft::OpenKeymap", false),
+        ] {
+            let parsed = keystrokes
+                .split_whitespace()
+                .map(|keystroke| {
+                    KeybindingKeystroke::from_keystroke(
+                        gpui::Keystroke::parse(keystroke).expect("valid keystroke"),
+                    )
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(
+                validate_mouse_gestures(&parsed, action_name).is_ok(),
+                is_valid,
+                "{keystrokes:?} for {action_name}"
+            );
+        }
+        assert_eq!(
+            describe_mouse_gestures("mouse::PanCanvas").as_deref(),
+            Some(
+                "dragging with a modifier key held, dragging with the middle mouse button or \
+                scrolling"
+            )
+        );
     }
 
     #[gpui::test]

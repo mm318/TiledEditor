@@ -151,7 +151,7 @@ use gpui::{
     UnderlineStyle, UniformListScrollHandle, WeakEntity, WeakFocusHandle, Window, div, point,
     prelude::*, px, relative, size,
 };
-use hover_links::{HoverLink, HoveredLinkState, find_file};
+use hover_links::{HoverLink, HoveredLinkState, LinkClick, find_file};
 use hover_popover::{HoverState, hide_hover};
 use indent_guides::ActiveIndentGuidesState;
 use inlays::{InlaySplice, inlay_hints::InlayHintRefreshReason};
@@ -240,6 +240,7 @@ use workspace::{
     SERIALIZATION_THROTTLE_TIME, SplitDirection, TabBarSettings, Toast, WindowPlacement, Workspace,
     WorkspaceId, WorkspaceSettings,
     item::{ItemBufferKind, ItemHandle, PreviewTabsSettings, SaveOptions},
+    mouse_gestures::{self, MouseGesture},
     notifications::{DetachAndPromptErr, NotificationId, NotifyTaskExt},
     searchable::{SearchEvent, SelectSearchOptions},
 };
@@ -247,7 +248,6 @@ use workspace::{
 use crate::{
     bookmarks::BookmarksTabState,
     code_context_menus::CompletionsMenuSource,
-    editor_settings::MultiCursorModifier,
     hover_links::{find_url, find_url_from_range},
     inlays::inlay_hints::{LspInlayHintData, inlay_hint_settings},
     scroll::ScrollOffset,
@@ -1005,6 +1005,7 @@ pub struct Editor {
     follows_agent: bool,
     pub hover_state: HoverState,
     pending_mouse_down: Option<Rc<RefCell<Option<MouseDownEvent>>>>,
+    undecided_selection: Option<UndecidedSelection>,
     prev_pressure_stage: Option<PressureStage>,
     gutter_hovered: bool,
     hovered_link_state: Option<HoveredLinkState>,
@@ -1530,6 +1531,17 @@ pub(crate) struct NavigationData {
     cursor_position: Point,
     scroll_anchor: ScrollAnchor,
     scroll_top_row: u32,
+}
+
+/// A selection from pressing the mouse button, for when clicks and drags don't both add to the other
+/// selections and it isn't known yet which of them it is.
+#[derive(Debug)]
+struct UndecidedSelection {
+    position: Anchor,
+    click_count: usize,
+    click_adds: bool,
+    /// How dragging selects columns, and from which one.
+    columns: Option<(ColumnarMode, u32)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2154,6 +2166,7 @@ impl Editor {
             follows_agent: false,
             hover_state: HoverState::default(),
             pending_mouse_down: None,
+            undecided_selection: None,
             prev_pressure_stage: None,
             hovered_link_state: None,
             inline_diagnostics_enabled: full_mode,
@@ -3648,32 +3661,57 @@ impl Editor {
         )
     }
 
-    fn is_cmd_or_ctrl_pressed(modifiers: &Modifiers, cx: &mut Context<Self>) -> bool {
-        match EditorSettings::get_global(cx).multi_cursor_modifier {
-            MultiCursorModifier::Alt => modifiers.secondary(cx),
-            MultiCursorModifier::CmdOrCtrl => modifiers.alt,
+    fn mouse_action(
+        &self,
+        gesture: MouseGesture,
+        modifiers: Modifiers,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Box<dyn Action>> {
+        if !modifiers.modified() {
+            return None;
         }
+        gesture.action(modifiers, self.key_context(window, cx), cx)
     }
 
-    fn is_alt_pressed(modifiers: &Modifiers, cx: &mut Context<Self>) -> bool {
-        match EditorSettings::get_global(cx).multi_cursor_modifier {
-            MultiCursorModifier::Alt => modifiers.alt,
-            MultiCursorModifier::CmdOrCtrl => modifiers.secondary(cx),
-        }
+    /// What a click with these modifiers does with a link or a symbol, if it's for those.
+    fn link_click(
+        &self,
+        modifiers: Modifiers,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<LinkClick> {
+        let action = self.mouse_action(MouseGesture::Click, modifiers, window, cx)?;
+        let action = action.as_any();
+        let (kind, in_another_view) = if action.is::<mouse_gestures::GoToDefinition>() {
+            (GotoDefinitionKind::Symbol, false)
+        } else if action.is::<mouse_gestures::GoToTypeDefinition>() {
+            (GotoDefinitionKind::Type, false)
+        } else if action.is::<mouse_gestures::GoToDefinitionInAnotherView>() {
+            (GotoDefinitionKind::Symbol, true)
+        } else if action.is::<mouse_gestures::GoToTypeDefinitionInAnotherView>() {
+            (GotoDefinitionKind::Type, true)
+        } else {
+            return None;
+        };
+        Some(LinkClick {
+            kind,
+            in_another_view,
+        })
     }
 
     fn columnar_selection_mode(
-        modifiers: &Modifiers,
-        cx: &mut Context<Self>,
+        &self,
+        modifiers: Modifiers,
+        window: &mut Window,
+        cx: &mut App,
     ) -> Option<ColumnarMode> {
-        if modifiers.shift && modifiers.number_of_modifiers() == 2 {
-            if Self::is_cmd_or_ctrl_pressed(modifiers, cx) {
-                Some(ColumnarMode::FromMouse)
-            } else if Self::is_alt_pressed(modifiers, cx) {
-                Some(ColumnarMode::FromSelection)
-            } else {
-                None
-            }
+        let action = self.mouse_action(MouseGesture::Drag, modifiers, window, cx)?;
+        let action = action.as_any();
+        if action.is::<mouse_gestures::SelectColumns>() {
+            Some(ColumnarMode::FromMouse)
+        } else if action.is::<mouse_gestures::ExtendColumns>() {
+            Some(ColumnarMode::FromSelection)
         } else {
             None
         }
@@ -3686,7 +3724,7 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(mode) = Self::columnar_selection_mode(modifiers, cx) else {
+        let Some(mode) = self.columnar_selection_mode(*modifiers, window, cx) else {
             return;
         };
         if self.selections.pending_anchor().is_none() {

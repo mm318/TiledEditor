@@ -43,6 +43,13 @@ impl PartialEq for OpenDefinitionLocations {
     }
 }
 
+/// How a click follows a link or goes to the definition of a symbol.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LinkClick {
+    pub kind: GotoDefinitionKind,
+    pub in_another_view: bool,
+}
+
 #[derive(Debug)]
 pub struct HoveredLinkState {
     pub last_trigger_point: TriggerPoint,
@@ -183,16 +190,13 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let hovered_link_modifier = Editor::is_cmd_or_ctrl_pressed(&modifiers, cx);
-        if !hovered_link_modifier || self.has_pending_selection() {
+        let link_click = self
+            .link_click(modifiers, window, cx)
+            .filter(|_| !self.has_pending_selection() && cx.is_cursor_visible());
+        let Some(link_click) = link_click else {
             self.hide_hovered_link(cx);
             return;
-        }
-
-        if !cx.is_cursor_visible() {
-            self.hide_hovered_link(cx);
-            return;
-        }
+        };
 
         match point_for_position.as_valid() {
             Some(point) if hint_glyph.is_none() => {
@@ -202,15 +206,14 @@ impl Editor {
                         .anchor_before(point.to_offset(&snapshot.display_snapshot, Bias::Left)),
                 );
 
-                show_link_definition(modifiers.shift, self, trigger_point, snapshot, window, cx);
+                show_link_definition(link_click.kind, self, trigger_point, snapshot, window, cx);
             }
             _ => {
                 self.update_inlay_link_and_hover_points(
                     snapshot,
                     hint_glyph,
                     mouse_position,
-                    hovered_link_modifier,
-                    modifiers.shift,
+                    true,
                     window,
                     cx,
                 );
@@ -226,16 +229,14 @@ impl Editor {
     pub(crate) fn handle_click_hovered_link(
         &mut self,
         point: PointForPosition,
-        modifiers: Modifiers,
+        link_click: LinkClick,
         window: &mut Window,
         cx: &mut Context<Editor>,
     ) {
-        let kind = if modifiers.shift {
-            GotoDefinitionKind::Type
-        } else {
-            GotoDefinitionKind::Symbol
-        };
-        let split = Self::is_alt_pressed(&modifiers, cx);
+        let LinkClick {
+            kind,
+            in_another_view: split,
+        } = link_click;
         let snapshot = self.snapshot(window, cx);
         let position = snapshot
             .buffer_snapshot()
@@ -474,19 +475,14 @@ impl Editor {
     }
 }
 
-pub fn show_link_definition(
-    shift_held: bool,
+pub(crate) fn show_link_definition(
+    preferred_kind: GotoDefinitionKind,
     editor: &mut Editor,
     trigger_point: TriggerPoint,
     snapshot: &EditorSnapshot,
     window: &mut Window,
     cx: &mut Context<Editor>,
 ) {
-    let preferred_kind = match trigger_point {
-        TriggerPoint::Text(_) if !shift_held => GotoDefinitionKind::Symbol,
-        _ => GotoDefinitionKind::Type,
-    };
-
     let (mut hovered_link_state, is_cached) =
         if let Some(existing) = editor.hovered_link_state.take() {
             (existing, true)
@@ -1309,10 +1305,9 @@ mod tests {
                 ])))
             });
 
-        let modifiers = if cfg!(target_os = "macos") {
-            Modifiers::command_shift()
-        } else {
-            Modifiers::control_shift()
+        let modifiers = Modifiers {
+            shift: true,
+            ..Modifiers::alt()
         };
 
         cx.simulate_mouse_move(screen_coord.unwrap(), None, modifiers);
@@ -1327,8 +1322,7 @@ mod tests {
         "},
         );
 
-        let secondary_modifiers = cx.read(Modifiers::secondary_key);
-        cx.simulate_modifiers_change(secondary_modifiers);
+        cx.simulate_modifiers_change(Modifiers::alt());
         cx.run_until_parked();
         // Assert no link highlights
         cx.assert_editor_text_highlights(
@@ -1382,10 +1376,9 @@ mod tests {
         });
         cx.run_until_parked();
 
-        let modifiers = if cfg!(target_os = "macos") {
-            Modifiers::command_shift()
-        } else {
-            Modifiers::control_shift()
+        let modifiers = Modifiers {
+            shift: true,
+            ..Modifiers::alt()
         };
         cx.update_editor(|editor, window, cx| {
             editor.update_hovered_link(
@@ -1467,7 +1460,7 @@ mod tests {
         cx.run_until_parked();
         let screen_coord = cx.pixel_position(indoc! {"struct fiˇle;"});
         cx.run_until_parked();
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         cx.run_until_parked();
         cx.simulate_click(screen_coord, modifiers);
@@ -1525,7 +1518,7 @@ mod tests {
 
         let screen_coord = cx.pixel_position(indoc! {"// see fileˇ2.rs"});
         cx.run_until_parked();
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         cx.run_until_parked();
         cx.simulate_click(screen_coord, modifiers);
@@ -1599,7 +1592,7 @@ mod tests {
             fn do_work() { teˇst(); }
         "});
 
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(symbol_start, None, modifiers);
         cx.run_until_parked();
 
@@ -1657,7 +1650,7 @@ mod tests {
             fn do_work() { test(); }
         "});
 
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(first_point, None, modifiers);
         cx.run_until_parked();
 
@@ -1722,7 +1715,7 @@ mod tests {
                 ])))
             });
 
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(hover_point, None, modifiers);
         requests.next().await;
         cx.background_executor.run_until_parked();
@@ -3170,7 +3163,7 @@ mod tests {
         });
         // Press cmd to trigger highlight
         let hover_point = cx.pixel_position_for(midpoint);
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(hover_point, None, modifiers);
         cx.background_executor.run_until_parked();
         cx.update_editor(|editor, window, cx| {
@@ -3298,7 +3291,7 @@ mod tests {
             assert!(!state.task.as_ref().expect("hover task").is_ready());
             let down = MouseDownEvent {
                 position: click_point,
-                modifiers: Modifiers::secondary_key(cx),
+                modifiers: Modifiers::alt(),
                 button: MouseButton::Left,
                 click_count: 1,
                 first_mouse: false,
@@ -3330,7 +3323,7 @@ mod tests {
             Let's test a [complex](https://zed.dev/channel/had-(ˇoops)) case.
             "});
 
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         cx.assert_editor_text_highlights(
             HighlightKey::HoveredLinkState,
@@ -3459,7 +3452,7 @@ mod tests {
                     Ok(Some(lsp::GotoDefinitionResponse::Array(locations.to_vec())))
                 });
             let position = cx.pixel_position(&source);
-            let modifiers = cx.read(Modifiers::secondary_key);
+            let modifiers = Modifiers::alt();
             cx.simulate_mouse_move(position, None, modifiers);
             assert_eq!(symbols.next().await, Some(()));
             cx.run_until_parked();
@@ -3469,7 +3462,7 @@ mod tests {
                 assert!(state.task.as_ref().expect("hover task").is_ready());
                 assert_eq!(state.links.len(), 1, "{marked}");
             });
-            let mut modifiers = cx.read(Modifiers::secondary_key);
+            let mut modifiers = Modifiers::alt();
             modifiers.shift = true;
             cx.simulate_click(position, modifiers);
             assert!(types.try_recv().is_err());
@@ -3538,7 +3531,7 @@ mod tests {
         let screen_coord = cx.pixel_position(indoc! {"
             Let's test a [complex](https://zed.dev/channeˇl/) case.
             "});
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         cx.assert_editor_text_highlights(
             HighlightKey::HoveredLinkState,
@@ -3558,7 +3551,7 @@ mod tests {
         let screen_coord =
             cx.pixel_position(indoc! {"https://zed.dev/relˇeases is a cool webpage."});
 
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         cx.assert_editor_text_highlights(
             HighlightKey::HoveredLinkState,
@@ -3579,7 +3572,7 @@ mod tests {
         let screen_coord =
             cx.pixel_position(indoc! {"A cool webpage is https://zed.dev/releˇases"});
 
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         cx.assert_editor_text_highlights(
             HighlightKey::HoveredLinkState,
@@ -3875,7 +3868,7 @@ Sentence ending file2.rs.
         for (original, cursor_version, highlight_version) in test_cases {
             let position_text = base.replace(original, cursor_version);
             let screen_coord = cx.pixel_position(&position_text);
-            let modifiers = cx.read(Modifiers::secondary_key);
+            let modifiers = Modifiers::alt();
             cx.simulate_mouse_move(screen_coord, None, modifiers);
 
             if let Some(highlight) = highlight_version {
@@ -3904,7 +3897,7 @@ Sentence ending file2.rs.
             "Or [link](fiˇle2.rs) markdown",
         );
         let screen_coord = cx.pixel_position(&position_text);
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_click(screen_coord, modifiers);
 
         cx.update_workspace(|workspace, _, cx| assert_eq!(workspace.items(cx).count(), 2));
@@ -3954,7 +3947,7 @@ Sentence ending file2.rs.
             Go to filˇe2.rs:5:3 for the fix.
         "});
 
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         cx.assert_editor_text_highlights(
             HighlightKey::HoveredLinkState,
@@ -4026,7 +4019,7 @@ Sentence ending file2.rs.
             Go to filˇe2.rs:3 please.
         "});
 
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         cx.assert_editor_text_highlights(
             HighlightKey::HoveredLinkState,
@@ -4079,7 +4072,7 @@ Sentence ending file2.rs.
             Error at filˇe2.rs:2:in 'method'
         "});
 
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         cx.assert_editor_text_highlights(
             HighlightKey::HoveredLinkState,
@@ -4134,7 +4127,7 @@ Sentence ending file2.rs.
             See [here](filˇe2.rs:3:2) for details.
         "});
 
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         cx.assert_editor_text_highlights(
             HighlightKey::HoveredLinkState,
@@ -4199,7 +4192,7 @@ Sentence ending file2.rs.
         let screen_coord = cx.pixel_position(indoc! {"
             You can't open ../diˇr because it's a directory.
         "});
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
 
         // No highlight
@@ -4232,7 +4225,7 @@ Sentence ending file2.rs.
         let screen_coord = cx.pixel_position(indoc! {"
             You can't open ˇ\"🤩\" because it's an emoji.
         "});
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
 
         // No highlight, does not panic...
@@ -4383,7 +4376,7 @@ Sentence ending file2.rs.
             }
         "});
 
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         cx.run_until_parked();
 
@@ -4454,7 +4447,7 @@ Sentence ending file2.rs.
             // See https://examˇple.com for more info
         "});
 
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         cx.run_until_parked();
 
@@ -4545,7 +4538,7 @@ Sentence ending file2.rs.
             // See LICˇENSE for details
             fn definition() {}
         "});
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_mouse_move(screen_coord, None, modifiers);
         definition_requests.next().await;
         cx.run_until_parked();

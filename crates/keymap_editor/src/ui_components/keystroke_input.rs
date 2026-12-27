@@ -1,11 +1,13 @@
 use gpui::{
     Animation, AnimationExt, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyContext,
-    KeybindingKeystroke, Keystroke, Modifiers, ModifiersChangedEvent, Subscription, Task, actions,
+    KeybindingKeystroke, Keystroke, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent, Subscription, Task, actions, px,
 };
 use ui::{
     ActiveTheme as _, Color, IconButton, IconButtonShape, IconName, IconSize, Label, LabelSize,
     ParentElement as _, Render, Styled as _, Tooltip, Window, prelude::*,
 };
+use workspace::mouse_gestures::MouseGesture;
 
 actions!(
     keystroke_input,
@@ -20,6 +22,9 @@ actions!(
 );
 
 const KEY_CONTEXT_VALUE: &str = "KeystrokeInput";
+
+/// How far the mouse has to move for a click to become a drag.
+const DRAG_THRESHOLD: Pixels = px(4.);
 
 const CLOSE_KEYSTROKE_CAPTURE_END_TIMEOUT: std::time::Duration =
     std::time::Duration::from_millis(300);
@@ -62,6 +67,8 @@ pub struct KeystrokeInput {
     /// stop recording because of the sequence of three escapes making it
     /// impossible to search for anything ending in `esc`
     clear_close_keystrokes_timer: Option<Task<()>>,
+    /// The mouse button that's held, and where it was pressed.
+    pressed_button: Option<(MouseButton, Point<Pixels>)>,
     #[cfg(test)]
     recording: bool,
     pub actions_slot: Option<AnyElement>,
@@ -93,6 +100,7 @@ impl KeystrokeInput {
             close_keystrokes_start: None,
             previous_modifiers: Modifiers::default(),
             clear_close_keystrokes_timer: None,
+            pressed_button: None,
             #[cfg(test)]
             recording: false,
             actions_slot: None,
@@ -324,6 +332,9 @@ impl KeystrokeInput {
             return;
         }
 
+        if self.has_gesture() {
+            self.keystrokes.clear();
+        }
         self.keystrokes.push(keystroke);
         self.keystrokes_changed(cx);
 
@@ -337,6 +348,91 @@ impl KeystrokeInput {
         }
         if self.keystrokes.len() < Self::KEYSTROKE_COUNT_MAX && real_modifiers.modified() {
             self.keystrokes.push(Self::dummy(real_modifiers));
+        }
+    }
+
+    fn has_gesture(&self) -> bool {
+        self.keystrokes
+            .first()
+            .is_some_and(|keystroke| MouseGesture::from_key(keystroke.key()).is_some())
+    }
+
+    /// Records a gesture of the mouse. They aren't part of sequences, so this replaces what was
+    /// recorded before.
+    fn handle_gesture(
+        &mut self,
+        gesture: MouseGesture,
+        modifiers: Modifiers,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_recording(window) {
+            return;
+        }
+        let is_unbindable = gesture.needs_modifiers() && !modifiers.modified();
+        // Touchpads keep scrolling for a while, also after the modifiers are released.
+        let is_leftover = gesture == MouseGesture::Scroll
+            && !modifiers.modified()
+            && self
+                .keystrokes
+                .first()
+                .is_some_and(|keystroke| keystroke.key() == gesture.key());
+        let keystroke = KeybindingKeystroke::from_keystroke(gesture.keystroke(modifiers));
+        if is_unbindable || is_leftover || self.keystrokes.first() == Some(&keystroke) {
+            return;
+        }
+
+        self.end_close_keystrokes_capture();
+        self.keystrokes = vec![keystroke];
+        if self.search {
+            self.previous_modifiers = modifiers;
+        } else if modifiers.modified() {
+            self.keystrokes.push(Self::dummy(modifiers));
+        }
+        self.keystrokes_changed(cx);
+    }
+
+    fn on_mouse_down(&mut self, event: &MouseDownEvent, _: &mut Window, _: &mut Context<Self>) {
+        self.pressed_button = Some((event.button, event.position));
+    }
+
+    fn on_mouse_move(
+        &mut self,
+        event: &MouseMoveEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((button, position)) = self.pressed_button else {
+            return;
+        };
+        if event.pressed_button != Some(button) {
+            self.pressed_button = None;
+            return;
+        }
+        let gesture = match button {
+            MouseButton::Left => MouseGesture::Drag,
+            MouseButton::Middle => MouseGesture::MiddleDrag,
+            _ => return,
+        };
+        let distance = event.position - position;
+        if distance.x.abs().max(distance.y.abs()) > DRAG_THRESHOLD {
+            self.pressed_button = None;
+            self.handle_gesture(gesture, event.modifiers, window, cx);
+        }
+    }
+
+    fn on_mouse_up(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((MouseButton::Left, _)) = self.pressed_button.take()
+            && event.button == MouseButton::Left
+        {
+            self.handle_gesture(MouseGesture::Click, event.modifiers, window, cx);
+        }
+    }
+
+    fn on_scroll(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_recording(window) {
+            self.handle_gesture(MouseGesture::Scroll, event.modifiers, window, cx);
+            cx.stop_propagation();
         }
     }
 
@@ -581,8 +677,13 @@ impl Render for KeystrokeInput {
             .child(
                 h_flex()
                     .id("keystroke-input-inner")
+                    .debug_selector(|| "keystroke-input-inner".into())
                     .track_focus(&self.inner_focus_handle)
                     .on_modifiers_changed(cx.listener(Self::on_modifiers_changed))
+                    .on_any_mouse_down(cx.listener(Self::on_mouse_down))
+                    .on_mouse_move(cx.listener(Self::on_mouse_move))
+                    .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                    .on_scroll(cx.listener(Self::on_scroll))
                     .when(!self.search, |this| {
                         this.focus(|mut style| {
                             style.border_color = Some(colors.border_focused);
@@ -1224,6 +1325,54 @@ mod tests {
         helper.cx.update(|window, cx| window.draw(cx).clear(cx));
         simulate_shift_f1(&mut helper.cx);
         helper.expect_empty();
+    }
+
+    #[gpui::test]
+    fn test_recording_mouse_gestures(cx: &mut TestAppContext) {
+        let mut helper = init_dispatch_test(cx, "shift");
+        let start = helper
+            .cx
+            .debug_bounds("keystroke-input-inner")
+            .expect("the input is drawn")
+            .center();
+        let end = start + gpui::point(px(20.), px(0.));
+        let drag = |button, modifiers, helper: &mut KeystrokeInputTestHelper| {
+            helper.cx.simulate_mouse_down(start, button, modifiers);
+            helper.cx.simulate_mouse_move(end, button, modifiers);
+            helper.cx.simulate_mouse_up(end, button, modifiers);
+        };
+        let scroll = |modifiers, helper: &mut KeystrokeInputTestHelper| {
+            helper.cx.simulate_event(ScrollEvent {
+                position: start,
+                delta: gpui::ScrollDelta::Lines(gpui::point(0., 1.)),
+                modifiers,
+                ..Default::default()
+            });
+        };
+
+        // These always do the same.
+        helper.cx.simulate_click(start, Modifiers::none());
+        drag(MouseButton::Left, Modifiers::none(), &mut helper);
+        helper.expect_recorded_keystrokes(&[]);
+
+        helper.cx.simulate_modifiers_change(Modifiers::alt());
+        helper.cx.simulate_click(start, Modifiers::alt());
+        helper.expect_recorded_keystrokes(&["alt-click"]);
+        drag(MouseButton::Left, Modifiers::alt(), &mut helper);
+        helper.expect_recorded_keystrokes(&["alt-drag"]);
+        scroll(Modifiers::alt(), &mut helper);
+        helper.expect_recorded_keystrokes(&["alt-scroll"]);
+        helper.cx.simulate_modifiers_change(Modifiers::none());
+        scroll(Modifiers::none(), &mut helper);
+        helper.expect_recorded_keystrokes(&["alt-scroll"]);
+        drag(MouseButton::Middle, Modifiers::none(), &mut helper);
+        helper.expect_recorded_keystrokes(&["middledrag"]);
+
+        // Gestures aren't part of sequences.
+        simulate_shift_f1(&mut helper.cx);
+        helper.expect_recorded_keystrokes(&["shift-f1"]);
+        helper.cx.simulate_click(start, Modifiers::control());
+        helper.expect_recorded_keystrokes(&["ctrl-click"]);
     }
 
     #[gpui::test]

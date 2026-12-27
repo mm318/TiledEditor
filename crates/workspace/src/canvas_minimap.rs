@@ -3,14 +3,18 @@
 use gpui::{
     Bounds, ContentMask, DispatchPhase, Element, Entity, GlobalElementId, Hitbox, HitboxBehavior,
     InspectorElementId, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, Point, SharedString, Size, Style, Subscription, TextAlign, TextRun, WeakEntity, Window,
-    fill, outline, point, px, relative,
+    PinchEvent, Pixels, Point, ScrollEvent, SharedString, Size, Style, Subscription, SwipeEvent,
+    TextAlign, TextRun, WeakEntity, Window, fill, outline, point, px, relative,
 };
 use theme::ActiveTheme as _;
 use ui::prelude::*;
 use util::ResultExt as _;
 
-use crate::{Workspace, canvas::Canvas};
+use crate::{
+    Workspace,
+    canvas::Canvas,
+    mouse_gestures::{MouseGesture, ZoomCanvas},
+};
 
 /// The width of the minimap relative to its height.
 pub(crate) const MINIMAP_ASPECT_RATIO: f32 = 1.5;
@@ -202,6 +206,53 @@ impl MinimapElement {
         });
     }
 
+    /// Lets scrolling move the canvas by as much as it does on the canvas itself.
+    fn paint_scroll_listeners(&self, prepaint: &MinimapPrepaint, window: &mut Window, cx: &App) {
+        let canvas = self.minimap.read(cx).canvas.clone();
+        window.on_mouse_event({
+            let canvas = canvas.clone();
+            let hitbox = prepaint.hitbox.clone();
+            move |event: &ScrollEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+                    let zooms = Canvas::has_gesture::<ZoomCanvas>(
+                        MouseGesture::Scroll,
+                        event.modifiers,
+                        cx,
+                    );
+                    canvas.update(cx, |canvas, cx| {
+                        if zooms {
+                            canvas.zoom_by_scrolling(event.delta, canvas.viewport_center(), cx);
+                        } else {
+                            canvas.pan_by_scrolling(event.delta, cx);
+                        }
+                    });
+                    cx.stop_propagation();
+                }
+            }
+        });
+        window.on_mouse_event({
+            let canvas = canvas.clone();
+            let hitbox = prepaint.hitbox.clone();
+            move |event: &SwipeEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+                    canvas.update(cx, |canvas, cx| canvas.pan_by(event.delta, cx));
+                    cx.stop_propagation();
+                }
+            }
+        });
+        window.on_mouse_event({
+            let hitbox = prepaint.hitbox.clone();
+            move |event: &PinchEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+                    canvas.update(cx, |canvas, cx| {
+                        canvas.zoom_by_pinching(event.delta, canvas.viewport_center(), cx);
+                    });
+                    cx.stop_propagation();
+                }
+            }
+        });
+    }
+
     fn paint_mouse_listeners(&self, prepaint: &MinimapPrepaint, window: &mut Window) {
         let map = prepaint.hitbox.bounds;
         window.on_mouse_event({
@@ -320,6 +371,7 @@ impl Element for MinimapElement {
         cx: &mut App,
     ) {
         self.paint_mouse_listeners(prepaint, window);
+        self.paint_scroll_listeners(prepaint, window, cx);
         let windows = std::mem::take(&mut prepaint.windows);
         if windows.is_empty() {
             return;
@@ -349,7 +401,7 @@ mod tests {
         dock::{DockPosition, test::TestPanel},
         item::test::{TestItem, TestProjectItem},
     };
-    use gpui::{Modifiers, TestAppContext, VisualTestContext};
+    use gpui::{Modifiers, ScrollDelta, TestAppContext, TouchPhase, VisualTestContext};
     use project::{FakeFs, Project};
     use serde_json::json;
     use util::path;
@@ -435,6 +487,81 @@ mod tests {
         let last_center = center(cx);
         cx.simulate_mouse_move(mark(windows[1]), None, Modifiers::default());
         assert_near(center(cx), last_center);
+    }
+
+    #[gpui::test]
+    async fn test_scrolling_on_the_minimap(cx: &mut TestAppContext) {
+        crate::tests::init_test(cx);
+        let project = Project::test(FakeFs::new(cx.executor()), [], cx).await;
+        let (multi_workspace, cx) =
+            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
+        let workspace = multi_workspace.read_with(cx, |this, _| this.workspace().clone());
+        workspace.update_in(cx, |workspace, window, cx| {
+            let panel = cx.new(|cx| TestPanel::new(DockPosition::Right, 100, cx));
+            workspace.add_panel(panel, window, cx);
+            workspace.open_panel::<TestPanel>(window, cx);
+            let file = cx.new(|cx| {
+                TestItem::new(cx)
+                    .on_canvas()
+                    .with_project_items(&[TestProjectItem::new(1, "one.rs", cx)])
+            });
+            workspace.open_item(Box::new(file), None, true, window, cx);
+            let tab = cx.new(|cx| TestItem::new(cx).with_label("results"));
+            workspace.open_item(Box::new(tab), None, true, window, cx);
+        });
+        cx.run_until_parked();
+
+        let canvas = workspace.read_with(cx, |workspace, _| workspace.canvas().clone());
+        let camera = |cx: &VisualTestContext| canvas.read_with(cx, |canvas, _| canvas.camera());
+        let active_item = |cx: &mut VisualTestContext| {
+            workspace.read_with(cx, |workspace, cx| {
+                workspace.active_item(cx).unwrap().item_id()
+            })
+        };
+        let position = cx.debug_bounds("CANVAS-MINIMAP").unwrap().center();
+        let scroll = |delta, modifiers, cx: &mut VisualTestContext| {
+            cx.simulate_event(ScrollEvent {
+                position,
+                delta,
+                modifiers,
+                ..Default::default()
+            });
+            cx.run_until_parked();
+        };
+
+        let item = active_item(cx);
+        let before = camera(cx);
+        let distance = point(px(30.), px(-20.));
+        scroll(ScrollDelta::Pixels(distance), Modifiers::none(), cx);
+        assert_eq!(camera(cx).origin, before.origin - distance / before.zoom);
+        scroll(ScrollDelta::Pixels(-distance), Modifiers::alt(), cx);
+        assert_eq!(camera(cx), before);
+        scroll(ScrollDelta::Lines(point(0., -3.)), Modifiers::none(), cx);
+        assert_eq!(camera(cx).origin.x, before.origin.x);
+        assert!(camera(cx).origin.y > before.origin.y);
+
+        let before = camera(cx);
+        cx.simulate_event(SwipeEvent {
+            position,
+            delta: distance,
+            modifiers: Modifiers::none(),
+            phase: TouchPhase::Moved,
+        });
+        assert_eq!(camera(cx).origin, before.origin - distance / before.zoom);
+
+        // There's no position on the canvas under the mouse, so the middle stays in place.
+        let center = canvas.read_with(cx, |canvas, _| canvas.view_bounds().center());
+        let before = camera(cx);
+        let secondary = cx.read(Modifiers::secondary_key);
+        scroll(ScrollDelta::Lines(point(0., -3.)), secondary, cx);
+        assert!(camera(cx).zoom < before.zoom);
+        assert_near(
+            canvas.read_with(cx, |canvas, _| canvas.view_bounds().center()),
+            center,
+        );
+
+        // Looking around doesn't hide the active tab.
+        assert_eq!(active_item(cx), item);
     }
 
     #[test]

@@ -241,7 +241,7 @@ fn render_key(
     match key_icon {
         Some(icon) => KeyIcon::new(icon, color).size(size).into_any_element(),
         None => {
-            let key = capitalize(key);
+            let key = key_label(key);
             match style {
                 KeyBindingStyle::Default => Key::new(&key, color).size(size).into_any_element(),
                 KeyBindingStyle::Label => LabelKey::new(&key, color).size(size).into_any_element(),
@@ -745,15 +745,19 @@ fn keystroke_text(
     if vim_mode {
         text.push_str(key)
     } else {
-        let key = match key {
-            "pageup" => "PageUp",
-            "pagedown" => "PageDown",
-            key => &capitalize(key),
-        };
-        text.push_str(key);
+        text.push_str(&key_label(key));
     }
 
     text
+}
+
+fn key_label(key: &str) -> String {
+    match key {
+        "pageup" => "PageUp".to_string(),
+        "pagedown" => "PageDown".to_string(),
+        "middledrag" => "MiddleDrag".to_string(),
+        key => capitalize(key),
+    }
 }
 
 impl Component for KeyBinding {

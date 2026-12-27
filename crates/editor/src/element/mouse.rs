@@ -13,14 +13,15 @@ use settings::Settings;
 use sum_tree::Bias;
 use text::SelectionGoal;
 use util::{RangeExt, debug_panic};
+use workspace::mouse_gestures::{AddCursor, AddSelection, MouseGesture};
 
 use super::{EditorElement, EditorLayout, LineNumberLayout, PositionMap, SplitSide};
 use crate::{
     ColumnarMode, DisplayDiffHunk, DisplayPoint, DisplayRow, Editor, EditorSettings,
-    EditorSnapshot, GutterHoverButton, JumpData, SelectPhase, Selection, SelectionDragState,
-    display_map::ToDisplayPoint, editor_settings::DoubleClickInMultibuffer,
-    hover_popover::hover_at, inlays::inlay_hints::HintTarget, mouse_context_menu,
-    scroll::ScrollPixelOffset,
+    EditorSnapshot, GotoDefinitionKind, GutterHoverButton, JumpData, SelectPhase, Selection,
+    SelectionDragState, UndecidedSelection, display_map::ToDisplayPoint,
+    editor_settings::DoubleClickInMultibuffer, hover_links::LinkClick, hover_popover::hover_at,
+    inlays::inlay_hints::HintTarget, mouse_context_menu, scroll::ScrollPixelOffset,
 };
 
 impl EditorElement {
@@ -158,12 +159,12 @@ impl EditorElement {
                 hover_at(editor, Some(anchor), Some(event.position), window, cx);
                 Self::update_visible_cursor(editor, point, position_map, cx);
             } else {
+                let follows_links = editor.link_click(modifiers, window, cx).is_some();
                 editor.update_inlay_link_and_hover_points(
                     &position_map.snapshot,
                     hint_glyph,
                     Some(event.position),
-                    modifiers.secondary(cx),
-                    modifiers.shift,
+                    follows_links,
                     window,
                     cx,
                 );
@@ -563,10 +564,10 @@ impl EditorElement {
                     // do nothing special on double click, all selection logic is below
                 }
                 DoubleClickInMultibuffer::Open => {
-                    if modifiers.alt {
-                        // if double click is made with alt, pretend it's a regular double click without opening and alt,
+                    if modifiers.shift {
+                        // if double click is made with shift, pretend it's a regular double click without opening and shift,
                         // and run the selection logic.
-                        modifiers.alt = false;
+                        modifiers.shift = false;
                     } else {
                         let scroll_position_row = position_map.scroll_position.y;
                         let display_row = (((event.position - gutter_hitbox.bounds.origin).y
@@ -582,7 +583,7 @@ impl EditorElement {
                             )
                             .row;
                         let line_offset_from_top = display_row - scroll_position_row as u32;
-                        // if double click is made without alt, open the corresponding excerp
+                        // if double click is made without shift, open the corresponding excerp
                         editor.open_excerpts_common(
                             Some(JumpData::MultiBufferRow {
                                 row: MultiBufferRow(multi_buffer_row),
@@ -634,21 +635,36 @@ impl EditorElement {
         }
 
         let position = point_for_position.nearest_valid;
-        if let Some(mode) = Editor::columnar_selection_mode(&modifiers, cx) {
+        let click_adds = editor
+            .mouse_action(MouseGesture::Click, modifiers, window, cx)
+            .is_some_and(|action| action.as_any().is::<AddCursor>());
+        let drag_adds = editor
+            .mouse_action(MouseGesture::Drag, modifiers, window, cx)
+            .is_some_and(|action| action.as_any().is::<AddSelection>());
+        let columnar_mode = editor.columnar_selection_mode(modifiers, window, cx);
+        let goal_column = point_for_position.exact_unclipped.column();
+        editor.undecided_selection = (click_adds != drag_adds).then(|| UndecidedSelection {
+            position: position_map
+                .snapshot
+                .display_point_to_anchor(position, Bias::Left),
+            click_count,
+            click_adds,
+            columns: columnar_mode.clone().map(|mode| (mode, goal_column)),
+        });
+        if let Some(mode) = columnar_mode.filter(|_| !click_adds) {
             editor.select(
                 SelectPhase::BeginColumnar {
                     position,
-                    reset: match mode {
-                        ColumnarMode::FromMouse => true,
-                        ColumnarMode::FromSelection => false,
-                    },
+                    reset: mode == ColumnarMode::FromMouse,
                     mode,
-                    goal_column: point_for_position.exact_unclipped.column(),
+                    goal_column,
                 },
                 window,
                 cx,
             );
-        } else if modifiers.shift
+        } else if !click_adds
+            && !drag_adds
+            && modifiers.shift
             && !modifiers.control
             && !modifiers.alt
             && !modifiers.secondary(cx)
@@ -665,7 +681,7 @@ impl EditorElement {
             editor.select(
                 SelectPhase::Begin {
                     position,
-                    add: Editor::is_alt_pressed(&modifiers, cx),
+                    add: click_adds || drag_adds,
                     click_count,
                 },
                 window,
@@ -673,6 +689,39 @@ impl EditorElement {
             );
         }
         cx.stop_propagation();
+    }
+
+    /// Turns the selection from pressing the mouse button into the one for a click or a drag.
+    fn decide_selection(
+        editor: &mut Editor,
+        is_click: bool,
+        position_map: &PositionMap,
+        window: &mut Window,
+        cx: &mut Context<Editor>,
+    ) {
+        let Some(undecided) = editor.undecided_selection.take() else {
+            return;
+        };
+        if undecided.click_adds == is_click || !editor.has_pending_selection() {
+            return;
+        }
+        let position = undecided
+            .position
+            .to_display_point(&position_map.snapshot.display_snapshot);
+        let phase = match undecided.columns {
+            Some((mode, goal_column)) if !is_click => SelectPhase::BeginColumnar {
+                position,
+                reset: mode == ColumnarMode::FromMouse,
+                mode,
+                goal_column,
+            },
+            _ => SelectPhase::Begin {
+                position,
+                add: false,
+                click_count: undecided.click_count,
+            },
+        };
+        editor.select(phase, window, cx);
     }
 
     fn mouse_right_down(
@@ -803,6 +852,7 @@ impl EditorElement {
         }
 
         if end_selection {
+            Self::decide_selection(editor, true, position_map, window, cx);
             editor.select(SelectPhase::End, window, cx);
         }
 
@@ -847,12 +897,14 @@ impl EditorElement {
         let text_hitbox = &position_map.text_hitbox;
         let pending_nonempty_selections = editor.has_pending_nonempty_selection();
 
-        let hovered_link_modifier = Editor::is_cmd_or_ctrl_pressed(&event.modifiers(), cx);
-        let mouse_down_hovered_link_modifier = if let ClickEvent::Mouse(mouse_event) = event {
-            Editor::is_cmd_or_ctrl_pressed(&mouse_event.down.modifiers, cx)
-        } else {
-            true
-        };
+        let link_click = editor
+            .link_click(event.modifiers(), window, cx)
+            .filter(|_| match event {
+                ClickEvent::Mouse(mouse_event) => editor
+                    .link_click(mouse_event.down.modifiers, window, cx)
+                    .is_some(),
+                _ => true,
+            });
 
         if let Some(mouse_position) = event.mouse_position()
             && !pending_nonempty_selections
@@ -879,8 +931,8 @@ impl EditorElement {
                 return;
             }
 
-            if hovered_link_modifier && mouse_down_hovered_link_modifier {
-                editor.handle_click_hovered_link(point, event.modifiers(), window, cx);
+            if let Some(link_click) = link_click {
+                editor.handle_click_hovered_link(point, link_click, window, cx);
                 editor.selection_drag_state = SelectionDragState::None;
                 cx.stop_propagation();
             }
@@ -903,7 +955,13 @@ impl EditorElement {
 
         if force_click_possible && text_hitbox.is_hovered(window) {
             let point = position_map.point_for_position(event.position);
-            editor.handle_click_hovered_link(point, event.modifiers, window, cx);
+            let link_click = editor
+                .link_click(event.modifiers, window, cx)
+                .unwrap_or(LinkClick {
+                    kind: GotoDefinitionKind::Symbol,
+                    in_another_view: false,
+                });
+            editor.handle_click_hovered_link(point, link_click, window, cx);
             editor.selection_drag_state = SelectionDragState::None;
             cx.stop_propagation();
         }
@@ -1032,9 +1090,22 @@ impl EditorElement {
                 _ => {}
             }
         } else {
+            let position = point_for_position.nearest_valid;
+            let has_moved = editor
+                .undecided_selection
+                .as_ref()
+                .is_some_and(|undecided| {
+                    undecided
+                        .position
+                        .to_display_point(&position_map.snapshot.display_snapshot)
+                        != position
+                });
+            if has_moved {
+                Self::decide_selection(editor, false, position_map, window, cx);
+            }
             editor.select(
                 SelectPhase::Update {
-                    position: point_for_position.nearest_valid,
+                    position,
                     goal_column: point_for_position.exact_unclipped.column(),
                     scroll_delta,
                 },
@@ -1091,7 +1162,92 @@ mod tests {
         SelectionEffects, editor_tests::init_test, scroll::Autoscroll,
         test::editor_test_context::EditorTestContext,
     };
-    use gpui::{Modifiers, TestAppContext};
+    use gpui::{KeyBinding, Modifiers, NoAction, TestAppContext};
+
+    fn drag(from: &str, to: &str, modifiers: Modifiers, cx: &mut EditorTestContext) {
+        let from = cx.pixel_position(from);
+        let to = cx.pixel_position(to);
+        cx.simulate_mouse_down(from, MouseButton::Left, modifiers);
+        cx.simulate_mouse_move(to, MouseButton::Left, modifiers);
+        cx.simulate_mouse_up(to, MouseButton::Left, modifiers);
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    async fn test_multiple_cursors_and_selections(cx: &mut TestAppContext) {
+        init_test(cx, |_| {});
+        let mut cx = EditorTestContext::new(cx).await;
+        let secondary = cx.read(Modifiers::secondary_key);
+
+        cx.set_state("oˇne two three\nfour five six\n");
+        let position = cx.pixel_position("one two three\nfour fiˇve six\n");
+        cx.simulate_click(position, secondary);
+        cx.assert_editor_state("oˇne two three\nfour fiˇve six\n");
+        drag(
+            "one ˇtwo three\nfour five six\n",
+            "one twoˇ three\nfour five six\n",
+            secondary,
+            &mut cx,
+        );
+        cx.assert_editor_state("oˇne «twoˇ» three\nfour fiˇve six\n");
+
+        // These don't add to what's selected.
+        drag(
+            "one two three\nˇfour five six\n",
+            "one two three\nfourˇ five six\n",
+            Modifiers::alt(),
+            &mut cx,
+        );
+        cx.assert_editor_state("one two three\n«fourˇ» five six\n");
+        let columns = Modifiers {
+            shift: true,
+            ..Modifiers::alt()
+        };
+        drag(
+            "one ˇtwo three\nfour five six\n",
+            "one two three\nfour fiˇve six\n",
+            columns,
+            &mut cx,
+        );
+        cx.assert_editor_state("one «twoˇ» three\nfour« fiˇ»ve six\n");
+    }
+
+    #[gpui::test]
+    async fn test_clicks_and_drags_are_bound_separately(cx: &mut TestAppContext) {
+        init_test(cx, |_| {});
+        let mut cx = EditorTestContext::new(cx).await;
+        cx.update(|_, cx| {
+            cx.bind_keys([
+                KeyBinding::new("ctrl-alt-shift-click", AddCursor, Some("Editor")),
+                KeyBinding::new("ctrl-alt-shift-drag", NoAction {}, Some("Editor")),
+                KeyBinding::new("ctrl-shift-click", NoAction {}, Some("Editor")),
+                KeyBinding::new("ctrl-shift-drag", AddSelection, Some("Editor")),
+            ]);
+        });
+        let adds_cursors = Modifiers {
+            control: true,
+            alt: true,
+            shift: true,
+            ..Modifiers::none()
+        };
+        let adds_selections = Modifiers::control_shift();
+        let from = "one ˇtwo three\n";
+        let to = "one twoˇ three\n";
+
+        for (modifiers, after_click, after_drag) in [
+            (adds_cursors, "oˇne ˇtwo three\n", "one «twoˇ» three\n"),
+            (adds_selections, "one ˇtwo three\n", "oˇne «twoˇ» three\n"),
+        ] {
+            cx.set_state("oˇne two three\n");
+            let position = cx.pixel_position(from);
+            cx.simulate_click(position, modifiers);
+            cx.assert_editor_state(after_click);
+
+            cx.set_state("oˇne two three\n");
+            drag(from, to, modifiers, &mut cx);
+            cx.assert_editor_state(after_drag);
+        }
+    }
 
     #[gpui::test]
     async fn test_mouse_drag_preserves_pending_sticky_header_autoscroll(cx: &mut TestAppContext) {

@@ -927,7 +927,9 @@ mod tests {
         capabilities: lsp::ServerCapabilities,
         cx: &mut TestAppContext,
     ) -> EditorLspTestContext {
-        EditorLspTestContext::new_rust(capabilities, cx).await
+        let mut cx = EditorLspTestContext::new_rust(capabilities, cx).await;
+        cx.update(|_, cx| workspace::mouse_gestures::bind_default_gestures(cx));
+        cx
     }
 
     fn open(cx: &mut EditorLspTestContext, kind: LspPickerKind) {
@@ -1145,13 +1147,13 @@ mod tests {
             });
 
         let screen_coord = cx.cursor_position().unwrap();
-        let modifiers = cx.read(gpui::Modifiers::secondary_key);
+        let modifiers = gpui::Modifiers::alt();
         cx.simulate_click(screen_coord, modifiers);
         cx.run_until_parked();
 
         assert!(
             active_picker(&mut cx).is_some(),
-            "the cmd-click go-to-definition fallback should open the references picker when lsp_results_location is picker"
+            "the alt-click go-to-definition fallback should open the references picker when lsp_results_location is picker"
         );
     }
 
@@ -1428,8 +1430,12 @@ mod tests {
         }
         let modifiers = Modifiers {
             shift,
-            alt: split,
-            ..cx.read(Modifiers::secondary_key)
+            alt: true,
+            ..if split {
+                cx.read(Modifiers::secondary_key)
+            } else {
+                Modifiers::none()
+            }
         };
         let mut expected_requests = Vec::new();
         let query = lsp::TextDocumentPositionParams {
@@ -1563,10 +1569,10 @@ mod tests {
         });
         let position = cx.cursor_position().expect("click pixel");
         if empty_hover {
-            let modifiers = cx.read(Modifiers::secondary_key);
+            let modifiers = Modifiers::alt();
             cx.simulate_mouse_move(position, None, modifiers);
         }
-        let modifiers = cx.read(Modifiers::secondary_key);
+        let modifiers = Modifiers::alt();
         cx.simulate_click(position, modifiers);
         cx.simulate_modifiers_change(Modifiers::none());
         (cx, requests)
