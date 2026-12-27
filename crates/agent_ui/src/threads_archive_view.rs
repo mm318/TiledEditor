@@ -844,22 +844,23 @@ impl ThreadsArchiveView {
         .detach_and_log_err(cx);
     }
 
-    fn render_header(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_search_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let has_query = !self.filter_editor.read(cx).text(cx).is_empty();
         let show_focus_keybinding =
             self.selection.is_some() && !self.filter_editor.focus_handle(cx).is_focused(window);
 
         h_flex()
-            .debug_selector(|| "threads-archive-header".into())
+            .debug_selector(|| "threads-archive-search-bar".into())
             .h(Tab::container_height(cx))
+            .flex_none()
             .px_1p5()
             .gap_1()
             .justify_between()
-            .border_b_1()
+            .border_t_1()
             .border_color(cx.theme().colors().border)
             .child(
                 h_flex()
-                    .debug_selector(|| "threads-archive-header-search".into())
+                    .debug_selector(|| "threads-archive-search-icon".into())
                     .ml_1()
                     .min_w_0()
                     .w_full()
@@ -1047,9 +1048,9 @@ impl Render for ThreadsArchiveView {
             .on_action(cx.listener(Self::remove_selected_thread))
             .on_action(cx.listener(Self::archive_selected_thread))
             .size_full()
-            .child(self.render_header(window, cx))
             .when(!has_query, |this| this.child(self.render_toolbar(cx)))
             .child(content)
+            .child(self.render_search_bar(window, cx))
     }
 }
 

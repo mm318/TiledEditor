@@ -2995,102 +2995,49 @@ async fn test_agent_panel_button_moves_with_the_sidebar(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-async fn test_header_alignment_with_title_bar_and_tabs(cx: &mut TestAppContext) {
+async fn test_search_bar_is_above_the_bottom_bar(cx: &mut TestAppContext) {
     let project = init_test_project_with_agent_panel("/my-project", cx).await;
     cx.update(|cx| AgentRegistryStore::init_test_global(cx, Vec::new()));
     let (multi_workspace, cx) =
         cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
     let (sidebar, _panel) = setup_sidebar_with_agent_panel(&multi_workspace, cx);
-    let workspace =
-        multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
-    let title_bar = cx.new(|cx| PlatformTitleBar::new("title-bar", cx));
-    workspace.update_in(cx, |workspace, window, cx| {
-        let item = cx.new(TestItem::new);
-        workspace.open_item(Box::new(item), None, false, window, cx);
-    });
-    let window_handle = cx.update(|window, _| window.window_handle());
 
-    for (header_selector, search_selector) in [
-        ("sidebar-header", "sidebar-header-search"),
-        ("threads-archive-header", "threads-archive-header-search"),
+    for (bar_selector, icon_selector) in [
+        ("sidebar-search-bar", "sidebar-search-icon"),
+        ("threads-archive-search-bar", "threads-archive-search-icon"),
     ] {
-        if header_selector == "threads-archive-header" {
+        if bar_selector == "threads-archive-search-bar" {
             sidebar.update_in(cx, |sidebar, window, cx| sidebar.show_archive(window, cx));
         }
-        for (((font_size, density, decorations), scale_factor), title_bar_visible) in [
-            (12., UiDensity::Compact, Decorations::Server),
-            (
-                16.,
-                UiDensity::Default,
-                Decorations::Client {
-                    tiling: Tiling::default(),
-                },
-            ),
-            (
-                24.,
-                UiDensity::Comfortable,
-                Decorations::Client {
-                    tiling: Tiling::default(),
-                },
-            ),
-            (
-                16.,
-                UiDensity::Comfortable,
-                Decorations::Client {
-                    tiling: Tiling {
-                        top: true,
-                        left: true,
-                        right: true,
-                        bottom: true,
-                    },
-                },
-            ),
+        for ((font_size, density), scale_factor) in [
+            (12., UiDensity::Compact),
+            (16., UiDensity::Default),
+            (24., UiDensity::Comfortable),
         ]
         .into_iter()
         .cartesian_product([1., 2.])
-        .cartesian_product([true, false])
         {
             cx.simulate_scale_factor_change(scale_factor);
-            cx.simulate_window_decorations_change(window_handle, decorations);
             cx.update_global::<SettingsStore, _>(|store, cx| {
                 store.update_user_settings(cx, |settings| {
                     settings.theme.ui_font_size = Some(FontSize(font_size));
                     settings.theme.ui_density = Some(density);
                 });
             });
-            workspace.update_in(cx, |workspace, window, cx| {
-                if title_bar_visible {
-                    workspace.set_titlebar_item(AnyView::from(title_bar.clone()), window, cx);
-                } else {
-                    workspace.clear_titlebar_item(window, cx);
-                }
-                cx.refresh_windows();
-            });
             cx.run_until_parked();
 
-            let header = cx
-                .debug_bounds(header_selector)
-                .expect("header is rendered");
-            let tab = cx.debug_bounds("TAB-0").expect("tab is rendered");
-            let search = cx
-                .debug_bounds(search_selector)
-                .expect("search is rendered");
-            assert_eq!(header.top(), tab.top());
-            assert_eq!(header.bottom(), tab.bottom());
-            let center = tab.center().y - px(0.5);
-            let expected_top =
-                ((center - search.size.height / 2.) * scale_factor).floor() / scale_factor;
-            assert_eq!(
-                search.top(),
-                expected_top,
-                "{header_selector}, {font_size}px, {scale_factor}x"
+            let search_bar = cx.debug_bounds(bar_selector).unwrap();
+            let bottom_bar = cx.debug_bounds("sidebar-bottom-bar").unwrap();
+            assert_eq!(search_bar.bottom(), bottom_bar.top());
+            assert_eq!(search_bar.left(), bottom_bar.left());
+            assert_eq!(search_bar.right(), bottom_bar.right());
+
+            let icon = cx.debug_bounds(icon_selector).unwrap();
+            let distance = icon.center().y - search_bar.center().y;
+            assert!(
+                distance.abs() <= px(1.),
+                "{bar_selector}, {font_size}px, {scale_factor}x: {distance}"
             );
-            if title_bar_visible {
-                let title_bar = cx.debug_bounds("titlebar-region").unwrap();
-                assert!(title_bar.left() <= header.left());
-                assert!(title_bar.right() >= tab.right());
-                assert!(title_bar.bottom() <= header.top());
-            }
         }
     }
 }

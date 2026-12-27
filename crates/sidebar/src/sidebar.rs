@@ -7576,54 +7576,48 @@ impl Sidebar {
         })
     }
 
-    fn render_sidebar_header(
-        &self,
-        no_open_projects: bool,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn render_search_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let has_query = self.has_filter_query(cx);
 
         h_flex()
-            .debug_selector(|| "sidebar-header".into())
+            .debug_selector(|| "sidebar-search-bar".into())
             .h(Tab::container_height(cx))
+            .flex_none()
             .px_1p5()
             .gap_1()
-            .when(!no_open_projects, |this| {
-                this.border_b_1()
-                    .border_color(cx.theme().colors().border)
+            .border_t_1()
+            .border_color(cx.theme().colors().border)
+            .child(
+                div()
+                    .debug_selector(|| "sidebar-search-icon".into())
+                    .ml_1()
                     .child(
-                        div()
-                            .debug_selector(|| "sidebar-header-search".into())
-                            .ml_1()
-                            .child(
-                                Icon::new(IconName::MagnifyingGlass)
-                                    .size(IconSize::Small)
-                                    .color(Color::Muted),
-                            ),
+                        Icon::new(IconName::MagnifyingGlass)
+                            .size(IconSize::Small)
+                            .color(Color::Muted),
+                    ),
+            )
+            .child(self.render_filter_input(cx))
+            .child(
+                h_flex()
+                    .gap_1()
+                    .when(
+                        self.selection.is_some()
+                            && !self.filter_editor.focus_handle(cx).is_focused(window),
+                        |this| this.child(KeyBinding::for_action(&FocusSidebarFilter, cx)),
                     )
-                    .child(self.render_filter_input(cx))
-                    .child(
-                        h_flex()
-                            .gap_1()
-                            .when(
-                                self.selection.is_some()
-                                    && !self.filter_editor.focus_handle(cx).is_focused(window),
-                                |this| this.child(KeyBinding::for_action(&FocusSidebarFilter, cx)),
-                            )
-                            .when(has_query, |this| {
-                                this.child(
-                                    IconButton::new("clear_filter", IconName::Close)
-                                        .icon_size(IconSize::Small)
-                                        .tooltip(Tooltip::text("Clear Search"))
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.reset_filter_editor_text(window, cx);
-                                            this.update_entries(cx);
-                                        })),
-                                )
-                            }),
-                    )
-            })
+                    .when(has_query, |this| {
+                        this.child(
+                            IconButton::new("clear_filter", IconName::Close)
+                                .icon_size(IconSize::Small)
+                                .tooltip(Tooltip::text("Clear Search"))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.reset_filter_editor_text(window, cx);
+                                    this.update_entries(cx);
+                                })),
+                        )
+                    }),
+            )
     }
 
     fn render_sidebar_toggle_button(&self) -> impl IntoElement {
@@ -7664,6 +7658,7 @@ impl Sidebar {
         let is_archive = matches!(self.view, SidebarView::Archive(..));
 
         h_flex()
+            .debug_selector(|| "sidebar-bottom-bar".into())
             .p_1()
             .gap_1()
             .border_t_1()
@@ -8184,38 +8179,36 @@ impl Render for Sidebar {
             .border_r_1()
             .border_color(color.border)
             .map(|this| match &self.view {
-                SidebarView::ThreadList => this
-                    .child(self.render_sidebar_header(no_open_projects, window, cx))
-                    .map(|this| {
-                        if no_open_projects {
-                            this.child(self.render_empty_state(cx))
-                        } else {
-                            this.child(
-                                v_flex()
-                                    .relative()
-                                    .flex_1()
-                                    .overflow_hidden()
-                                    .child(
-                                        list(
-                                            self.list_state.clone(),
-                                            cx.processor(Self::render_list_entry),
-                                        )
-                                        .flex_1()
-                                        .size_full(),
+                SidebarView::ThreadList => this.map(|this| {
+                    if no_open_projects {
+                        this.child(self.render_empty_state(cx))
+                    } else {
+                        this.child(
+                            v_flex()
+                                .relative()
+                                .flex_1()
+                                .overflow_hidden()
+                                .child(
+                                    list(
+                                        self.list_state.clone(),
+                                        cx.processor(Self::render_list_entry),
                                     )
-                                    .when(no_search_results, |this| {
-                                        this.child(self.render_no_results(cx))
-                                    })
-                                    .when_some(sticky_header, |this, header| this.child(header))
-                                    .custom_scrollbars(
-                                        Scrollbars::new(ScrollAxes::Vertical)
-                                            .tracked_scroll_handle(&self.list_state),
-                                        window,
-                                        cx,
-                                    ),
-                            )
-                        }
-                    }),
+                                    .flex_1()
+                                    .size_full(),
+                                )
+                                .when(no_search_results, |this| {
+                                    this.child(self.render_no_results(cx))
+                                })
+                                .when_some(sticky_header, |this, header| this.child(header))
+                                .custom_scrollbars(
+                                    Scrollbars::new(ScrollAxes::Vertical)
+                                        .tracked_scroll_handle(&self.list_state),
+                                    window,
+                                    cx,
+                                ),
+                        )
+                    }
+                }),
                 SidebarView::Archive(archive_view) => this.child(archive_view.clone()),
             })
             .map(|this| {
@@ -8233,6 +8226,10 @@ impl Render for Sidebar {
                     this.child(self.render_cross_channel_import_onboarding(verbose, cx))
                 })
             })
+            .when(
+                matches!(self.view, SidebarView::ThreadList) && !no_open_projects,
+                |this| this.child(self.render_search_bar(window, cx)),
+            )
             .child(self.render_sidebar_bottom_bar(cx))
     }
 }
