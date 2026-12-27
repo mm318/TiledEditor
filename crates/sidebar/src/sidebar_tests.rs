@@ -24,9 +24,7 @@ use gpui::{
 use platform_title_bar::PlatformTitleBar;
 use pretty_assertions::assert_eq;
 use project::AgentId;
-use settings::{
-    FontSize, Settings, SettingsStore, SidebarDockPosition, TitleBarVisibility, UiDensity,
-};
+use settings::{FontSize, Settings, SettingsStore, TitleBarVisibility, UiDensity};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -2953,25 +2951,7 @@ async fn test_window_frame_corners_follow_content(cx: &mut TestAppContext) {
             bottom_left: WindowCorner::Rounded,
             bottom_right: WindowCorner::Square,
         },
-        "title bar and status bar hidden, sidebar open on the left"
-    );
-
-    cx.update(|_, cx| {
-        let mut settings = AgentSettings::get_global(cx).clone();
-        settings.threads_sidebar.position = SidebarDockPosition::Right;
-        AgentSettings::override_global(settings, cx);
-    });
-    multi_workspace.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
-    assert_eq!(
-        window_corners(cx),
-        WindowCorners {
-            top_left: WindowCorner::Square,
-            top_right: WindowCorner::Rounded,
-            bottom_left: WindowCorner::Square,
-            bottom_right: WindowCorner::Rounded,
-        },
-        "title bar and status bar hidden, sidebar open on the right"
+        "title bar and status bar hidden, sidebar open"
     );
 }
 
@@ -3020,20 +3000,14 @@ async fn test_header_alignment_with_title_bar_and_tabs(cx: &mut TestAppContext) 
         if header_selector == "threads-archive-header" {
             sidebar.update_in(cx, |sidebar, window, cx| sidebar.show_archive(window, cx));
         }
-        for ((font_size, density, decorations, position), scale_factor) in [
-            (
-                12.,
-                UiDensity::Compact,
-                Decorations::Server,
-                SidebarDockPosition::Left,
-            ),
+        for ((font_size, density, decorations), scale_factor) in [
+            (12., UiDensity::Compact, Decorations::Server),
             (
                 16.,
                 UiDensity::Default,
                 Decorations::Client {
                     tiling: Tiling::default(),
                 },
-                SidebarDockPosition::Left,
             ),
             (
                 24.,
@@ -3041,7 +3015,6 @@ async fn test_header_alignment_with_title_bar_and_tabs(cx: &mut TestAppContext) 
                 Decorations::Client {
                     tiling: Tiling::default(),
                 },
-                SidebarDockPosition::Right,
             ),
             (
                 16.,
@@ -3054,7 +3027,6 @@ async fn test_header_alignment_with_title_bar_and_tabs(cx: &mut TestAppContext) 
                         bottom: true,
                     },
                 },
-                SidebarDockPosition::Right,
             ),
         ]
         .into_iter()
@@ -3074,12 +3046,6 @@ async fn test_header_alignment_with_title_bar_and_tabs(cx: &mut TestAppContext) 
                         settings.title_bar.get_or_insert_default().show = Some(visibility);
                         settings.theme.ui_font_size = Some(FontSize(font_size));
                         settings.theme.ui_density = Some(density);
-                        settings
-                            .agent
-                            .get_or_insert_default()
-                            .threads_sidebar
-                            .get_or_insert_default()
-                            .position = Some(position);
                     });
                 });
                 workspace.update_in(cx, |workspace, window, cx| {

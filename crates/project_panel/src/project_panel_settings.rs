@@ -3,7 +3,7 @@ use gpui::Pixels;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use settings::{
-    DockSide, FolderIndicator, IntoGpui, ProjectPanelEntrySpacing, ProjectPanelSortMode,
+    FolderIndicator, IntoGpui, ProjectPanelEntrySpacing, ProjectPanelSortMode,
     ProjectPanelSortOrder, ProjectPanelTitleTooltipDelay, RegisterSetting, Settings,
     ShowDiagnostics, ShowIndentGuides,
 };
@@ -11,11 +11,9 @@ use ui::scrollbars::{ScrollbarVisibility, ShowScrollbar};
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, RegisterSetting)]
 pub struct ProjectPanelSettings {
-    pub button: bool,
     pub hide_gitignore: bool,
     pub default_width: Pixels,
     pub title_tooltip_delay: ProjectPanelTitleTooltipDelay,
-    pub dock: DockSide,
     pub entry_spacing: ProjectPanelEntrySpacing,
     pub file_icons: bool,
     pub folder_indicator: FolderIndicator,
@@ -26,7 +24,6 @@ pub struct ProjectPanelSettings {
     pub auto_reveal_entries: bool,
     pub auto_fold_dirs: bool,
     pub bold_folder_labels: bool,
-    pub starts_open: bool,
     pub scrollbar: ScrollbarSettings,
     pub show_diagnostics: ShowDiagnostics,
     pub hide_root: bool,
@@ -97,10 +94,8 @@ impl Settings for ProjectPanelSettings {
     fn from_settings(content: &settings::SettingsContent) -> Self {
         let project_panel = content.project_panel.clone().unwrap();
         Self {
-            button: project_panel.button.unwrap(),
             hide_gitignore: project_panel.hide_gitignore.unwrap(),
             default_width: project_panel.default_width.unwrap().into_gpui(),
-            dock: project_panel.dock.unwrap(),
             title_tooltip_delay: project_panel.title_tooltip_delay.unwrap(),
             entry_spacing: project_panel.entry_spacing.unwrap(),
             file_icons: project_panel.file_icons.unwrap(),
@@ -121,7 +116,6 @@ impl Settings for ProjectPanelSettings {
             auto_reveal_entries: project_panel.auto_reveal_entries.unwrap(),
             auto_fold_dirs: project_panel.auto_fold_dirs.unwrap(),
             bold_folder_labels: project_panel.bold_folder_labels.unwrap(),
-            starts_open: project_panel.starts_open.unwrap(),
             scrollbar: {
                 let scrollbar = project_panel.scrollbar.unwrap();
                 ScrollbarSettings {

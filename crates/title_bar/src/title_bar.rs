@@ -954,7 +954,7 @@ mod tests {
         TestAppContext, VisualTestContext,
     };
     use platform_title_bar::SidebarWindowControls;
-    use settings::{SidebarSide, TitleBarVisibility};
+    use settings::TitleBarVisibility;
 
     #[gpui::test]
     async fn test_title_bar_visibility(cx: &mut TestAppContext) {
@@ -1035,36 +1035,25 @@ mod tests {
     #[derive(Debug, PartialEq)]
     struct Chrome {
         title_bar: bool,
-        left_sidebar: SidebarWindowControls,
-        right_sidebar: SidebarWindowControls,
+        sidebar: SidebarWindowControls,
     }
 
     impl Chrome {
         const SHOWN: Self = Self {
             title_bar: true,
-            left_sidebar: SidebarWindowControls {
+            sidebar: SidebarWindowControls {
                 traffic_lights: cfg!(target_os = "macos"),
                 left: !cfg!(target_os = "macos"),
-                right: false,
-            },
-            right_sidebar: SidebarWindowControls {
-                traffic_lights: false,
-                left: false,
-                right: !cfg!(target_os = "macos"),
             },
         };
         const HIDDEN: Self = Self {
             title_bar: false,
-            left_sidebar: NO_WINDOW_CONTROLS,
-            right_sidebar: NO_WINDOW_CONTROLS,
+            sidebar: SidebarWindowControls {
+                traffic_lights: false,
+                left: false,
+            },
         };
     }
-
-    const NO_WINDOW_CONTROLS: SidebarWindowControls = SidebarWindowControls {
-        traffic_lights: false,
-        left: false,
-        right: false,
-    };
 
     #[gpui::test]
     async fn test_delta_checkout_identity(cx: &mut TestAppContext) {
@@ -1162,8 +1151,7 @@ mod tests {
     fn chrome(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Chrome {
         workspace.update_in(cx, |workspace, window, cx| Chrome {
             title_bar: workspace.titlebar_item().is_some(),
-            left_sidebar: SidebarWindowControls::new(SidebarSide::Left, window, cx),
-            right_sidebar: SidebarWindowControls::new(SidebarSide::Right, window, cx),
+            sidebar: SidebarWindowControls::new(window, cx),
         })
     }
 

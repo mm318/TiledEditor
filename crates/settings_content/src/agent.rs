@@ -10,32 +10,6 @@ use std::{
 
 use crate::ExtendingVec;
 
-use crate::DockPosition;
-
-/// Where to position the threads sidebar.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-    MergeFrom,
-    strum::VariantArray,
-    strum::VariantNames,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum SidebarDockPosition {
-    /// Always show the sidebar on the left side.
-    #[default]
-    Left,
-    /// Always show the sidebar on the right side.
-    Right,
-}
-
 #[with_fallible_options]
 #[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema, MergeFrom, Debug, Default)]
 pub struct ThreadsSidebarSettingsContent {
@@ -45,10 +19,6 @@ pub struct ThreadsSidebarSettingsContent {
     ///
     /// Default: true
     pub auto_open: Option<bool>,
-    /// Where to position the threads sidebar.
-    ///
-    /// Default: left
-    pub position: Option<SidebarDockPosition>,
     /// Default width of the threads sidebar in pixels.
     ///
     /// Values range from 200 to 800, matching the widths the sidebar can be
@@ -57,13 +27,6 @@ pub struct ThreadsSidebarSettingsContent {
     /// Default: 300
     #[schemars(range(min = 200, max = 800))]
     pub default_width: Option<crate::PixelSetting>,
-}
-
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub enum SidebarSide {
-    #[default]
-    Left,
-    Right,
 }
 
 /// How thinking blocks should be displayed by default in the agent panel.
@@ -225,23 +188,13 @@ pub struct AgentSettingsContent {
     ///
     /// Default: true
     pub button: Option<bool>,
-    /// Where to dock the agent panel.
-    ///
-    /// Default: left (Agentic layout), right (Classic layout)
-    pub dock: Option<DockPosition>,
-    /// Whether the agent panel should use flexible (proportional) sizing when docked to the
-    /// left or right.
+    /// Whether the agent panel should use flexible (proportional) sizing.
     ///
     /// When enabled, `default_width` does not control the panel width, and resetting the panel
     /// restores the default proportion.
     ///
     /// Default: true
     pub flexible: Option<bool>,
-    /// The deprecated version of `threads_sidebar.position`.
-    ///
-    /// Don't use this field.
-    #[schemars(skip)]
-    pub sidebar_side: Option<SidebarDockPosition>,
     /// The deprecated version of `threads_sidebar.default_width`.
     ///
     /// Don't use this field.
@@ -260,15 +213,10 @@ pub struct AgentSettingsContent {
     pub max_idle_retained_threads: Option<usize>,
     /// Settings for the threads sidebar.
     pub threads_sidebar: Option<ThreadsSidebarSettingsContent>,
-    /// Default fixed width in pixels when the agent panel is docked to the left or right and
-    /// `flexible` is false.
+    /// Default fixed width in pixels of the agent panel when `flexible` is false.
     ///
     /// Default: 640
     pub default_width: Option<crate::PixelSetting>,
-    /// Default height in pixels when the agent panel is docked to the bottom.
-    ///
-    /// Default: 320
-    pub default_height: Option<crate::PixelSetting>,
     /// Whether to limit the content width in the agent panel. When enabled,
     /// content will be constrained to `max_content_width` and centered when
     /// the panel is wider than that value, for optimal readability.
@@ -400,15 +348,6 @@ pub struct AgentSettingsContent {
 }
 
 impl AgentSettingsContent {
-    pub fn set_dock(&mut self, dock: DockPosition) {
-        self.dock = Some(dock);
-    }
-
-    pub fn set_threads_sidebar_position(&mut self, position: Option<SidebarDockPosition>) {
-        self.sidebar_side = None;
-        self.threads_sidebar.get_or_insert_default().position = position;
-    }
-
     pub fn set_threads_sidebar_default_width(
         &mut self,
         default_width: Option<crate::PixelSetting>,

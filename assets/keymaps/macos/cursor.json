@@ -26,11 +26,11 @@
     "context": "AgentPanel || (MessageEditor > Editor)",
     "use_key_equivalents": true,
     "bindings": {
-      "cmd-i": "workspace::ToggleRightDock",
-      "cmd-shift-i": "workspace::ToggleRightDock",
-      "cmd-l": "workspace::ToggleRightDock",
-      "cmd-shift-l": "workspace::ToggleRightDock",
-      "cmd-w": "workspace::ToggleRightDock", // technically should close chat
+      "cmd-i": "workspace::ToggleLeftDock",
+      "cmd-shift-i": "workspace::ToggleLeftDock",
+      "cmd-l": "workspace::ToggleLeftDock",
+      "cmd-shift-l": "workspace::ToggleLeftDock",
+      "cmd-w": "workspace::ToggleLeftDock", // technically should close chat
       "cmd-.": "agent::ToggleProfileSelector",
       "cmd-/": "agent::ToggleModelSelector",
       "cmd-shift-backspace": "editor::Cancel",

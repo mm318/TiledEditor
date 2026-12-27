@@ -21,7 +21,7 @@ use util::ResultExt;
 
 use crate::model_search;
 use crate::ui::{
-    ModelSelectorFooter, ModelSelectorHeader, ModelSelectorListItem, documentation_aside_side,
+    DOCUMENTATION_ASIDE_SIDE, ModelSelectorFooter, ModelSelectorHeader, ModelSelectorListItem,
 };
 
 pub type ModelSelector = Picker<ModelPickerDelegate>;
@@ -370,15 +370,13 @@ impl PickerDelegate for ModelPickerDelegate {
     fn documentation_aside(
         &self,
         _window: &mut Window,
-        cx: &mut Context<Picker<Self>>,
+        _cx: &mut Context<Picker<Self>>,
     ) -> Option<ui::DocumentationAside> {
         self.selected_description.as_ref().map(|(_, description)| {
             let description = description.clone();
 
-            let side = documentation_aside_side(cx);
-
             DocumentationAside::new(
-                side,
+                DOCUMENTATION_ASIDE_SIDE,
                 Rc::new(move |_| Label::new(description.clone()).into_any_element()),
             )
         })

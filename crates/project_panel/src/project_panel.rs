@@ -46,7 +46,7 @@ use rpc::{ErrorCode, ErrorExt};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use settings::{
-    DockSide, ProjectPanelEntrySpacing, Settings, SettingsStore, ShowDiagnostics, ShowIndentGuides,
+    ProjectPanelEntrySpacing, Settings, SettingsStore, ShowDiagnostics, ShowIndentGuides,
     update_settings_file,
 };
 use smallvec::SmallVec;
@@ -1263,7 +1263,7 @@ impl ProjectPanel {
                 ContextMenuPlacement::AtEntry => match self.scroll_selection_into_view() {
                     Some(entry_bounds) => {
                         let (position, anchor) =
-                            Self::context_menu_placement_for_entry(entry_bounds, window, cx);
+                            Self::context_menu_placement_for_entry(entry_bounds, window);
 
                         let shifted_position = position
                             + if anchor.is_bottom() {
@@ -1312,20 +1312,18 @@ impl ProjectPanel {
     }
 
     /// Opens the menu downwards from the entry when the entry is in the upper half of the window
-    /// and upwards otherwise, and always towards the center of the window from the side the panel
-    /// is docked on, so that the menu has the most room to grow into.
+    /// and upwards otherwise, and always towards the center of the window, so that the menu has the
+    /// most room to grow into.
     fn context_menu_placement_for_entry(
         entry_bounds: Bounds<Pixels>,
         window: &Window,
-        cx: &App,
     ) -> (Point<Pixels>, Anchor) {
         let opens_downwards = entry_bounds.center().y <= window.viewport_size().center().y;
         // The menu's anchored corner sits on the diagonally opposite corner of the entry.
-        match (ProjectPanelSettings::get_global(cx).dock, opens_downwards) {
-            (DockSide::Left, true) => (entry_bounds.bottom_left(), Anchor::TopLeft),
-            (DockSide::Left, false) => (entry_bounds.origin, Anchor::BottomLeft),
-            (DockSide::Right, true) => (entry_bounds.bottom_right(), Anchor::TopRight),
-            (DockSide::Right, false) => (entry_bounds.top_right(), Anchor::BottomRight),
+        if opens_downwards {
+            (entry_bounds.bottom_right(), Anchor::TopRight)
+        } else {
+            (entry_bounds.top_right(), Anchor::BottomRight)
         }
     }
 
@@ -8107,35 +8105,20 @@ impl EventEmitter<Event> for ProjectPanel {}
 impl EventEmitter<PanelEvent> for ProjectPanel {}
 
 impl Panel for ProjectPanel {
-    fn position(&self, _: &Window, cx: &App) -> DockPosition {
-        match ProjectPanelSettings::get_global(cx).dock {
-            DockSide::Left => DockPosition::Left,
-            DockSide::Right => DockPosition::Right,
-        }
+    fn position(&self, _: &Window, _: &App) -> DockPosition {
+        DockPosition::Right
     }
 
-    fn position_is_valid(&self, position: DockPosition) -> bool {
-        matches!(position, DockPosition::Left | DockPosition::Right)
-    }
-
-    fn set_position(&mut self, position: DockPosition, _: &mut Window, cx: &mut Context<Self>) {
-        settings::update_settings_file(self.fs.clone(), cx, move |settings, _| {
-            let dock = match position {
-                DockPosition::Left | DockPosition::Bottom => DockSide::Left,
-                DockPosition::Right => DockSide::Right,
-            };
-            settings.project_panel.get_or_insert_default().dock = Some(dock);
-        });
+    fn always_open(&self) -> bool {
+        true
     }
 
     fn default_size(&self, _: &Window, cx: &App) -> Pixels {
         ProjectPanelSettings::get_global(cx).default_width
     }
 
-    fn icon(&self, _: &Window, cx: &App) -> Option<IconName> {
-        ProjectPanelSettings::get_global(cx)
-            .button
-            .then_some(IconName::FileTree)
+    fn icon(&self, _: &Window, _: &App) -> Option<IconName> {
+        None
     }
 
     fn icon_tooltip(&self, _window: &Window, _cx: &App) -> Option<&'static str> {
@@ -8154,19 +8137,6 @@ impl Panel for ProjectPanel {
         PROJECT_PANEL_KEY
     }
 
-    fn starts_open(&self, _: &Window, cx: &App) -> bool {
-        if !ProjectPanelSettings::get_global(cx).starts_open {
-            return false;
-        }
-
-        let project = &self.project.read(cx);
-        project.visible_worktrees(cx).any(|tree| {
-            tree.read(cx)
-                .root_entry()
-                .is_some_and(|entry| entry.is_dir())
-        })
-    }
-
     fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {
         if active {
             cx.defer_in(window, |panel, window, cx| {
@@ -8177,12 +8147,6 @@ impl Panel for ProjectPanel {
 
     fn activation_priority(&self) -> u32 {
         1
-    }
-
-    fn hide_button_setting(&self, _: &App) -> Option<workspace::HideStatusItem> {
-        Some(workspace::HideStatusItem::new(|settings| {
-            settings.project_panel.get_or_insert_default().button = Some(false);
-        }))
     }
 }
 

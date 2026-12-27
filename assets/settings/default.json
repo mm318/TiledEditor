@@ -97,9 +97,6 @@
     // Values are clamped to the [0.0, 1.0] range.
     "inactive_opacity": 1.0,
   },
-  // Layout mode of the bottom dock. Defaults to "contained"
-  //   choices: contained, full, left_aligned, right_aligned
-  "bottom_dock_layout": "contained",
   // The direction that you want to split panes horizontally. Defaults to "down"
   "pane_split_direction_horizontal": "down",
   // The direction that you want to split panes vertically. Defaults to "right"
@@ -840,20 +837,13 @@
       "function": false,
     },
   },
-  // Whether to resize all the panels in a dock when resizing the dock.
-  // Can be a combination of "left", "right" and "bottom".
-  "resize_all_panels_in_dock": ["left"],
   "project_panel": {
-    // Whether to show the project panel button in the status bar
-    "button": true,
     // Whether to hide the gitignore entries in the project panel.
     "hide_gitignore": false,
     // Delay in milliseconds before tooltips appear for project panel titles.
     "title_tooltip_delay": "default",
     // Default width of the project panel.
     "default_width": 240,
-    // Where to dock the project panel. Can be 'left' or 'right'.
-    "dock": "right",
     // Spacing between worktree entries in the project panel. Can be 'comfortable' or 'standard'.
     "entry_spacing": "comfortable",
     // Whether to show file icons in the project panel.
@@ -875,8 +865,6 @@
     // when a corresponding project entry becomes active.
     // Gitignored entries are never auto revealed.
     "auto_reveal_entries": true,
-    // Whether the project panel should open on startup.
-    "starts_open": true,
     // Whether to fold directories automatically and show compact folders
     // (e.g. "a/b/c" ) when a directory has only one subdirectory inside.
     "auto_fold_dirs": true,
@@ -980,11 +968,9 @@
     "enabled": true,
     // Whether to show the agent panel button in the status bar.
     "button": true,
-    // Where to dock the agent panel. Can be 'left', 'right' or 'bottom'.
-    "dock": "left",
-    // Whether the agent panel should use flexible (proportional) sizing when docked
-    // to the left or right. When enabled, `default_width` does not control the panel
-    // width, and resetting the panel restores the default proportion.
+    // Whether the agent panel should use flexible (proportional) sizing. When enabled,
+    // `default_width` does not control the panel width, and resetting the panel restores
+    // the default proportion.
     //
     // Default: true
     "flexible": true,
@@ -994,18 +980,13 @@
     "max_idle_retained_threads": 5,
     // Settings for the sidebar holding the agent panel and the list of agent threads.
     "threads_sidebar": {
-      // Where to position the Threads Sidebar. Can be 'left' or 'right'.
-      "position": "left",
       // Default width of the Threads Sidebar.
       "default_width": 300,
       // Automatically open the Threads Sidebar when opening a folder in an existing window.
       "auto_open": true,
     },
-    // Default fixed width when the agent panel is docked to the left or right and
-    // `flexible` is false.
+    // Default fixed width of the agent panel when `flexible` is false.
     "default_width": 640,
-    // Default height when the agent panel is docked to the bottom.
-    "default_height": 320,
     // Whether to limit the content width in the agent panel. When enabled,
     // content will be constrained to `max_content_width` and centered when
     // the panel is wider, for optimal readability.

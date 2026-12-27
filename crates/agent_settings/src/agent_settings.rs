@@ -14,9 +14,8 @@ use project::DisableAiSettings;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use settings::{
-    DockPosition, IntoGpui, LanguageModelParameters, LanguageModelSelection,
-    NotifyWhenAgentWaiting, PlaySoundWhenAgentDone, RegisterSetting, Settings, SidebarDockPosition,
-    SidebarSide, ThinkingBlockDisplay, ToolPermissionMode,
+    IntoGpui, LanguageModelParameters, LanguageModelSelection, NotifyWhenAgentWaiting,
+    PlaySoundWhenAgentDone, RegisterSetting, Settings, ThinkingBlockDisplay, ToolPermissionMode,
 };
 use util::ResultExt as _;
 
@@ -105,12 +104,10 @@ fn parse_auto_compact_threshold(raw: &str) -> anyhow::Result<AutoCompactThreshol
 pub struct AgentSettings {
     pub enabled: bool,
     pub button: bool,
-    pub dock: DockPosition,
     pub flexible: bool,
     pub max_idle_retained_threads: usize,
     pub threads_sidebar: ThreadsSidebarSettings,
     pub default_width: Pixels,
-    pub default_height: Pixels,
     pub max_content_width: Option<Pixels>,
     pub default_model: Option<LanguageModelSelection>,
     pub subagent_model: Option<LanguageModelSelection>,
@@ -143,7 +140,6 @@ pub struct AgentSettings {
 #[derive(Clone, Copy, Debug)]
 pub struct ThreadsSidebarSettings {
     pub auto_open: bool,
-    pub position: SidebarDockPosition,
     pub default_width: Pixels,
 }
 
@@ -168,13 +164,6 @@ impl AgentSettings {
             return setting.temperature;
         }
         return None;
-    }
-
-    pub fn sidebar_side(&self) -> SidebarSide {
-        match self.threads_sidebar.position {
-            SidebarDockPosition::Left => SidebarSide::Left,
-            SidebarDockPosition::Right => SidebarSide::Right,
-        }
     }
 
     pub fn set_message_editor_max_lines(&self) -> usize {
@@ -594,11 +583,9 @@ impl Settings for AgentSettings {
         Self {
             enabled: agent.enabled.unwrap(),
             button: agent.button.unwrap(),
-            dock: agent.dock.unwrap(),
             max_idle_retained_threads: agent.max_idle_retained_threads.unwrap(),
             threads_sidebar: ThreadsSidebarSettings {
                 auto_open: threads_sidebar.auto_open.unwrap(),
-                position: threads_sidebar.position.unwrap(),
                 // Clamped once here so that every reader gets a width the sidebar can
                 // actually hold, rather than each call site having to remember to.
                 default_width: threads_sidebar
@@ -608,7 +595,6 @@ impl Settings for AgentSettings {
                     .clamp(THREADS_LIST_MIN_WIDTH, THREADS_LIST_MAX_WIDTH),
             },
             default_width: agent.default_width.unwrap().into_gpui(),
-            default_height: agent.default_height.unwrap().into_gpui(),
             max_content_width: if agent.limit_content_width.unwrap() {
                 Some(agent.max_content_width.unwrap().into_gpui())
             } else {
@@ -988,41 +974,23 @@ mod tests {
         project::DisableAiSettings::register(cx);
         AgentSettings::register(cx);
 
-        for (content, expected_position, expected_width) in [
-            (r#"{}"#, SidebarDockPosition::Left, px(300.)),
-            (
-                r#"{ "agent": { "threads_sidebar": { "position": "right", "default_width": 360 } } }"#,
-                SidebarDockPosition::Right,
-                px(360.),
-            ),
-            (
-                r#"{ "agent": { "threads_sidebar": { "position": "right" } } }"#,
-                SidebarDockPosition::Right,
-                px(300.),
-            ),
+        for (content, expected_width) in [
+            (r#"{}"#, px(300.)),
             (
                 r#"{ "agent": { "threads_sidebar": { "default_width": 360 } } }"#,
-                SidebarDockPosition::Left,
                 px(360.),
             ),
             (
-                r#"{ "agent": { "threads_sidebar": { "position": null, "default_width": null } } }"#,
-                SidebarDockPosition::Left,
+                r#"{ "agent": { "threads_sidebar": { "default_width": null } } }"#,
                 px(300.),
             ),
-            (
-                r#"{ "agent": { "threads_sidebar": null } }"#,
-                SidebarDockPosition::Left,
-                px(300.),
-            ),
+            (r#"{ "agent": { "threads_sidebar": null } }"#, px(300.)),
             (
                 r#"{ "agent": { "threads_sidebar": { "default_width": 5 } } }"#,
-                SidebarDockPosition::Left,
                 THREADS_LIST_MIN_WIDTH,
             ),
             (
                 r#"{ "agent": { "threads_sidebar": { "default_width": 5000 } } }"#,
-                SidebarDockPosition::Left,
                 THREADS_LIST_MAX_WIDTH,
             ),
         ] {
@@ -1033,19 +1001,7 @@ mod tests {
             });
             let settings = AgentSettings::get_global(cx);
             assert_eq!(
-                settings.threads_sidebar.position, expected_position,
-                "{content}"
-            );
-            assert_eq!(
                 settings.threads_sidebar.default_width, expected_width,
-                "{content}"
-            );
-            assert_eq!(
-                settings.sidebar_side(),
-                match expected_position {
-                    SidebarDockPosition::Left => SidebarSide::Left,
-                    SidebarDockPosition::Right => SidebarSide::Right,
-                },
                 "{content}"
             );
             assert_eq!(settings.default_width, px(640.), "{content}");
@@ -1077,13 +1033,11 @@ mod tests {
 
         #[derive(Clone, Copy)]
         enum Field {
-            Position,
             DefaultWidth,
             AutoOpen,
         }
 
         let cases = [
-            (Field::Position, "sidebar_side"),
             (Field::DefaultWidth, "threads_sidebar_default_width"),
             (Field::AutoOpen, "threads_sidebar_auto_open"),
         ];
@@ -1092,11 +1046,9 @@ mod tests {
             {
                 // This comment and the unrelated setting should survive edits.
                 "agent": {
-                    "sidebar_side": "right",
                     "threads_sidebar_default_width": 420,
                     "threads_sidebar_auto_open": true,
                     "threads_sidebar": {
-                        "position": "left",
                         "default_width": 360,
                         "auto_open": false
                     }
@@ -1112,9 +1064,6 @@ mod tests {
                         .new_text_for_update(old_text, |settings| {
                             let agent = settings.agent.get_or_insert_default();
                             match field {
-                                Field::Position => agent.set_threads_sidebar_position(
-                                    set_value.then_some(SidebarDockPosition::Right),
-                                ),
                                 Field::DefaultWidth => agent.set_threads_sidebar_default_width(
                                     set_value.then_some(500.0.into()),
                                 ),
@@ -1137,11 +1086,7 @@ mod tests {
                     !agent.contains_key(legacy_key),
                     "{legacy_key} was not removed"
                 );
-                for sibling in [
-                    "sidebar_side",
-                    "threads_sidebar_default_width",
-                    "threads_sidebar_auto_open",
-                ] {
+                for sibling in ["threads_sidebar_default_width", "threads_sidebar_auto_open"] {
                     if sibling != legacy_key {
                         assert!(agent.contains_key(sibling), "{sibling} was not preserved");
                     }
@@ -1166,7 +1111,7 @@ mod tests {
 
             let expected_width = match field {
                 Field::DefaultWidth => px(300.),
-                Field::Position | Field::AutoOpen => px(360.),
+                Field::AutoOpen => px(360.),
             };
             let expected_auto_open = matches!(field, Field::AutoOpen);
             for rewritten in [reset_text, reset_after_set_text] {
@@ -1175,7 +1120,6 @@ mod tests {
                     assert!(result.parse_error().is_none(), "settings should parse");
                 });
                 let settings = AgentSettings::get_global(cx);
-                assert_eq!(settings.threads_sidebar.position, SidebarDockPosition::Left);
                 assert_eq!(settings.threads_sidebar.default_width, expected_width);
                 assert_eq!(settings.threads_sidebar.auto_open, expected_auto_open);
             }

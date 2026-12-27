@@ -70,8 +70,8 @@ use workspace::notifications::NotifyTaskExt as _;
 use workspace::{
     CloseWindow, FocusWorkspaceSidebar, MoveProjectDown, MoveProjectUp, MultiWorkspace,
     MultiWorkspaceEvent, NextProject, NextThread, Open, OpenMode, PreviousProject, PreviousThread,
-    ProjectGroupKey, RemovalIntent, SaveIntent, Sidebar as WorkspaceSidebar, SidebarSide, Toast,
-    ToggleWorkspaceSidebar, Workspace, notifications::NotificationId, sidebar_side_context_menu,
+    ProjectGroupKey, RemovalIntent, SaveIntent, Sidebar as WorkspaceSidebar, Toast,
+    ToggleWorkspaceSidebar, Workspace, notifications::NotificationId,
 };
 
 use codecraft_actions::editor::{MoveDown, MoveUp};
@@ -7637,8 +7637,7 @@ impl Sidebar {
         let SidebarWindowControls {
             traffic_lights,
             left: left_window_controls,
-            right: right_window_controls,
-        } = SidebarWindowControls::new(self.side(cx), window, cx);
+        } = SidebarWindowControls::new(window, cx);
         let title_bar_visible = TitleBarSettings::is_title_bar_visible(window, cx);
         let header_height = if title_bar_visible {
             platform_title_bar_height(window)
@@ -7655,12 +7654,9 @@ impl Sidebar {
                 }
                 match window.window_decorations() {
                     // Without projects there's no bottom border to match the title bar's.
-                    Decorations::Client { .. } => apply_title_bar_insets(
-                        header,
-                        left_window_controls,
-                        right_window_controls,
-                        no_open_projects,
-                    ),
+                    Decorations::Client { .. } => {
+                        apply_title_bar_insets(header, left_window_controls, no_open_projects)
+                    }
                     Decorations::Server => header.mt_px().pb_px(),
                 }
             })
@@ -7676,7 +7672,7 @@ impl Sidebar {
                     this
                 }
             })
-            .when(!right_window_controls, |this| this.pr_1p5())
+            .pr_1p5()
             .gap_1()
             .when(!no_open_projects, |this| {
                 this.border_b_1()
@@ -7716,13 +7712,6 @@ impl Sidebar {
                             }),
                     )
             })
-            .when(right_window_controls, |this| {
-                this
-                    // Without projects, nothing flex-grows to push right-side window controls
-                    // to the edge.
-                    .when(no_open_projects, |this| this.justify_end())
-                    .children(Self::render_right_window_controls(window, cx))
-            })
     }
 
     fn render_left_window_controls(window: &Window, cx: &mut App) -> Option<AnyElement> {
@@ -7733,79 +7722,49 @@ impl Sidebar {
         )
     }
 
-    fn render_right_window_controls(window: &Window, cx: &mut App) -> Option<AnyElement> {
-        platform_title_bar::render_right_window_controls(
-            cx.button_layout(),
-            Box::new(CloseWindow),
-            window,
-        )
-    }
-
-    fn render_sidebar_toggle_button(&self, _cx: &mut Context<Self>) -> impl IntoElement {
-        let on_right = AgentSettings::get_global(_cx).sidebar_side() == SidebarSide::Right;
-
-        sidebar_side_context_menu("sidebar-toggle-menu", _cx)
-            .anchor(if on_right {
-                gpui::Anchor::BottomRight
-            } else {
-                gpui::Anchor::BottomLeft
-            })
-            .attach(if on_right {
-                gpui::Anchor::TopRight
-            } else {
-                gpui::Anchor::TopLeft
-            })
-            .trigger(move |_is_active, _window, _cx| {
-                let icon = if on_right {
-                    IconName::ThreadsSidebarRightOpen
-                } else {
-                    IconName::ThreadsSidebarLeftOpen
-                };
-                IconButton::new("sidebar-close-toggle", icon)
-                    .icon_size(IconSize::Small)
-                    .tooltip(Tooltip::element(move |_window, cx| {
-                        v_flex()
-                            .gap_1()
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .justify_between()
-                                    .child(Label::new("Toggle Sidebar"))
-                                    .child(KeyBinding::for_action(&ToggleWorkspaceSidebar, cx)),
-                            )
-                            .child(
-                                h_flex()
-                                    .pt_1()
-                                    .gap_2()
-                                    .border_t_1()
-                                    .border_color(cx.theme().colors().border_variant)
-                                    .justify_between()
-                                    .child(Label::new("Focus Sidebar"))
-                                    .child(KeyBinding::for_action(&FocusWorkspaceSidebar, cx)),
-                            )
-                            .into_any_element()
-                    }))
-                    .on_click(|_, window, cx| {
-                        if let Some(multi_workspace) = window.root::<MultiWorkspace>().flatten() {
-                            multi_workspace.update(cx, |multi_workspace, cx| {
-                                multi_workspace.close_sidebar(window, cx);
-                            });
-                        }
-                    })
+    fn render_sidebar_toggle_button(&self) -> impl IntoElement {
+        IconButton::new("sidebar-close-toggle", IconName::ThreadsSidebarLeftOpen)
+            .icon_size(IconSize::Small)
+            .tooltip(Tooltip::element(move |_window, cx| {
+                v_flex()
+                    .gap_1()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .justify_between()
+                            .child(Label::new("Toggle Sidebar"))
+                            .child(KeyBinding::for_action(&ToggleWorkspaceSidebar, cx)),
+                    )
+                    .child(
+                        h_flex()
+                            .pt_1()
+                            .gap_2()
+                            .border_t_1()
+                            .border_color(cx.theme().colors().border_variant)
+                            .justify_between()
+                            .child(Label::new("Focus Sidebar"))
+                            .child(KeyBinding::for_action(&FocusWorkspaceSidebar, cx)),
+                    )
+                    .into_any_element()
+            }))
+            .on_click(|_, window, cx| {
+                if let Some(multi_workspace) = window.root::<MultiWorkspace>().flatten() {
+                    multi_workspace.update(cx, |multi_workspace, cx| {
+                        multi_workspace.close_sidebar(window, cx);
+                    });
+                }
             })
     }
 
     fn render_sidebar_bottom_bar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let is_archive = matches!(self.view, SidebarView::Archive(..));
-        let on_right = self.side(cx) == SidebarSide::Right;
 
         h_flex()
             .p_1()
             .gap_1()
-            .when(on_right, |this| this.flex_row_reverse())
             .border_t_1()
             .border_color(cx.theme().colors().border)
-            .child(self.render_sidebar_toggle_button(cx))
+            .child(self.render_sidebar_toggle_button())
             .child(
                 IconButton::new("history", IconName::Clock)
                     .icon_size(IconSize::Small)
@@ -8170,10 +8129,6 @@ impl WorkspaceSidebar for Sidebar {
         matches!(self.view, SidebarView::ThreadList)
     }
 
-    fn side(&self, cx: &App) -> SidebarSide {
-        AgentSettings::get_global(cx).sidebar_side()
-    }
-
     fn prepare_for_focus(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.selection = None;
         cx.notify();
@@ -8301,11 +8256,10 @@ impl Render for Sidebar {
             }))
             .font(ui_font)
             .map(|el| {
-                let on_left = self.side(cx) == SidebarSide::Left;
                 match window.window_decorations() {
                     Decorations::Server => el.h_full().w(self.width),
                     // With client-side decorations the sidebar owns the window
-                    // corners on its side, so round them like the title bar and
+                    // corners on the left, so round them like the title bar and
                     // status bar do. The sidebar is stretched 1px outwards over
                     // the window border on untiled edges (with compensating
                     // padding) so its rounded background lines up exactly with
@@ -8317,34 +8271,19 @@ impl Render for Sidebar {
                         .bottom(if tiling.bottom { px(0.) } else { px(-1.) })
                         .when(!tiling.top, |el| el.pt_px())
                         .when(!tiling.bottom, |el| el.pb_px())
-                        .map(|el| {
-                            if on_left {
-                                el.right(px(0.))
-                                    .left(if tiling.left { px(0.) } else { px(-1.) })
-                                    .when(!tiling.left, |el| el.pl(px(1.)))
-                            } else {
-                                el.left(px(0.))
-                                    .right(if tiling.right { px(0.) } else { px(-1.) })
-                                    .when(!tiling.right, |el| el.pr(px(1.)))
-                            }
-                        })
-                        .when(on_left && !(tiling.top || tiling.left), |el| {
+                        .right(px(0.))
+                        .left(if tiling.left { px(0.) } else { px(-1.) })
+                        .when(!tiling.left, |el| el.pl(px(1.)))
+                        .when(!(tiling.top || tiling.left), |el| {
                             el.rounded_tl(CLIENT_SIDE_DECORATION_ROUNDING)
                         })
-                        .when(on_left && !(tiling.bottom || tiling.left), |el| {
+                        .when(!(tiling.bottom || tiling.left), |el| {
                             el.rounded_bl(CLIENT_SIDE_DECORATION_ROUNDING)
-                        })
-                        .when(!on_left && !(tiling.top || tiling.right), |el| {
-                            el.rounded_tr(CLIENT_SIDE_DECORATION_ROUNDING)
-                        })
-                        .when(!on_left && !(tiling.bottom || tiling.right), |el| {
-                            el.rounded_br(CLIENT_SIDE_DECORATION_ROUNDING)
                         }),
                 }
             })
             .bg(bg)
-            .when(self.side(cx) == SidebarSide::Left, |el| el.border_r_1())
-            .when(self.side(cx) == SidebarSide::Right, |el| el.border_l_1())
+            .border_r_1()
             .border_color(color.border)
             .map(|this| match &self.view {
                 SidebarView::ThreadList => this

@@ -798,9 +798,7 @@ mod tests {
     use command_palette_hooks::CommandPaletteFilter;
     use gpui::{BorrowAppContext, TestAppContext, px};
     use project::DisableAiSettings;
-    use settings::{
-        DockPosition, NotifyWhenAgentWaiting, PlaySoundWhenAgentDone, Settings, SettingsStore,
-    };
+    use settings::{NotifyWhenAgentWaiting, PlaySoundWhenAgentDone, Settings, SettingsStore};
 
     #[gpui::test]
     fn test_removed_saved_hosted_default_and_background_model_recovery(cx: &mut TestAppContext) {
@@ -943,10 +941,8 @@ mod tests {
         let agent_settings = AgentSettings {
             enabled: true,
             button: true,
-            dock: DockPosition::Right,
             flexible: true,
             default_width: px(300.),
-            default_height: px(600.),
             max_content_width: Some(px(850.)),
             default_model: None,
             subagent_model: None,
@@ -978,7 +974,6 @@ mod tests {
             threads_sidebar: agent_settings::ThreadsSidebarSettings {
                 auto_open: true,
                 default_width: px(300.),
-                position: settings::SidebarDockPosition::Left,
             },
             thinking_display: Default::default(),
             terminal_output_limit_bytes: agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES,

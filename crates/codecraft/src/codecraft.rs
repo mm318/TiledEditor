@@ -4335,15 +4335,10 @@ mod tests {
             expected_entry_path: &RelPath,
             cx: &App,
         ) {
-            let project_panel = [
-                workspace.left_dock().read(cx).panel::<ProjectPanel>(),
-                workspace.right_dock().read(cx).panel::<ProjectPanel>(),
-                workspace.bottom_dock().read(cx).panel::<ProjectPanel>(),
-            ]
-            .into_iter()
-            .find_map(std::convert::identity)
-            .expect("found no project panels")
-            .read(cx);
+            let project_panel = workspace
+                .panel::<ProjectPanel>(cx)
+                .expect("found no project panels")
+                .read(cx);
             let (selected_worktree, selected_entry) = project_panel
                 .selected_entry(cx)
                 .expect("project panel should have a selected entry");

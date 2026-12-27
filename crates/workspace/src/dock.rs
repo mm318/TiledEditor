@@ -7,10 +7,9 @@ use anyhow::Context as _;
 use db::kvp::KeyValueStore;
 
 use gpui::{
-    Action, Anchor, AnyView, App, Axis, Context, Entity, EntityId, EventEmitter, FocusHandle,
-    Focusable, IntoElement, KeyContext, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement,
-    Render, SharedString, StyleRefinement, Styled, Subscription, WeakEntity, Window, deferred, div,
-    px,
+    Action, Anchor, AnyView, App, Context, Entity, EntityId, EventEmitter, FocusHandle, Focusable,
+    IntoElement, KeyContext, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Render,
+    SharedString, StyleRefinement, Styled, Subscription, WeakEntity, Window, deferred, div, px,
 };
 use serde::{Deserialize, Serialize};
 use settings::{Settings, SettingsStore};
@@ -42,8 +41,6 @@ pub trait Panel: Focusable + EventEmitter<PanelEvent> + Render + Sized {
         self.focus_handle(cx)
     }
     fn position(&self, window: &Window, cx: &App) -> DockPosition;
-    fn position_is_valid(&self, position: DockPosition) -> bool;
-    fn set_position(&mut self, position: DockPosition, window: &mut Window, cx: &mut Context<Self>);
     fn default_size(&self, window: &Window, cx: &App) -> Pixels;
     fn min_size(&self, _window: &Window, _cx: &App) -> Option<Pixels> {
         None
@@ -74,7 +71,8 @@ pub trait Panel: Focusable + EventEmitter<PanelEvent> + Render + Sized {
     fn is_zoomed(&self, _window: &Window, _cx: &App) -> bool {
         false
     }
-    fn starts_open(&self, _window: &Window, _cx: &App) -> bool {
+    /// Whether the dock containing this panel can never be closed.
+    fn always_open(&self) -> bool {
         false
     }
     fn set_zoomed(&mut self, _zoomed: bool, _window: &mut Window, _cx: &mut Context<Self>) {}
@@ -99,9 +97,8 @@ pub trait PanelHandle: Send + Sync {
     fn persistent_name(&self) -> &'static str;
     fn panel_key(&self) -> &'static str;
     fn position(&self, window: &Window, cx: &App) -> DockPosition;
-    fn position_is_valid(&self, position: DockPosition, cx: &App) -> bool;
-    fn set_position(&self, position: DockPosition, window: &mut Window, cx: &mut App);
     fn is_zoomed(&self, window: &Window, cx: &App) -> bool;
+    fn always_open(&self, cx: &App) -> bool;
     fn set_zoomed(&self, zoomed: bool, window: &mut Window, cx: &mut App);
     fn set_active(&self, active: bool, window: &mut Window, cx: &mut App);
     fn pane(&self, cx: &App) -> Option<Entity<Pane>>;
@@ -123,21 +120,6 @@ pub trait PanelHandle: Send + Sync {
     fn activation_priority(&self, cx: &App) -> u32;
     fn enabled(&self, cx: &App) -> bool;
     fn hide_button_setting(&self, cx: &App) -> Option<HideStatusItem>;
-    fn move_to_next_position(&self, window: &mut Window, cx: &mut App) {
-        let current_position = self.position(window, cx);
-        let next_position = [
-            DockPosition::Left,
-            DockPosition::Bottom,
-            DockPosition::Right,
-        ]
-        .into_iter()
-        .filter(|position| self.position_is_valid(*position, cx))
-        .skip_while(|valid_position| *valid_position != current_position)
-        .nth(1)
-        .unwrap_or(DockPosition::Left);
-
-        self.set_position(next_position, window, cx);
-    }
 }
 
 impl<T> PanelHandle for Entity<T>
@@ -160,16 +142,12 @@ where
         self.read(cx).position(window, cx)
     }
 
-    fn position_is_valid(&self, position: DockPosition, cx: &App) -> bool {
-        self.read(cx).position_is_valid(position)
-    }
-
-    fn set_position(&self, position: DockPosition, window: &mut Window, cx: &mut App) {
-        self.update(cx, |this, cx| this.set_position(position, window, cx))
-    }
-
     fn is_zoomed(&self, window: &Window, cx: &App) -> bool {
         self.read(cx).is_zoomed(window, cx)
+    }
+
+    fn always_open(&self, cx: &App) -> bool {
+        self.read(cx).always_open()
     }
 
     fn set_zoomed(&self, zoomed: bool, window: &mut Window, cx: &mut App) {
@@ -303,46 +281,20 @@ impl Focusable for Dock {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum DockPosition {
     Left,
-    Bottom,
     Right,
-}
-
-impl From<settings::DockPosition> for DockPosition {
-    fn from(value: settings::DockPosition) -> Self {
-        match value {
-            settings::DockPosition::Left => Self::Left,
-            settings::DockPosition::Bottom => Self::Bottom,
-            settings::DockPosition::Right => Self::Right,
-        }
-    }
-}
-
-impl Into<settings::DockPosition> for DockPosition {
-    fn into(self) -> settings::DockPosition {
-        match self {
-            Self::Left => settings::DockPosition::Left,
-            Self::Bottom => settings::DockPosition::Bottom,
-            Self::Right => settings::DockPosition::Right,
-        }
-    }
 }
 
 impl DockPosition {
     fn label(&self) -> &'static str {
         match self {
             Self::Left => "Left",
-            Self::Bottom => "Bottom",
             Self::Right => "Right",
         }
     }
-
-    pub fn axis(&self) -> Axis {
-        match self {
-            Self::Left | Self::Right => Axis::Horizontal,
-            Self::Bottom => Axis::Vertical,
-        }
-    }
 }
+
+/// The share of the width a flexible panel takes, relative to a center column, until it is resized.
+pub(crate) const DEFAULT_PANEL_FLEX: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PanelSizeState {
@@ -354,7 +306,7 @@ pub struct PanelSizeState {
 struct PanelEntry {
     panel: Arc<dyn PanelHandle>,
     size_state: PanelSizeState,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 3],
 }
 
 pub struct PanelButtons {
@@ -363,34 +315,6 @@ pub struct PanelButtons {
 }
 
 pub(crate) const PANEL_SIZE_STATE_KEY: &str = "dock_panel_size";
-
-fn panel_uses_flexible_width(
-    position: DockPosition,
-    panel: &dyn PanelHandle,
-    window: &Window,
-    cx: &App,
-) -> bool {
-    position.axis() == Axis::Horizontal && panel.has_flexible_size(window, cx)
-}
-
-fn resize_panel_entry(
-    position: DockPosition,
-    entry: &mut PanelEntry,
-    size: Option<Pixels>,
-    flex: Option<f32>,
-    window: &mut Window,
-    cx: &mut App,
-) -> (&'static str, PanelSizeState) {
-    let size = size.map(|size| size.max(RESIZE_HANDLE_SIZE).round());
-    let uses_flexible_width = panel_uses_flexible_width(position, entry.panel.as_ref(), window, cx);
-    if uses_flexible_width {
-        entry.size_state.flex = flex;
-    } else {
-        entry.size_state.size = size;
-    }
-    entry.panel.size_state_changed(window, cx);
-    (entry.panel.panel_key(), entry.size_state)
-}
 
 impl Dock {
     pub fn new(
@@ -504,13 +428,6 @@ impl Dock {
             .position(|entry| entry.panel.persistent_name() == ui_name)
     }
 
-    pub fn panel_for_id(&self, panel_id: EntityId) -> Option<&Arc<dyn PanelHandle>> {
-        self.panel_entries
-            .iter()
-            .find(|entry| entry.panel.panel_id() == panel_id)
-            .map(|entry| &entry.panel)
-    }
-
     pub fn first_enabled_panel_idx(&mut self, cx: &mut Context<Self>) -> anyhow::Result<usize> {
         self.panel_entries
             .iter()
@@ -544,7 +461,14 @@ impl Dock {
         self.set_open_internal(open, window, cx);
     }
 
+    fn always_open(&self, cx: &App) -> bool {
+        self.panel_entries
+            .iter()
+            .any(|entry| entry.panel.always_open(cx))
+    }
+
     fn set_open_internal(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let open = open || self.always_open(cx);
         if open != self.is_open {
             self.is_open = open;
             if let Some(active_panel) = self.active_panel_entry() {
@@ -597,74 +521,6 @@ impl Dock {
     ) -> usize {
         let subscriptions = [
             cx.observe(&panel, |_, _, cx| cx.notify()),
-            cx.observe_global_in::<SettingsStore>(window, {
-                let workspace = workspace.clone();
-                let panel = panel.clone();
-
-                move |this, window, cx| {
-                    let new_position = panel.read(cx).position(window, cx);
-                    if new_position == this.position {
-                        return;
-                    }
-
-                    let Ok(new_dock) = workspace.update(cx, |workspace, cx| {
-                        if panel.is_zoomed(window, cx) {
-                            workspace.zoomed_position = Some(new_position);
-                        }
-                        match new_position {
-                            DockPosition::Left => &workspace.left_dock,
-                            DockPosition::Bottom => &workspace.bottom_dock,
-                            DockPosition::Right => &workspace.right_dock,
-                        }
-                        .clone()
-                    }) else {
-                        return;
-                    };
-
-                    let panel_id = Entity::entity_id(&panel);
-                    let was_visible = this.is_open()
-                        && this
-                            .visible_panel()
-                            .is_some_and(|active_panel| active_panel.panel_id() == panel_id);
-                    let size_state = this
-                        .panel_entries
-                        .iter()
-                        .find(|entry| entry.panel.panel_id() == panel_id)
-                        .map(|entry| entry.size_state)
-                        .unwrap_or_default();
-
-                    let previous_axis = this.position.axis();
-                    let next_axis = new_position.axis();
-                    let size_state = if previous_axis == next_axis {
-                        size_state
-                    } else {
-                        PanelSizeState::default()
-                    };
-
-                    if !this.remove_panel(&panel, window, cx) {
-                        // Panel was already moved from this dock
-                        return;
-                    }
-
-                    new_dock.update(cx, |new_dock, cx| {
-                        let index =
-                            new_dock.add_panel(panel.clone(), workspace.clone(), window, cx);
-                        if let Some(added_panel) = new_dock.panel_for_id(panel_id).cloned() {
-                            new_dock.set_panel_size_state(added_panel.as_ref(), size_state, cx);
-                        }
-                        if was_visible {
-                            new_dock.set_open(true, window, cx);
-                            new_dock.activate_panel(index, window, cx);
-                        }
-                    });
-
-                    workspace
-                        .update(cx, |workspace, cx| {
-                            workspace.serialize_workspace(window, cx);
-                        })
-                        .ok();
-                }
-            }),
             {
                 let panel = panel.clone();
                 let mut last_default_size = panel.read(cx).default_size(window, cx);
@@ -778,7 +634,7 @@ impl Dock {
 
         self.replay_pending_serialized_state(window, cx);
 
-        if panel.read(cx).starts_open(window, cx) {
+        if panel.read(cx).always_open() {
             self.activate_panel_internal(index, window, cx);
             self.set_open_internal(true, window, cx);
         }
@@ -865,6 +721,7 @@ impl Dock {
             .iter()
             .position(|entry| entry.panel.panel_id() == Entity::entity_id(panel))
         {
+            self.panel_entries.remove(panel_ix);
             if let Some(active_panel_index) = self.active_panel_index.as_mut() {
                 match panel_ix.cmp(active_panel_index) {
                     std::cmp::Ordering::Less => {
@@ -877,8 +734,6 @@ impl Dock {
                     std::cmp::Ordering::Greater => {}
                 }
             }
-
-            self.panel_entries.remove(panel_ix);
             cx.notify();
 
             true
@@ -1055,17 +910,22 @@ impl Dock {
         cx.notify();
     }
 
-    fn resize_active_panel(
+    pub fn resize_active_panel(
         &mut self,
         size: Option<Pixels>,
         flex: Option<f32>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let position = self.position;
         if let Some(entry) = self.active_panel_entry_mut() {
-            let (panel_key, size_state) =
-                resize_panel_entry(position, entry, size, flex, window, cx);
+            if entry.panel.has_flexible_size(window, cx) {
+                entry.size_state.flex = flex;
+            } else {
+                entry.size_state.size = size.map(|size| size.max(RESIZE_HANDLE_SIZE).round());
+            }
+            entry.panel.size_state_changed(window, cx);
+            let panel_key = entry.panel.panel_key();
+            let size_state = entry.size_state;
 
             let workspace = self.workspace.clone();
             cx.defer(move |cx| {
@@ -1079,106 +939,9 @@ impl Dock {
         }
     }
 
-    /// Resizes the active panel and, when this dock is included in
-    /// `resize_all_panels_in_dock`, all panels using the same sizing mode.
-    pub fn resize_panel_sizes(
-        &mut self,
-        size: Option<Pixels>,
-        flex: Option<f32>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.should_resize_all_panels(cx) {
-            self.resize_all_panels(size, flex, window, cx);
-        } else {
-            self.resize_active_panel(size, flex, window, cx);
-        }
-    }
-
-    /// Resets the active panel and, when this dock is included in
-    /// `resize_all_panels_in_dock`, all panels using the same sizing mode.
-    pub fn reset_panel_sizes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.should_resize_all_panels(cx) {
-            self.reset_all_panel_sizes(window, cx);
-        } else {
-            self.reset_active_panel_size(window, cx);
-        }
-    }
-
-    fn reset_active_panel_size(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn reset_active_panel_size(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let state = PanelSizeState::default();
         self.resize_active_panel(state.size, state.flex, window, cx);
-    }
-
-    fn reset_all_panel_sizes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(active_entry) = self.active_panel_entry() else {
-            return;
-        };
-        let size =
-            (!panel_uses_flexible_width(self.position, active_entry.panel.as_ref(), window, cx))
-                .then(|| active_entry.panel.default_size(window, cx));
-        self.resize_all_panels(size, None, window, cx);
-    }
-
-    fn should_resize_all_panels(&self, cx: &App) -> bool {
-        WorkspaceSettings::get_global(cx)
-            .resize_all_panels_in_dock
-            .contains(&self.position)
-    }
-
-    fn resize_all_panels(
-        &mut self,
-        size: Option<Pixels>,
-        flex: Option<f32>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(active_panel_index) = self.active_panel_index else {
-            return;
-        };
-
-        let active_panel_uses_flexible_width = {
-            let Some(active_entry) = self.panel_entries.get(active_panel_index) else {
-                return;
-            };
-            panel_uses_flexible_width(self.position, active_entry.panel.as_ref(), window, cx)
-        };
-        let mut size_states_to_persist = Vec::new();
-        for entry in &mut self.panel_entries {
-            if panel_uses_flexible_width(self.position, entry.panel.as_ref(), window, cx)
-                == active_panel_uses_flexible_width
-            {
-                size_states_to_persist.push(resize_panel_entry(
-                    self.position,
-                    entry,
-                    size,
-                    flex,
-                    window,
-                    cx,
-                ));
-            }
-        }
-
-        let workspace = self.workspace.clone();
-        cx.defer(move |cx| {
-            if let Some(workspace) = workspace.upgrade() {
-                workspace.update(cx, |workspace, cx| {
-                    for (panel_key, size_state) in size_states_to_persist {
-                        workspace.persist_panel_size_state(panel_key, size_state, cx);
-                    }
-                });
-            }
-        });
-
-        cx.notify();
-    }
-
-    pub fn toggle_action(&self) -> Box<dyn Action> {
-        match self.position {
-            DockPosition::Left => crate::ToggleLeftDock.boxed_clone(),
-            DockPosition::Bottom => crate::ToggleBottomDock.boxed_clone(),
-            DockPosition::Right => crate::ToggleRightDock.boxed_clone(),
-        }
     }
 
     fn dispatch_context(cx: &App) -> KeyContext {
@@ -1192,9 +955,7 @@ impl Dock {
         let max_size = (max_size - RESIZE_HANDLE_SIZE).abs();
         let mut clamped = false;
         for entry in &mut self.panel_entries {
-            let uses_flexible_width =
-                panel_uses_flexible_width(self.position, entry.panel.as_ref(), window, cx);
-            if uses_flexible_width {
+            if entry.panel.has_flexible_size(window, cx) {
                 continue;
             }
 
@@ -1253,7 +1014,7 @@ impl Render for Dock {
                         MouseButton::Left,
                         cx.listener(|dock, e: &MouseUpEvent, window, cx| {
                             if e.click_count == 2 {
-                                dock.reset_panel_sizes(window, cx);
+                                dock.reset_active_panel_size(window, cx);
                                 dock.workspace
                                     .update(cx, |workspace, cx| {
                                         workspace.serialize_workspace(window, cx);
@@ -1264,35 +1025,18 @@ impl Render for Dock {
                         }),
                     )
                     .occlude();
-                match self.position() {
-                    DockPosition::Left => deferred(
-                        handle
-                            .absolute()
-                            .right(-RESIZE_HANDLE_SIZE / 2.)
-                            .top(px(0.))
-                            .h_full()
-                            .w(RESIZE_HANDLE_SIZE)
-                            .cursor_col_resize(),
-                    ),
-                    DockPosition::Bottom => deferred(
-                        handle
-                            .absolute()
-                            .top(-RESIZE_HANDLE_SIZE / 2.)
-                            .left(px(0.))
-                            .w_full()
-                            .h(RESIZE_HANDLE_SIZE)
-                            .cursor_row_resize(),
-                    ),
-                    DockPosition::Right => deferred(
-                        handle
-                            .absolute()
-                            .top(px(0.))
-                            .left(-RESIZE_HANDLE_SIZE / 2.)
-                            .h_full()
-                            .w(RESIZE_HANDLE_SIZE)
-                            .cursor_col_resize(),
-                    ),
-                }
+                deferred(
+                    handle
+                        .absolute()
+                        .top(px(0.))
+                        .h_full()
+                        .w(RESIZE_HANDLE_SIZE)
+                        .cursor_col_resize()
+                        .map(|handle| match position {
+                            DockPosition::Left => handle.right(-RESIZE_HANDLE_SIZE / 2.),
+                            DockPosition::Right => handle.left(-RESIZE_HANDLE_SIZE / 2.),
+                        }),
+                )
             };
 
             div()
@@ -1304,29 +1048,21 @@ impl Render for Dock {
                 .bg(cx.theme().colors().panel_background)
                 .border_color(cx.theme().colors().border)
                 .overflow_hidden()
-                .map(|this| match self.position().axis() {
-                    // Width and height are always set on the workspace wrapper in
-                    // render_dock, so fill whatever space the wrapper provides.
-                    Axis::Horizontal => this.w_full().h_full().flex_row(),
-                    Axis::Vertical => this.h_full().w_full().flex_col(),
-                })
+                .flex_row()
+                // The width is always set on the workspace wrapper in render_dock,
+                // so fill whatever space the wrapper provides.
+                .size_full()
                 .map(|this| match self.position() {
                     DockPosition::Left => this.border_r_1(),
                     DockPosition::Right => this.border_l_1(),
-                    DockPosition::Bottom => this.border_t_1(),
                 })
                 .child(
-                    div()
-                        .map(|this| match self.position().axis() {
-                            Axis::Horizontal => this.w_full().h_full(),
-                            Axis::Vertical => this.h_full().w_full(),
-                        })
-                        .child(
-                            entry
-                                .panel
-                                .to_any()
-                                .cached(StyleRefinement::default().v_flex().size_full()),
-                        ),
+                    div().size_full().child(
+                        entry
+                            .panel
+                            .to_any()
+                            .cached(StyleRefinement::default().v_flex().size_full()),
+                    ),
                 )
                 .when(self.resizable(cx), |this| {
                     this.child(create_resize_handle())
@@ -1356,16 +1092,10 @@ impl Render for PanelButtons {
         let dock = self.dock.read(cx);
         let active_index = dock.active_panel_index;
         let is_open = dock.is_open;
-        let dock_position = dock.position;
-
-        let (menu_anchor, menu_attach) = match dock.position {
-            DockPosition::Left => (Anchor::BottomLeft, Anchor::TopLeft),
-            DockPosition::Bottom | DockPosition::Right => (Anchor::BottomRight, Anchor::TopRight),
-        };
 
         let dock_entity = self.dock.clone();
         let workspace = dock.workspace.clone();
-        let mut buttons: Vec<_> = dock
+        let buttons: Vec<_> = dock
             .panel_entries
             .iter()
             .enumerate()
@@ -1387,12 +1117,10 @@ impl Render for PanelButtons {
 
                 let is_active_button = Some(i) == active_index && is_open;
                 let (action, tooltip) = if is_active_button {
-                    let action = dock.toggle_action();
-
-                    let tooltip: SharedString =
-                        format!("Close {} Dock", dock.position.label()).into();
-
-                    (action, tooltip)
+                    (
+                        crate::ToggleLeftDock.boxed_clone(),
+                        SharedString::from(format!("Close {icon_tooltip}")),
+                    )
                 } else {
                     let action = entry.panel.toggle_action(window, cx);
 
@@ -1405,37 +1133,9 @@ impl Render for PanelButtons {
                 Some(
                     right_click_menu(name)
                         .menu(move |window, cx| {
-                            const POSITIONS: [DockPosition; 3] = [
-                                DockPosition::Left,
-                                DockPosition::Right,
-                                DockPosition::Bottom,
-                            ];
-
                             let panel_hide = panel.hide_button_setting(cx);
-                            ContextMenu::build(window, cx, |mut menu, _, cx| {
-                                let mut has_position_entries = false;
-                                for position in POSITIONS {
-                                    if panel.position_is_valid(position, cx) {
-                                        let is_current = position == dock_position;
-                                        let panel = panel.clone();
-                                        menu = menu.toggleable_entry(
-                                            format!("Dock {}", position.label()),
-                                            is_current,
-                                            IconPosition::Start,
-                                            None,
-                                            move |window, cx| {
-                                                if !is_current {
-                                                    panel.set_position(position, window, cx);
-                                                }
-                                            },
-                                        );
-                                        has_position_entries = true;
-                                    }
-                                }
+                            ContextMenu::build(window, cx, |mut menu, _, _| {
                                 if supports_flexible {
-                                    if has_position_entries {
-                                        menu = menu.separator();
-                                    }
                                     let panel_for_flex = panel.clone();
                                     let dock_for_flex = dock_for_menu.clone();
                                     let workspace_for_flex = workspace_for_menu.clone();
@@ -1492,8 +1192,8 @@ impl Render for PanelButtons {
                                 menu
                             })
                         })
-                        .anchor(menu_anchor)
-                        .attach(menu_attach)
+                        .anchor(Anchor::BottomLeft)
+                        .attach(Anchor::TopLeft)
                         .trigger(move |is_active, _window, _cx| {
                             // Include active state in element ID to invalidate the cached
                             // tooltip when panel state changes (e.g., via keyboard shortcut)
@@ -1527,22 +1227,12 @@ impl Render for PanelButtons {
             })
             .collect();
 
-        if dock_position == DockPosition::Right {
-            buttons.reverse();
-        }
-
         let has_buttons = !buttons.is_empty();
 
         h_flex()
             .gap_1()
-            .when(
-                has_buttons
-                    && (dock.position == DockPosition::Bottom
-                        || dock.position == DockPosition::Right),
-                |this| this.child(Divider::vertical().color(DividerColor::Border)),
-            )
             .children(buttons)
-            .when(has_buttons && dock.position == DockPosition::Left, |this| {
+            .when(has_buttons, |this| {
                 this.child(Divider::vertical().color(DividerColor::Border))
             })
     }
@@ -1581,6 +1271,7 @@ pub mod test {
         pub activation_focus_handle: Option<FocusHandle>,
         pub default_size: Pixels,
         pub flexible: bool,
+        pub always_open: bool,
         pub activation_priority: u32,
         pub pane: Option<Entity<Pane>>,
     }
@@ -1599,6 +1290,7 @@ pub mod test {
                 activation_focus_handle: None,
                 default_size: px(300.),
                 flexible: false,
+                always_open: false,
                 activation_priority,
                 pane: None,
             }
@@ -1657,15 +1349,6 @@ pub mod test {
             self.position
         }
 
-        fn position_is_valid(&self, _: super::DockPosition) -> bool {
-            true
-        }
-
-        fn set_position(&mut self, position: DockPosition, _: &mut Window, cx: &mut Context<Self>) {
-            self.position = position;
-            cx.update_global::<SettingsStore, _>(|_, _| {});
-        }
-
         fn default_size(&self, _window: &Window, _: &App) -> Pixels {
             self.default_size
         }
@@ -1708,6 +1391,10 @@ pub mod test {
 
         fn is_zoomed(&self, _window: &Window, _: &App) -> bool {
             self.zoomed
+        }
+
+        fn always_open(&self) -> bool {
+            self.always_open
         }
 
         fn set_zoomed(&mut self, zoomed: bool, _window: &mut Window, _cx: &mut Context<Self>) {

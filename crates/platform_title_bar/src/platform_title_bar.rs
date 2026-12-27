@@ -15,7 +15,7 @@ use ui::{
     prelude::*,
     utils::{TRAFFIC_LIGHT_PADDING, platform_title_bar_height},
 };
-use workspace::{MultiWorkspace, SidebarRenderState, SidebarSide};
+use workspace::MultiWorkspace;
 
 use crate::platforms::{platform_linux, platform_windows};
 
@@ -36,7 +36,6 @@ pub use title_bar_settings::TitleBarSettings;
 pub fn apply_title_bar_insets<E: Styled + FluentBuilder>(
     header: E,
     left_window_controls: bool,
-    right_window_controls: bool,
     pad_bottom: bool,
 ) -> E {
     let inset = theme::CLIENT_SIDE_DECORATION_BORDER;
@@ -45,27 +44,25 @@ pub fn apply_title_bar_insets<E: Styled + FluentBuilder>(
         .pt(inset)
         .when(pad_bottom, |header| header.pb(inset))
         .when(left_window_controls, |header| header.pl(inset))
-        .when(right_window_controls, |header| header.pr(inset))
 }
 
+/// The window controls that the open sidebar shows in place of the ones on the left of the title
+/// bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SidebarWindowControls {
     pub traffic_lights: bool,
     pub left: bool,
-    pub right: bool,
 }
 
 impl SidebarWindowControls {
-    pub fn new(sidebar_side: SidebarSide, window: &Window, cx: &App) -> Self {
+    pub fn new(window: &Window, cx: &App) -> Self {
         let visible = !window.is_fullscreen()
             && !window.is_simple_fullscreen()
             && TitleBarSettings::is_title_bar_visible(window, cx);
         let is_macos = cfg!(target_os = "macos");
-        let on_left = sidebar_side == SidebarSide::Left;
         Self {
-            traffic_lights: visible && is_macos && on_left,
-            left: visible && !is_macos && on_left,
-            right: visible && !is_macos && !on_left,
+            traffic_lights: visible && is_macos,
+            left: visible && !is_macos,
         }
     }
 }
@@ -151,12 +148,11 @@ impl PlatformTitleBar {
         SystemWindowTabs::init(cx);
     }
 
-    fn sidebar_render_state(&self, cx: &App) -> SidebarRenderState {
+    fn sidebar_visible(&self, cx: &App) -> bool {
         self.multi_workspace
             .as_ref()
             .and_then(|mw| mw.upgrade())
-            .map(|mw| mw.read(cx).sidebar_render_state(cx))
-            .unwrap_or_default()
+            .is_some_and(|mw| mw.read(cx).sidebar_visible(cx))
     }
 
     pub fn is_multi_workspace_enabled(cx: &App) -> bool {
@@ -240,7 +236,7 @@ impl Render for PlatformTitleBar {
         let children = mem::take(&mut self.children);
 
         let button_layout = self.effective_button_layout(&decorations, cx);
-        let sidebar = self.sidebar_render_state(cx);
+        let sidebar_visible = self.sidebar_visible(cx);
 
         let title_bar = h_flex()
             .window_control_area(WindowControlArea::Drag)
@@ -293,7 +289,7 @@ impl Render for PlatformTitleBar {
                     )
             })
             .map(|this| {
-                let show_left_controls = !(sidebar.open && sidebar.side == SidebarSide::Left);
+                let show_left_controls = !sidebar_visible;
 
                 if window.is_fullscreen() || window.is_simple_fullscreen() {
                     this.pl_2()
@@ -317,16 +313,12 @@ impl Render for PlatformTitleBar {
             .map(|el| match decorations {
                 Decorations::Server => el,
                 Decorations::Client { tiling, .. } => el
-                    .when(
-                        !(tiling.top || tiling.right)
-                            && !(sidebar.open && sidebar.side == SidebarSide::Right),
-                        |el| el.rounded_tr(theme::CLIENT_SIDE_DECORATION_ROUNDING),
-                    )
-                    .when(
-                        !(tiling.top || tiling.left)
-                            && !(sidebar.open && sidebar.side == SidebarSide::Left),
-                        |el| el.rounded_tl(theme::CLIENT_SIDE_DECORATION_ROUNDING),
-                    )
+                    .when(!(tiling.top || tiling.right), |el| {
+                        el.rounded_tr(theme::CLIENT_SIDE_DECORATION_ROUNDING)
+                    })
+                    .when(!(tiling.top || tiling.left || sidebar_visible), |el| {
+                        el.rounded_tl(theme::CLIENT_SIDE_DECORATION_ROUNDING)
+                    })
                     // Keep in sync with `apply_title_bar_insets`.
                     .mt(-theme::CLIENT_SIDE_DECORATION_BORDER)
                     .mb(-theme::CLIENT_SIDE_DECORATION_BORDER)
@@ -349,19 +341,11 @@ impl Render for PlatformTitleBar {
             .when(
                 !window.is_fullscreen() && !window.is_simple_fullscreen(),
                 |title_bar| {
-                    let show_right_controls = !(sidebar.open && sidebar.side == SidebarSide::Right);
-
-                    let title_bar = title_bar.children(
-                        show_right_controls
-                            .then(|| {
-                                render_right_window_controls(
-                                    button_layout,
-                                    close_action.as_ref().boxed_clone(),
-                                    window,
-                                )
-                            })
-                            .flatten(),
-                    );
+                    let title_bar = title_bar.children(render_right_window_controls(
+                        button_layout,
+                        close_action.as_ref().boxed_clone(),
+                        window,
+                    ));
 
                     if self.platform_style == PlatformStyle::Linux
                         && matches!(decorations, Decorations::Client { .. })

@@ -12114,7 +12114,7 @@ async fn test_preserve_temporary_unfolded_active_index_on_blur_from_context_menu
 #[gpui::test]
 async fn test_context_menu_opens_at_mouse_position(cx: &mut gpui::TestAppContext) {
     init_test(cx);
-    let (panel, mut cx) = open_panel_with_files(3, DockSide::Left, cx).await;
+    let (panel, mut cx) = open_panel_with_files(3, cx).await;
     let cx = &mut cx;
 
     let mouse_position = point(px(37.), px(83.));
@@ -12145,7 +12145,7 @@ async fn test_context_menu_opens_at_mouse_position(cx: &mut gpui::TestAppContext
 #[gpui::test]
 async fn test_context_menu_for_entry_in_upper_half_opens_downwards(cx: &mut gpui::TestAppContext) {
     init_test(cx);
-    let (panel, mut cx) = open_panel_with_files(3, DockSide::Left, cx).await;
+    let (panel, mut cx) = open_panel_with_files(3, cx).await;
     let cx = &mut cx;
 
     let entry_id =
@@ -12171,8 +12171,8 @@ async fn test_context_menu_for_entry_in_upper_half_opens_downwards(cx: &mut gpui
             .expect("the entries list should have been laid out");
         let viewport = panel.scroll_handle.viewport();
         assert!(
-            viewport.right() < window.viewport_size().center().x,
-            "the panel should be docked on the left side of the window"
+            viewport.left() > window.viewport_size().center().x,
+            "the panel should be docked on the right side of the window"
         );
         assert_eq!(
             panel.scroll_handle.offset(),
@@ -12187,49 +12187,6 @@ async fn test_context_menu_for_entry_in_upper_half_opens_downwards(cx: &mut gpui
         );
         assert_eq!(
             context_menu.position,
-            point(viewport.left(), expected_entry_bottom) + CONTEXT_MENU_KEYBOARD_OFFSET,
-            "menu should hang off the bottom left corner of the entry"
-        );
-        assert_eq!(context_menu.anchor, Some(Anchor::TopLeft));
-    });
-}
-
-#[gpui::test]
-async fn test_context_menu_for_entry_in_right_docked_panel_opens_leftwards(
-    cx: &mut gpui::TestAppContext,
-) {
-    init_test(cx);
-    let (panel, mut cx) = open_panel_with_files(3, DockSide::Right, cx).await;
-    let cx = &mut cx;
-
-    let entry_id =
-        find_project_entry(&panel, "root/file_1.txt", cx).expect("file should exist for this test");
-    panel.update_in(cx, |panel, window, cx| {
-        panel.deploy_context_menu(ContextMenuPlacement::AtEntry, entry_id, window, cx);
-    });
-
-    panel.update_in(cx, |panel, window, _| {
-        let context_menu = panel
-            .context_menu
-            .as_ref()
-            .expect("context menu should be deployed");
-        let selection = panel.selection.expect("deploying should select the entry");
-        let (_, _, index) = panel
-            .index_for_selection(selection)
-            .expect("selected entry should be visible");
-        let row_height = panel
-            .entry_row_height()
-            .expect("the entries list should have been laid out");
-        let viewport = panel.scroll_handle.viewport();
-        assert!(
-            viewport.left() > window.viewport_size().center().x,
-            "the panel should be docked on the right side of the window"
-        );
-
-        let expected_entry_bottom =
-            viewport.top() + panel.scroll_handle.offset().y + row_height * (index + 1);
-        assert_eq!(
-            context_menu.position,
             point(viewport.right(), expected_entry_bottom) + CONTEXT_MENU_KEYBOARD_OFFSET,
             "menu should hang off the bottom right corner of the entry"
         );
@@ -12242,7 +12199,7 @@ async fn test_context_menu_for_entry_in_lower_half_scrolls_into_view_and_opens_u
     cx: &mut gpui::TestAppContext,
 ) {
     init_test(cx);
-    let (panel, mut cx) = open_panel_with_files(200, DockSide::Left, cx).await;
+    let (panel, mut cx) = open_panel_with_files(200, cx).await;
     let cx = &mut cx;
 
     let entry_id = find_project_entry(&panel, "root/file_199.txt", cx)
@@ -12291,10 +12248,10 @@ async fn test_context_menu_for_entry_in_lower_half_scrolls_into_view_and_opens_u
         );
         assert_eq!(
             context_menu.position,
-            point(viewport.left(), entry_top) - CONTEXT_MENU_KEYBOARD_OFFSET,
-            "menu should hang off the top left corner of the entry"
+            point(viewport.right(), entry_top) - CONTEXT_MENU_KEYBOARD_OFFSET,
+            "menu should hang off the top right corner of the entry"
         );
-        assert_eq!(context_menu.anchor, Some(Anchor::BottomLeft));
+        assert_eq!(context_menu.anchor, Some(Anchor::BottomRight));
     });
 }
 
@@ -12303,7 +12260,7 @@ async fn test_panel_keeps_focus_highlight_while_context_menu_is_deployed(
     cx: &mut gpui::TestAppContext,
 ) {
     init_test(cx);
-    let (panel, mut cx) = open_panel_with_files(3, DockSide::Left, cx).await;
+    let (panel, mut cx) = open_panel_with_files(3, cx).await;
     let cx = &mut cx;
 
     let entry_id =
@@ -12334,14 +12291,8 @@ async fn test_panel_keeps_focus_highlight_while_context_menu_is_deployed(
 
 async fn open_panel_with_files(
     file_count: usize,
-    dock: DockSide,
     cx: &mut gpui::TestAppContext,
 ) -> (Entity<ProjectPanel>, VisualTestContext) {
-    cx.update(|cx| {
-        let settings = *ProjectPanelSettings::get_global(cx);
-        ProjectPanelSettings::override_global(ProjectPanelSettings { dock, ..settings }, cx);
-    });
-
     let fs = FakeFs::new(cx.executor());
     let files = (0..file_count)
         .map(|index| (format!("file_{index}.txt"), json!("")))

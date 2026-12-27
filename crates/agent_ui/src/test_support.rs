@@ -13,7 +13,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use workspace::{MultiWorkspace, Sidebar as WorkspaceSidebar, SidebarEvent, SidebarSide};
+use workspace::{MultiWorkspace, Sidebar as WorkspaceSidebar, SidebarEvent};
 
 use crate::AgentPanel;
 use crate::agent_panel;
@@ -182,10 +182,6 @@ impl WorkspaceSidebar for TestWorkspaceSidebar {
 
     fn has_notifications(&self, _cx: &App) -> bool {
         false
-    }
-
-    fn side(&self, _cx: &App) -> SidebarSide {
-        SidebarSide::Left
     }
 
     fn is_threads_list_view_active(&self) -> bool {

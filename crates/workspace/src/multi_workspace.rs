@@ -11,7 +11,6 @@ pub use project::ProjectGroupKey;
 use project::{DisableAiSettings, Project, WorktreePaths};
 use remote::RemoteConnectionOptions;
 use settings::Settings;
-pub use settings::SidebarSide;
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -20,8 +19,6 @@ use util::ResultExt;
 use util::path_list::PathList;
 
 use agent_settings::AgentSettings;
-use settings::SidebarDockPosition;
-use ui::{ContextMenu, right_click_menu};
 
 const SIDEBAR_RESIZE_HANDLE_SIZE: Pixels = px(6.0);
 
@@ -60,46 +57,6 @@ actions!(
     ]
 );
 
-#[derive(Default)]
-pub struct SidebarRenderState {
-    pub open: bool,
-    pub side: SidebarSide,
-}
-
-pub fn sidebar_side_context_menu(
-    id: impl Into<ElementId>,
-    cx: &App,
-) -> ui::RightClickMenu<ContextMenu> {
-    let current_position = AgentSettings::get_global(cx).threads_sidebar.position;
-    right_click_menu(id).menu(move |window, cx| {
-        let fs = <dyn fs::Fs>::global(cx);
-        ContextMenu::build(window, cx, move |mut menu, _, _cx| {
-            let positions: [(SidebarDockPosition, &str); 2] = [
-                (SidebarDockPosition::Left, "Left"),
-                (SidebarDockPosition::Right, "Right"),
-            ];
-            for (position, label) in positions {
-                let fs = fs.clone();
-                menu = menu.toggleable_entry(
-                    label,
-                    position == current_position,
-                    IconPosition::Start,
-                    None,
-                    move |_window, cx| {
-                        settings::update_settings_file(fs.clone(), cx, move |settings, _cx| {
-                            settings
-                                .agent
-                                .get_or_insert_default()
-                                .set_threads_sidebar_position(Some(position));
-                        });
-                    },
-                );
-            }
-            menu
-        })
-    })
-}
-
 pub enum MultiWorkspaceEvent {
     ActiveWorkspaceChanged {
         source_workspace: Option<WeakEntity<Workspace>>,
@@ -117,7 +74,6 @@ pub trait Sidebar: Focusable + Render + EventEmitter<SidebarEvent> + Sized {
     fn width(&self, cx: &App) -> Pixels;
     fn set_width(&mut self, width: Option<Pixels>, cx: &mut Context<Self>);
     fn has_notifications(&self, cx: &App) -> bool;
-    fn side(&self, _cx: &App) -> SidebarSide;
 
     fn is_threads_list_view_active(&self) -> bool {
         true
@@ -188,7 +144,6 @@ pub trait SidebarHandle: 'static + Send + Sync {
         cx: &App,
     ) -> bool;
 
-    fn side(&self, cx: &App) -> SidebarSide;
     fn serialized_state(&self, cx: &App) -> Option<String>;
     fn restore_serialized_state(&self, state: &str, window: &mut Window, cx: &mut App);
 }
@@ -286,10 +241,6 @@ impl<T: Sidebar> SidebarHandle for Entity<T> {
             .retains_project_group(old_worktree_paths, new_git_worktree_paths, cx)
     }
 
-    fn side(&self, cx: &App) -> SidebarSide {
-        self.read(cx).side(cx)
-    }
-
     fn serialized_state(&self, cx: &App) -> Option<String> {
         self.read(cx).serialized_state(cx)
     }
@@ -359,17 +310,8 @@ pub struct MultiWorkspace {
 impl EventEmitter<MultiWorkspaceEvent> for MultiWorkspace {}
 
 impl MultiWorkspace {
-    pub fn sidebar_side(&self, cx: &App) -> SidebarSide {
-        self.sidebar
-            .as_ref()
-            .map_or(SidebarSide::Left, |s| s.side(cx))
-    }
-
-    pub fn sidebar_render_state(&self, cx: &App) -> SidebarRenderState {
-        SidebarRenderState {
-            open: self.sidebar_open() && self.multi_workspace_enabled(cx),
-            side: self.sidebar_side(cx),
-        }
+    pub fn sidebar_visible(&self, cx: &App) -> bool {
+        self.sidebar_open() && self.multi_workspace_enabled(cx)
     }
 
     pub fn new(workspace: Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -2152,11 +2094,7 @@ impl MultiWorkspace {
 
 impl Render for MultiWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let multi_workspace_enabled = self.multi_workspace_enabled(cx);
-        let sidebar_side = self.sidebar_side(cx);
-        let sidebar_on_right = sidebar_side == SidebarSide::Right;
-
-        let sidebar: Option<AnyElement> = if multi_workspace_enabled && self.sidebar_open() {
+        let sidebar: Option<AnyElement> = if self.sidebar_visible(cx) {
             self.sidebar.as_ref().map(|sidebar_handle| {
                 let weak = cx.weak_entity();
 
@@ -2165,12 +2103,7 @@ impl Render for MultiWorkspace {
                     div()
                         .id("sidebar-resize-handle")
                         .absolute()
-                        .when(!sidebar_on_right, |el| {
-                            el.right(-SIDEBAR_RESIZE_HANDLE_SIZE / 2.)
-                        })
-                        .when(sidebar_on_right, |el| {
-                            el.left(-SIDEBAR_RESIZE_HANDLE_SIZE / 2.)
-                        })
+                        .right(-SIDEBAR_RESIZE_HANDLE_SIZE / 2.)
                         .top(px(0.))
                         .h_full()
                         .w(SIDEBAR_RESIZE_HANDLE_SIZE)
@@ -2216,12 +2149,6 @@ impl Render for MultiWorkspace {
             None
         };
 
-        let (left_sidebar, right_sidebar) = if sidebar_on_right {
-            (None, sidebar)
-        } else {
-            (sidebar, None)
-        };
-
         let ui_font = theme_settings::setup_ui_font(window, cx);
         let text_color = cx.theme().colors().text;
 
@@ -2236,10 +2163,10 @@ impl Render for MultiWorkspace {
             )
         };
         let rounded_corners = Corners {
-            top_left: has_title_bar || left_sidebar.is_some(),
-            top_right: has_title_bar || right_sidebar.is_some(),
-            bottom_right: has_status_bar || right_sidebar.is_some(),
-            bottom_left: has_status_bar || left_sidebar.is_some(),
+            top_left: has_title_bar || sidebar.is_some(),
+            top_right: has_title_bar,
+            bottom_right: has_status_bar,
+            bottom_left: has_status_bar || sidebar.is_some(),
         };
 
         client_side_decorations_with_rounded_corners(
@@ -2326,27 +2253,16 @@ impl Render for MultiWorkspace {
                         ))
                     })
                 })
-                .when(
-                    self.sidebar_open() && self.multi_workspace_enabled(cx),
-                    |this| {
-                        this.on_drag_move(cx.listener(
-                            move |this: &mut Self,
-                                  e: &DragMoveEvent<DraggedSidebar>,
-                                  window,
-                                  cx| {
-                                if let Some(sidebar) = &this.sidebar {
-                                    let new_width = if sidebar_on_right {
-                                        window.viewport_size().width - e.event.position.x
-                                    } else {
-                                        e.event.position.x
-                                    };
-                                    sidebar.set_width(Some(new_width), cx);
-                                }
-                            },
-                        ))
-                    },
-                )
-                .children(left_sidebar)
+                .when(self.sidebar_visible(cx), |this| {
+                    this.on_drag_move(cx.listener(
+                        |this: &mut Self, e: &DragMoveEvent<DraggedSidebar>, _, cx| {
+                            if let Some(sidebar) = &this.sidebar {
+                                sidebar.set_width(Some(e.event.position.x), cx);
+                            }
+                        },
+                    ))
+                })
+                .children(sidebar)
                 .child(
                     div()
                         .flex()
@@ -2355,7 +2271,6 @@ impl Render for MultiWorkspace {
                         .overflow_hidden()
                         .child(self.workspace().clone()),
                 )
-                .children(right_sidebar)
                 .child(self.workspace().read(cx).modal_layer.clone())
                 .children(self.sidebar_overlay.as_ref().map(|view| {
                     deferred(div().absolute().size_full().inset_0().occlude().child(

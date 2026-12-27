@@ -11,7 +11,6 @@ use crate::{Agent, ArchiveSelectedThread, RemoveSelectedThread};
 
 use agent::ThreadStore;
 use agent_client_protocol::v2::schema as acp;
-use agent_settings::AgentSettings;
 use chrono::{DateTime, Datelike as _, Local, NaiveDate, TimeDelta, Utc};
 use collections::HashMap;
 use editor::Editor;
@@ -30,7 +29,6 @@ use picker::{
 };
 use platform_title_bar::{SidebarWindowControls, TitleBarSettings, apply_title_bar_insets};
 use project::{AgentId, AgentServerStore};
-use settings::Settings as _;
 use theme::ActiveTheme;
 use ui::{
     AgentThreadStatus, Divider, KeyBinding, ListItem, ListItemSpacing, ListSubHeader, ScrollAxes,
@@ -853,8 +851,7 @@ impl ThreadsArchiveView {
         let SidebarWindowControls {
             traffic_lights,
             left: left_window_controls,
-            right: right_window_controls,
-        } = SidebarWindowControls::new(AgentSettings::get_global(cx).sidebar_side(), window, cx);
+        } = SidebarWindowControls::new(window, cx);
         let title_bar_visible = TitleBarSettings::is_title_bar_visible(window, cx);
         let header_height = if title_bar_visible {
             platform_title_bar_height(window)
@@ -872,12 +869,9 @@ impl ThreadsArchiveView {
                     return header.mt_px();
                 }
                 match window.window_decorations() {
-                    Decorations::Client { .. } => apply_title_bar_insets(
-                        header,
-                        left_window_controls,
-                        right_window_controls,
-                        false,
-                    ),
+                    Decorations::Client { .. } => {
+                        apply_title_bar_insets(header, left_window_controls, false)
+                    }
                     Decorations::Server => header.mt_px().pb_px(),
                 }
             })
@@ -893,7 +887,7 @@ impl ThreadsArchiveView {
                     this
                 }
             })
-            .when(!right_window_controls, |this| this.pr_1p5())
+            .pr_1p5()
             .gap_1()
             .justify_between()
             .border_b_1()
@@ -929,21 +923,10 @@ impl ThreadsArchiveView {
                         })),
                 )
             })
-            .when(right_window_controls, |this| {
-                this.children(Self::render_right_window_controls(window, cx))
-            })
     }
 
     fn render_left_window_controls(window: &Window, cx: &mut App) -> Option<AnyElement> {
         platform_title_bar::render_left_window_controls(
-            cx.button_layout(),
-            Box::new(CloseWindow),
-            window,
-        )
-    }
-
-    fn render_right_window_controls(window: &Window, cx: &mut App) -> Option<AnyElement> {
-        platform_title_bar::render_right_window_controls(
             cx.button_layout(),
             Box::new(CloseWindow),
             window,

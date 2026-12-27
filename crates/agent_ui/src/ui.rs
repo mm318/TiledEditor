@@ -84,15 +84,5 @@ pub(crate) fn thinking_effort_trigger(
     trigger.selected_style(ButtonStyle::Tinted(TintColor::Accent))
 }
 
-/// Returns the appropriate [`DocumentationSide`] for documentation asides
-/// in the agent panel, based on the current dock position.
-pub fn documentation_aside_side(cx: &gpui::App) -> ui::DocumentationSide {
-    use agent_settings::AgentSettings;
-    use settings::Settings;
-    use ui::DocumentationSide;
-
-    match AgentSettings::get_global(cx).dock {
-        settings::DockPosition::Left => DocumentationSide::Right,
-        settings::DockPosition::Bottom | settings::DockPosition::Right => DocumentationSide::Left,
-    }
-}
+/// The agent panel is docked on the left, so documentation asides open towards the center.
+pub const DOCUMENTATION_ASIDE_SIDE: ui::DocumentationSide = ui::DocumentationSide::Right;

@@ -39,7 +39,7 @@
       "alt-f7": "editor::FindAllReferences",
       "ctrl-alt-f7": "editor::FindAllReferences",
       "ctrl-b": "editor::GoToDefinition", // Conflicts with workspace::ToggleLeftDock
-      "ctrl-alt-b": "editor::GoToImplementation", // Conflicts with workspace::ToggleRightDock
+      "ctrl-alt-b": "editor::GoToImplementation",
       "ctrl-shift-b": "editor::GoToTypeDefinition",
       "ctrl-alt-shift-b": "editor::GoToTypeDefinitionSplit",
       "f2": "editor::GoToDiagnostic",
@@ -105,7 +105,7 @@
   {
     "context": "Workspace",
     "bindings": {
-      "ctrl-shift-f12": "workspace::ToggleAllDocks",
+      "ctrl-shift-f12": "workspace::ToggleLeftDock",
       "ctrl-shift-r": ["pane::DeploySearch", { "replace_enabled": true }],
       "ctrl-e": "file_finder::Toggle",
       "ctrl-shift-n": "file_finder::Toggle",
@@ -122,12 +122,12 @@
     "context": "Pane", // this is to override the default Pane mappings to switch tabs
     "bindings": {
       "alt-1": "project_panel::ToggleFocus",
-      "alt-2": null, // Bookmarks (left dock)
-      "alt-3": null, // Find Panel (bottom dock)
-      "alt-4": null, // Run Panel (bottom dock)
+      "alt-2": null, // Bookmarks
+      "alt-3": null, // Find Panel
+      "alt-4": null, // Run Panel
       "alt-6": "diagnostics::Deploy",
-      "alt-8": null, // Services (bottom dock)
-      "alt-9": null, // Git History (bottom dock)
+      "alt-8": null, // Services
+      "alt-9": null, // Git History
     },
   },
   {
@@ -160,7 +160,6 @@
       "shift-pagedown": "terminal::ScrollPageDown",
     },
   },
-  { "context": "ProjectPanel", "bindings": { "alt-1": "workspace::CloseActiveDock" } },
   { "context": "Diagnostics > Editor", "bindings": { "alt-6": "pane::CloseActiveItem" } },
   {
     // `ctrl-alt-l` is bound to `editor::Format` (jetbrains "Reformat Code") in

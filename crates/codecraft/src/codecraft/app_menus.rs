@@ -23,10 +23,6 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
             codecraft_actions::ResetAllZoom { persist: false },
         ),
         MenuItem::separator(),
-        MenuItem::action("Toggle Left Dock", workspace::ToggleLeftDock),
-        MenuItem::action("Toggle Right Dock", workspace::ToggleRightDock),
-        MenuItem::action("Toggle Bottom Dock", workspace::ToggleBottomDock),
-        MenuItem::action("Toggle All Docks", workspace::ToggleAllDocks),
         MenuItem::submenu(Menu {
             name: "Editor Layout".into(),
             disabled: false,
@@ -43,6 +39,10 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
 
     if !DisableAiSettings::get_global(cx).disable_ai {
         view_items.push(MenuItem::action("Agent Panel", assistant::ToggleFocus));
+        view_items.push(MenuItem::action(
+            "Toggle Agent Panel",
+            workspace::ToggleLeftDock,
+        ));
     }
 
     view_items.extend([

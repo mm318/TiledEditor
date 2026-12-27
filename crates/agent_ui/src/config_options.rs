@@ -26,7 +26,7 @@ use workspace::Workspace;
 
 use crate::model_search;
 use crate::ui::{
-    description_tooltip, documentation_aside_side, fast_mode_button, thinking_effort_trigger,
+    DOCUMENTATION_ASIDE_SIDE, description_tooltip, fast_mode_button, thinking_effort_trigger,
 };
 use crate::{
     CycleFavoriteModels, CycleModeSelector, CycleThinkingEffort, ToggleFastMode,
@@ -360,7 +360,7 @@ impl ConfigOptionsView {
         }
 
         let format = self.config_options.description_format();
-        Some(ContextMenu::build(window, cx, |mut menu, _, cx| {
+        Some(ContextMenu::build(window, cx, |mut menu, _, _| {
             menu = menu.header("Agent Options");
             for option in overflow {
                 let config_options = self.config_options.clone();
@@ -383,7 +383,7 @@ impl ConfigOptionsView {
                                 );
                             })
                             .when_some(option.description, |entry, description| {
-                                entry.documentation_aside(documentation_aside_side(cx), move |_| {
+                                entry.documentation_aside(DOCUMENTATION_ASIDE_SIDE, move |_| {
                                     crate::ui::description(&description, format)
                                 })
                             });
@@ -1128,16 +1128,14 @@ impl PickerDelegate for ConfigOptionPickerDelegate {
     fn documentation_aside(
         &self,
         _window: &mut Window,
-        cx: &mut Context<Picker<Self>>,
+        _cx: &mut Context<Picker<Self>>,
     ) -> Option<ui::DocumentationAside> {
         self.selected_description.as_ref().map(|(_, description)| {
             let description = description.clone();
             let format = self.config_options.description_format();
 
-            let side = documentation_aside_side(cx);
-
             ui::DocumentationAside::new(
-                side,
+                DOCUMENTATION_ASIDE_SIDE,
                 Rc::new(move |_| crate::ui::description(description.clone(), format)),
             )
         })

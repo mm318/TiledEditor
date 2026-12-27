@@ -33,7 +33,7 @@ pub use multi_workspace::{
     MoveProjectToNewWindow, MoveProjectUp, MultiWorkspace, MultiWorkspaceEvent, NewThread,
     NextProject, NextThread, PreviousProject, PreviousThread, ProjectGroup, ProjectGroupKey,
     RemovalIntent, SerializedProjectGroupState, Sidebar, SidebarEvent, SidebarHandle,
-    SidebarRenderState, SidebarSide, ToggleWorkspaceSidebar, sidebar_side_context_menu,
+    ToggleWorkspaceSidebar,
 };
 pub use path_list::{PathList, SerializedPathList};
 pub use remote::RemoteConnectionIdentity;
@@ -43,7 +43,7 @@ use agent_settings::AgentSettings;
 use anyhow::{Context as _, Result, anyhow};
 use client::Client;
 use collections::{HashMap, HashSet, TypeIdHashMap, hash_map};
-use dock::{Dock, DockPosition, PanelButtons, PanelHandle, RESIZE_HANDLE_SIZE};
+use dock::{DEFAULT_PANEL_FLEX, Dock, DockPosition, PanelButtons, PanelHandle, RESIZE_HANDLE_SIZE};
 use futures::{
     Future, FutureExt, StreamExt,
     channel::{
@@ -53,11 +53,11 @@ use futures::{
     future::Shared,
 };
 use gpui::{
-    Action, AnyEntity, AnyView, AnyWeakView, App, AppContext, AsyncApp, AsyncWindowContext, Axis,
-    Bounds, ClipboardItem, Context, Corners, CursorStyle, Decorations, DragMoveEvent, Entity,
-    EntityId, EventEmitter, FocusHandle, Focusable, Global, HitboxBehavior, Hsla, KeyContext,
-    Keystroke, ManagedView, MouseButton, PathPromptOptions, Point, PromptLevel, Render, ResizeEdge,
-    Size, Stateful, Subscription, SystemWindowTabController, Task, TaskExt, Tiling, WeakEntity,
+    Action, AnyEntity, AnyView, AnyWeakView, App, AppContext, AsyncApp, AsyncWindowContext, Bounds,
+    ClipboardItem, Context, Corners, CursorStyle, Decorations, DragMoveEvent, Entity, EntityId,
+    EventEmitter, FocusHandle, Focusable, Global, HitboxBehavior, Hsla, KeyContext, Keystroke,
+    ManagedView, MouseButton, PathPromptOptions, Point, PromptLevel, Render, ResizeEdge, Size,
+    Stateful, Subscription, SystemWindowTabController, Task, TaskExt, Tiling, WeakEntity,
     WindowBounds, WindowHandle, WindowId, WindowOptions, actions, canvas, point, relative, size,
     transparent_black,
 };
@@ -153,7 +153,7 @@ use util::{
 };
 use uuid::Uuid;
 pub use workspace_settings::{
-    AccessibleMode, AutosaveSetting, BottomDockLayout, EncodingDisplayOptions, FocusFollowsMouse,
+    AccessibleMode, AutosaveSetting, EncodingDisplayOptions, FocusFollowsMouse,
     RestoreOnStartupBehavior, StatusBarSettings, TabBarSettings, WorkspaceSettings,
     closing_last_window_quits_app, observe_accessible_mode,
 };
@@ -375,16 +375,10 @@ actions!(
         ClearNavigationHistory,
         /// Closes the active dock.
         CloseActiveDock,
-        /// Closes all docks.
-        CloseAllDocks,
-        /// Toggles all docks.
-        ToggleAllDocks,
         /// Closes the current window.
         CloseWindow,
         /// Closes the current project.
         CloseProject,
-        /// Moves the focused panel to the next position.
-        MoveFocusedPanelToNextPosition,
         /// Creates a new file.
         NewFile,
         /// Creates a new file in a vertical split.
@@ -417,14 +411,10 @@ actions!(
         SaveWithoutFormat,
         /// Suppresses the current notification.
         SuppressNotification,
-        /// Toggles the bottom dock.
-        ToggleBottomDock,
         /// Toggles centered layout mode.
         ToggleCenteredLayout,
         /// Toggles the left dock.
         ToggleLeftDock,
-        /// Toggles the right dock.
-        ToggleRightDock,
         /// Toggles zoom on the active pane.
         ToggleZoom,
         /// Toggles maximizing the active editor pane within the center area,
@@ -1534,7 +1524,6 @@ pub struct Workspace {
     maximized_pane: Option<WeakEntity<Pane>>,
     center: PaneGroup,
     left_dock: Entity<Dock>,
-    bottom_dock: Entity<Dock>,
     right_dock: Entity<Dock>,
     panes: Vec<Entity<Pane>>,
     panes_by_item: HashMap<EntityId, WeakEntity<Pane>>,
@@ -1577,7 +1566,6 @@ pub struct Workspace {
     serializable_items_tx: UnboundedSender<Box<dyn SerializableItemHandle>>,
     _items_serializer: Task<Result<()>>,
     session_id: Option<String>,
-    last_open_dock_positions: Vec<DockPosition>,
     removing: bool,
     open_in_dev_container: bool,
     _dev_container_task: Option<Task<Result<()>>>,
@@ -1843,11 +1831,8 @@ impl Workspace {
         .detach();
 
         let left_dock = Dock::new(DockPosition::Left, modal_layer.clone(), window, cx);
-        let bottom_dock = Dock::new(DockPosition::Bottom, modal_layer.clone(), window, cx);
         let right_dock = Dock::new(DockPosition::Right, modal_layer.clone(), window, cx);
         let left_dock_buttons = cx.new(|cx| PanelButtons::new(left_dock.clone(), cx));
-        let bottom_dock_buttons = cx.new(|cx| PanelButtons::new(bottom_dock.clone(), cx));
-        let right_dock_buttons = cx.new(|cx| PanelButtons::new(right_dock.clone(), cx));
         let multi_workspace = window
             .root::<MultiWorkspace>()
             .flatten()
@@ -1855,8 +1840,6 @@ impl Workspace {
         let status_bar = cx.new(|cx| {
             let mut status_bar = StatusBar::new(&center_pane, multi_workspace.clone(), window, cx);
             status_bar.add_left_item(left_dock_buttons, window, cx);
-            status_bar.add_right_item(right_dock_buttons, window, cx);
-            status_bar.add_right_item(bottom_dock_buttons, window, cx);
             status_bar
         });
 
@@ -1964,7 +1947,6 @@ impl Workspace {
             notifications: Notifications::default(),
             suppressed_notifications: HashSet::default(),
             left_dock,
-            bottom_dock,
             right_dock,
             _panels_task: None,
             project: project.clone(),
@@ -1995,7 +1977,6 @@ impl Workspace {
             _items_serializer,
             session_id: Some(session_id),
 
-            last_open_dock_positions: Vec::new(),
             removing: false,
             sidebar_focus_handle: None,
             multi_workspace,
@@ -2257,7 +2238,6 @@ impl Workspace {
                                 for (dock, serialized_dock) in [
                                     (&workspace.right_dock, &default_docks.right),
                                     (&workspace.left_dock, &default_docks.left),
-                                    (&workspace.bottom_dock, &default_docks.bottom),
                                 ] {
                                     dock.update(cx, |dock, cx| {
                                         dock.restore_serialized_state(
@@ -2319,16 +2299,12 @@ impl Workspace {
         &self.left_dock
     }
 
-    pub fn bottom_dock(&self) -> &Entity<Dock> {
-        &self.bottom_dock
-    }
-
     pub fn right_dock(&self) -> &Entity<Dock> {
         &self.right_dock
     }
 
-    pub fn all_docks(&self) -> [&Entity<Dock>; 3] {
-        [&self.left_dock, &self.bottom_dock, &self.right_dock]
+    pub fn all_docks(&self) -> [&Entity<Dock>; 2] {
+        [&self.left_dock, &self.right_dock]
     }
 
     pub fn capture_dock_state(&self, _window: &Window, cx: &App) -> DockStructure {
@@ -2348,13 +2324,6 @@ impl Workspace {
             .map(|panel| panel.persistent_name().to_string());
         let right_dock_zoom = self.zoomed_position == Some(DockPosition::Right);
 
-        let bottom_dock = self.bottom_dock.read(cx);
-        let bottom_visible = bottom_dock.is_open();
-        let bottom_active_panel = bottom_dock
-            .active_panel()
-            .map(|panel| panel.persistent_name().to_string());
-        let bottom_dock_zoom = self.zoomed_position == Some(DockPosition::Bottom);
-
         DockStructure {
             left: DockData {
                 visible: left_visible,
@@ -2365,11 +2334,6 @@ impl Workspace {
                 visible: right_visible,
                 active_panel: right_active_panel,
                 zoom: right_dock_zoom,
-            },
-            bottom: DockData {
-                visible: bottom_visible,
-                active_panel: bottom_active_panel,
-                zoom: bottom_dock_zoom,
             },
         }
     }
@@ -2382,7 +2346,6 @@ impl Workspace {
     ) {
         for (dock, data) in [
             (&self.left_dock, docks.left),
-            (&self.bottom_dock, docks.bottom),
             (&self.right_dock, docks.right),
         ] {
             dock.update(cx, |dock, cx| {
@@ -2392,7 +2355,7 @@ impl Workspace {
     }
 
     pub fn finish_dock_restoration(&self, cx: &mut App) {
-        for dock in [&self.left_dock, &self.bottom_dock, &self.right_dock] {
+        for dock in self.all_docks() {
             dock.update(cx, |dock, _| {
                 dock.finish_restoration();
             });
@@ -2405,7 +2368,6 @@ impl Workspace {
         [
             (DockPosition::Left, &self.left_dock),
             (DockPosition::Right, &self.right_dock),
-            (DockPosition::Bottom, &self.bottom_dock),
         ]
         .into_iter()
         .find(|(_, dock)| {
@@ -2469,7 +2431,6 @@ impl Workspace {
     pub fn dock_at_position(&self, position: DockPosition) -> &Entity<Dock> {
         match position {
             DockPosition::Left => &self.left_dock,
-            DockPosition::Bottom => &self.bottom_dock,
             DockPosition::Right => &self.right_dock,
         }
     }
@@ -2555,12 +2516,8 @@ impl Workspace {
             .unwrap_or_default();
         let position = dock.position();
 
-        let use_flex = panel.has_flexible_size(window, cx);
-
-        if position.axis() == Axis::Horizontal
-            && use_flex
-            && let Some(flex) = size_state.flex.or_else(|| self.default_dock_flex(position))
-        {
+        if panel.has_flexible_size(window, cx) {
+            let flex = size_state.flex.unwrap_or(DEFAULT_PANEL_FLEX);
             let workspace_width = self.bounds.size.width;
             if workspace_width <= Pixels::ZERO {
                 return None;
@@ -2596,10 +2553,6 @@ impl Workspace {
         window: &Window,
         cx: &App,
     ) -> Option<f32> {
-        if position.axis() != Axis::Horizontal {
-            return None;
-        }
-
         let workspace_width = self.bounds.size.width;
         if workspace_width <= Pixels::ZERO {
             return None;
@@ -2629,7 +2582,6 @@ impl Workspace {
         let opposite_position = match position {
             DockPosition::Left => DockPosition::Right,
             DockPosition::Right => DockPosition::Left,
-            DockPosition::Bottom => return None,
         };
 
         let opposite_dock = self.dock_at_position(opposite_position).read(cx);
@@ -2638,21 +2590,13 @@ impl Workspace {
             .stored_panel_size_state(panel.as_ref())
             .unwrap_or_default();
         if size_state.flex.is_none() && panel.has_flexible_size(window, cx) {
-            size_state.flex = self.default_dock_flex(opposite_position);
+            size_state.flex = Some(DEFAULT_PANEL_FLEX);
         }
         Some((panel.clone(), size_state))
     }
 
     fn center_full_height_column_count(&self) -> f32 {
         self.center.full_height_column_count().max(1) as f32
-    }
-
-    pub fn default_dock_flex(&self, position: DockPosition) -> Option<f32> {
-        if position.axis() != Axis::Horizontal {
-            return None;
-        }
-
-        Some(1.0)
     }
 
     pub fn is_edited(&self) -> bool {
@@ -2691,7 +2635,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        for dock in [&self.left_dock, &self.bottom_dock, &self.right_dock] {
+        for dock in self.all_docks() {
             dock.update(cx, |dock, cx| dock.remove_panel(panel, window, cx));
         }
     }
@@ -3537,30 +3481,6 @@ impl Workspace {
                     .unwrap_or(false)
             });
         });
-    }
-
-    pub fn move_focused_panel_to_next_position(
-        &mut self,
-        _: &MoveFocusedPanelToNextPosition,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let docks = self.all_docks();
-        let active_dock = docks
-            .into_iter()
-            .find(|dock| dock.focus_handle(cx).contains_focused(window, cx));
-
-        if let Some(dock) = active_dock {
-            dock.update(cx, |dock, cx| {
-                let active_panel = dock
-                    .active_panel()
-                    .filter(|panel| panel.panel_focus_handle(cx).contains_focused(window, cx));
-
-                if let Some(panel) = active_panel {
-                    panel.move_to_next_position(window, cx);
-                }
-            })
-        }
     }
 
     pub fn prepare_to_close(
@@ -4412,10 +4332,6 @@ impl Workspace {
         let other_is_zoomed = self.zoomed.is_some() && self.zoomed_position != Some(dock_side);
         let was_visible = self.is_dock_at_position_open(dock_side, cx) && !other_is_zoomed;
 
-        if was_visible {
-            self.save_open_dock_positions(cx);
-        }
-
         let dock = self.dock_at_position(dock_side);
         dock.update(cx, |dock, cx| {
             dock.set_open(!was_visible, window, cx);
@@ -4467,87 +4383,12 @@ impl Workspace {
 
     fn close_active_dock(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some(dock) = self.active_dock(window, cx).cloned() {
-            self.save_open_dock_positions(cx);
-            dock.update(cx, |dock, cx| {
+            return dock.update(cx, |dock, cx| {
                 dock.set_open(false, window, cx);
+                !dock.is_open()
             });
-            return true;
         }
         false
-    }
-
-    pub fn close_all_docks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.save_open_dock_positions(cx);
-        for dock in self.all_docks() {
-            dock.update(cx, |dock, cx| {
-                dock.set_open(false, window, cx);
-            });
-        }
-
-        cx.focus_self(window);
-        cx.notify();
-        self.serialize_workspace(window, cx);
-    }
-
-    fn get_open_dock_positions(&self, cx: &Context<Self>) -> Vec<DockPosition> {
-        self.all_docks()
-            .into_iter()
-            .filter_map(|dock| {
-                let dock_ref = dock.read(cx);
-                if dock_ref.is_open() {
-                    Some(dock_ref.position())
-                } else {
-                    None
-                }
-            })
-            .collect()
-    }
-
-    /// Saves the positions of currently open docks.
-    ///
-    /// Updates `last_open_dock_positions` with positions of all currently open
-    /// docks, to later be restored by the 'Toggle All Docks' action.
-    fn save_open_dock_positions(&mut self, cx: &mut Context<Self>) {
-        let open_dock_positions = self.get_open_dock_positions(cx);
-        if !open_dock_positions.is_empty() {
-            self.last_open_dock_positions = open_dock_positions;
-        }
-    }
-
-    /// Toggles all docks between open and closed states.
-    ///
-    /// If any docks are open, closes all and remembers their positions. If all
-    /// docks are closed, restores the last remembered dock configuration.
-    fn toggle_all_docks(
-        &mut self,
-        _: &ToggleAllDocks,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let open_dock_positions = self.get_open_dock_positions(cx);
-
-        if !open_dock_positions.is_empty() {
-            self.close_all_docks(window, cx);
-        } else if !self.last_open_dock_positions.is_empty() {
-            self.restore_last_open_docks(window, cx);
-        }
-    }
-
-    /// Reopens docks from the most recently remembered configuration.
-    ///
-    /// Opens all docks whose positions are stored in `last_open_dock_positions`
-    /// and clears the stored positions.
-    fn restore_last_open_docks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let positions_to_open = std::mem::take(&mut self.last_open_dock_positions);
-
-        for position in positions_to_open {
-            let dock = self.dock_at_position(position);
-            dock.update(cx, |dock, cx| dock.set_open(true, window, cx));
-        }
-
-        cx.focus_self(window);
-        cx.notify();
-        self.serialize_workspace(window, cx);
     }
 
     /// Transfer focus to the panel of the given type.
@@ -5545,7 +5386,6 @@ impl Workspace {
             Sidebar,
             LeftDock,
             RightDock,
-            BottomDock,
             Center,
         }
 
@@ -5559,7 +5399,6 @@ impl Workspace {
             [
                 (&self.left_dock, Origin::LeftDock),
                 (&self.right_dock, Origin::RightDock),
-                (&self.bottom_dock, Origin::BottomDock),
             ]
             .into_iter()
             .find_map(|(dock, origin)| {
@@ -5594,33 +5433,10 @@ impl Workspace {
             .as_ref()
             .map(|h| Target::Sidebar(h.clone()));
 
-        let sidebar_on_right = self
-            .multi_workspace
-            .as_ref()
-            .and_then(|mw| mw.upgrade())
-            .map_or(false, |mw| {
-                mw.read(cx).sidebar_side(cx) == SidebarSide::Right
-            });
-
-        let away_from_sidebar = if sidebar_on_right {
-            SplitDirection::Left
-        } else {
-            SplitDirection::Right
-        };
-
-        let (near_dock, far_dock) = if sidebar_on_right {
-            (&self.right_dock, &self.left_dock)
-        } else {
-            (&self.left_dock, &self.right_dock)
-        };
-
         let target = match (origin, direction) {
-            (Origin::Sidebar, dir) if dir == away_from_sidebar => try_dock(near_dock)
+            (Origin::Sidebar, SplitDirection::Right) => try_dock(&self.left_dock)
                 .or_else(|| get_last_active_pane().map(Target::Pane))
-                .or_else(|| try_dock(&self.bottom_dock))
-                .or_else(|| try_dock(far_dock)),
-
-            (Origin::Sidebar, _) => None,
+                .or_else(|| try_dock(&self.right_dock)),
 
             // We're in the center, so we first try to go to a different pane,
             // otherwise try to go to a dock.
@@ -5629,80 +5445,22 @@ impl Workspace {
                     Some(Target::Pane(pane))
                 } else {
                     match direction {
-                        SplitDirection::Up => None,
-                        SplitDirection::Down => try_dock(&self.bottom_dock),
-                        SplitDirection::Left => {
-                            let dock_target = try_dock(&self.left_dock);
-                            if sidebar_on_right {
-                                dock_target
-                            } else {
-                                dock_target.or(sidebar_target)
-                            }
-                        }
-                        SplitDirection::Right => {
-                            let dock_target = try_dock(&self.right_dock);
-                            if sidebar_on_right {
-                                dock_target.or(sidebar_target)
-                            } else {
-                                dock_target
-                            }
-                        }
+                        SplitDirection::Up | SplitDirection::Down => None,
+                        SplitDirection::Left => try_dock(&self.left_dock).or(sidebar_target),
+                        SplitDirection::Right => try_dock(&self.right_dock),
                     }
                 }
             }
 
-            (Origin::LeftDock, SplitDirection::Right) => {
-                if let Some(last_active_pane) = get_last_active_pane() {
-                    Some(Target::Pane(last_active_pane))
-                } else {
-                    try_dock(&self.bottom_dock).or_else(|| try_dock(&self.right_dock))
-                }
-            }
+            (Origin::LeftDock, SplitDirection::Right) => get_last_active_pane()
+                .map(Target::Pane)
+                .or_else(|| try_dock(&self.right_dock)),
 
-            (Origin::LeftDock, SplitDirection::Left) => {
-                if sidebar_on_right {
-                    None
-                } else {
-                    sidebar_target
-                }
-            }
+            (Origin::LeftDock, SplitDirection::Left) => sidebar_target,
 
-            (Origin::LeftDock, SplitDirection::Down)
-            | (Origin::RightDock, SplitDirection::Down) => try_dock(&self.bottom_dock),
-
-            (Origin::BottomDock, SplitDirection::Up) => get_last_active_pane().map(Target::Pane),
-            (Origin::BottomDock, SplitDirection::Left) => {
-                let dock_target = try_dock(&self.left_dock);
-                if sidebar_on_right {
-                    dock_target
-                } else {
-                    dock_target.or(sidebar_target)
-                }
-            }
-            (Origin::BottomDock, SplitDirection::Right) => {
-                let dock_target = try_dock(&self.right_dock);
-                if sidebar_on_right {
-                    dock_target.or(sidebar_target)
-                } else {
-                    dock_target
-                }
-            }
-
-            (Origin::RightDock, SplitDirection::Left) => {
-                if let Some(last_active_pane) = get_last_active_pane() {
-                    Some(Target::Pane(last_active_pane))
-                } else {
-                    try_dock(&self.bottom_dock).or_else(|| try_dock(&self.left_dock))
-                }
-            }
-
-            (Origin::RightDock, SplitDirection::Right) => {
-                if sidebar_on_right {
-                    sidebar_target
-                } else {
-                    None
-                }
-            }
+            (Origin::RightDock, SplitDirection::Left) => get_last_active_pane()
+                .map(Target::Pane)
+                .or_else(|| try_dock(&self.left_dock)),
 
             _ => None,
         };
@@ -5833,7 +5591,6 @@ impl Workspace {
             };
             match dock.position() {
                 DockPosition::Left => self.resize_left_dock(panel_size + amount, window, cx),
-                DockPosition::Bottom => self.resize_bottom_dock(panel_size + amount, window, cx),
                 DockPosition::Right => self.resize_right_dock(panel_size + amount, window, cx),
             }
         } else {
@@ -7200,7 +6957,6 @@ impl Workspace {
                 for (dock, serialized_dock) in [
                     (&mut workspace.right_dock, docks.right),
                     (&mut workspace.left_dock, docks.left),
-                    (&mut workspace.bottom_dock, docks.bottom),
                 ]
                 .iter_mut()
                 {
@@ -7279,12 +7035,6 @@ impl Workspace {
             }
         }
 
-        if self.bottom_dock.read(cx).is_open() {
-            if let Some(active_panel) = self.bottom_dock.read(cx).active_panel() {
-                context.set("bottom_dock", active_panel.panel_key());
-            }
-        }
-
         context
     }
 
@@ -7310,7 +7060,6 @@ impl Workspace {
             .on_action(cx.listener(Self::add_folder_to_project))
             .on_action(cx.listener(Self::activate_pane_at_index))
             .on_action(cx.listener(Self::move_item_to_pane_at_index))
-            .on_action(cx.listener(Self::move_focused_panel_to_next_position))
             .on_action(cx.listener(Self::reopen_last_picker))
             .on_action(cx.listener(Self::toggle_theme_mode))
             .on_action(cx.listener(|workspace, _: &Unfollow, window, cx| {
@@ -7431,28 +7180,12 @@ impl Workspace {
                 this.toggle_dock(DockPosition::Left, window, cx);
             }))
             .on_action(cx.listener(
-                |workspace: &mut Workspace, _: &ToggleRightDock, window, cx| {
-                    workspace.toggle_dock(DockPosition::Right, window, cx);
-                },
-            ))
-            .on_action(cx.listener(
-                |workspace: &mut Workspace, _: &ToggleBottomDock, window, cx| {
-                    workspace.toggle_dock(DockPosition::Bottom, window, cx);
-                },
-            ))
-            .on_action(cx.listener(
                 |workspace: &mut Workspace, _: &CloseActiveDock, window, cx| {
                     if !workspace.close_active_dock(window, cx) {
                         cx.propagate();
                     }
                 },
             ))
-            .on_action(
-                cx.listener(|workspace: &mut Workspace, _: &CloseAllDocks, window, cx| {
-                    workspace.close_all_docks(window, cx);
-                }),
-            )
-            .on_action(cx.listener(Self::toggle_all_docks))
             .on_action(cx.listener(
                 |workspace: &mut Workspace, _: &ClearAllNotifications, _, cx| {
                     workspace.clear_all_notifications(cx);
@@ -7501,7 +7234,7 @@ impl Workspace {
                 |workspace: &mut Workspace, _: &ResetActiveDockSize, window, cx| {
                     if let Some(dock) = workspace.active_dock(window, cx).cloned() {
                         dock.update(cx, |dock, cx| {
-                            dock.reset_panel_sizes(window, cx);
+                            dock.reset_active_panel_size(window, cx);
                         });
                     }
                 },
@@ -7511,7 +7244,7 @@ impl Workspace {
                     for dock in workspace.all_docks() {
                         if dock.read(cx).visible_panel().is_some() {
                             dock.update(cx, |dock, cx| {
-                                dock.reset_panel_sizes(window, cx);
+                                dock.reset_active_panel_size(window, cx);
                             });
                         }
                     }
@@ -7889,7 +7622,6 @@ impl Workspace {
         let (dock_element_id, dock_label) = match position {
             DockPosition::Left => ("left-dock", "Left dock"),
             DockPosition::Right => ("right-dock", "Right dock"),
-            DockPosition::Bottom => ("bottom-dock", "Bottom dock"),
         };
         let dock_is_open = dock.read(cx).is_open();
         let a11y_active = window.is_a11y_active();
@@ -7915,41 +7647,29 @@ impl Workspace {
         if let Some(panel) = dock.visible_panel() {
             let size_state = dock.stored_panel_size_state(panel.as_ref());
             let min_size = panel.min_size(window, cx);
-            if position.axis() == Axis::Horizontal {
-                let use_flexible = panel.has_flexible_size(window, cx);
-                let flex_grow = if use_flexible {
-                    size_state
-                        .and_then(|state| state.flex)
-                        .or_else(|| self.default_dock_flex(position))
-                } else {
-                    None
-                };
-                if let Some(grow) = flex_grow {
-                    let grow = (grow / self.center_full_height_column_count()).max(0.001);
-                    let style = container.style();
-                    style.flex_grow = Some(grow);
-                    style.flex_shrink = Some(1.0);
-                    style.flex_basis = Some(relative(0.).into());
-                } else {
-                    let size = size_state
-                        .and_then(|state| state.size)
-                        .unwrap_or_else(|| panel.default_size(window, cx));
-                    container = container.w(size);
-                    // Allow the fixed-width dock to shrink when there isn't
-                    // enough space (e.g. when the sidebar is open). The
-                    // stored size is preserved so the dock expands back
-                    // when space becomes available.
-                    let style = container.style();
-                    style.flex_shrink = Some(1.0);
-                }
-                if let Some(min) = min_size {
-                    container = container.min_w(min);
-                }
+            if panel.has_flexible_size(window, cx) {
+                let flex = size_state
+                    .and_then(|state| state.flex)
+                    .unwrap_or(DEFAULT_PANEL_FLEX);
+                let grow = (flex / self.center_full_height_column_count()).max(0.001);
+                let style = container.style();
+                style.flex_grow = Some(grow);
+                style.flex_shrink = Some(1.0);
+                style.flex_basis = Some(relative(0.).into());
             } else {
                 let size = size_state
                     .and_then(|state| state.size)
                     .unwrap_or_else(|| panel.default_size(window, cx));
-                container = container.h(size);
+                container = container.w(size);
+                // Allow the fixed-width dock to shrink when there isn't
+                // enough space (e.g. when the sidebar is open). The
+                // stored size is preserved so the dock expands back
+                // when space becomes available.
+                let style = container.style();
+                style.flex_shrink = Some(1.0);
+            }
+            if let Some(min) = min_size {
+                container = container.min_w(min);
             }
         }
 
@@ -7957,7 +7677,7 @@ impl Workspace {
     }
 
     /// Returns the currently-visible major window regions ("parts"), in a stable
-    /// cyclic order: title bar, left dock, editor, right dock, bottom dock,
+    /// cyclic order: title bar, left dock, editor, right dock,
     /// status bar. Closed docks are skipped. Used by
     /// [`FocusNextPart`]/[`FocusPreviousPart`] so keyboard and screen-reader
     /// users can move between regions without a mouse.
@@ -8002,10 +7722,6 @@ impl Workspace {
         parts.extend(dock_part(
             &self.right_dock,
             &self.region_focus_handles.right_dock,
-        ));
-        parts.extend(dock_part(
-            &self.bottom_dock,
-            &self.region_focus_handles.bottom_dock,
         ));
         // The status bar is an ARIA toolbar, so region navigation lands on its
         // first control rather than the toolbar container.
@@ -8198,7 +7914,6 @@ impl Workspace {
         match dock_pos {
             DockPosition::Left => self.resize_left_dock(new_size, window, cx),
             DockPosition::Right => self.resize_right_dock(new_size, window, cx),
-            DockPosition::Bottom => self.resize_bottom_dock(new_size, window, cx),
         }
     }
 
@@ -8217,7 +7932,7 @@ impl Workspace {
 
         let flex_grow = self.dock_flex_for_size(DockPosition::Left, size, window, cx);
         self.left_dock.update(cx, |left_dock, cx| {
-            left_dock.resize_panel_sizes(Some(size), flex_grow, window, cx);
+            left_dock.resize_active_panel(Some(size), flex_grow, window, cx);
         });
     }
 
@@ -8234,14 +7949,7 @@ impl Workspace {
         });
         let flex_grow = self.dock_flex_for_size(DockPosition::Right, size, window, cx);
         self.right_dock.update(cx, |right_dock, cx| {
-            right_dock.resize_panel_sizes(Some(size), flex_grow, window, cx);
-        });
-    }
-
-    fn resize_bottom_dock(&mut self, new_size: Pixels, window: &mut Window, cx: &mut App) {
-        let size = new_size.min(self.bounds.bottom() - RESIZE_HANDLE_SIZE - self.bounds.top());
-        self.bottom_dock.update(cx, |bottom_dock, cx| {
-            bottom_dock.resize_panel_sizes(Some(size), None, window, cx);
+            right_dock.resize_active_panel(Some(size), flex_grow, window, cx);
         });
     }
 
@@ -8770,7 +8478,6 @@ impl FocusablePart {
 struct RegionFocusHandles {
     left_dock: FocusHandle,
     right_dock: FocusHandle,
-    bottom_dock: FocusHandle,
     editor: FocusHandle,
 }
 
@@ -8779,7 +8486,6 @@ impl RegionFocusHandles {
         Self {
             left_dock: cx.focus_handle(),
             right_dock: cx.focus_handle(),
-            bottom_dock: cx.focus_handle(),
             editor: cx.focus_handle(),
         }
     }
@@ -8788,7 +8494,6 @@ impl RegionFocusHandles {
         match position {
             DockPosition::Left => &self.left_dock,
             DockPosition::Right => &self.right_dock,
-            DockPosition::Bottom => &self.bottom_dock,
         }
     }
 }
@@ -8949,7 +8654,6 @@ impl Render for Workspace {
             .iter()
             .map(|(_, notification)| notification.entity_id())
             .collect::<Vec<_>>();
-        let bottom_dock_layout = WorkspaceSettings::get_global(cx).bottom_dock_layout;
 
         let pane_render_context = PaneRenderContext {
             followed_agent_pane: self.followed_agent_pane(),
@@ -9056,14 +8760,6 @@ impl Render for Workspace {
                                                         cx,
                                                     )
                                                 });
-
-                                                this.bottom_dock.update(cx, |dock, cx| {
-                                                    dock.clamp_panel_size(
-                                                        bounds.size.height,
-                                                        window,
-                                                        cx,
-                                                    )
-                                                });
                                             }
                                         })
                                     },
@@ -9098,262 +8794,47 @@ impl Render for Workspace {
                                                         cx,
                                                     );
                                                 }
-                                                DockPosition::Bottom => {
-                                                    workspace.resize_bottom_dock(
-                                                        workspace.bounds.bottom()
-                                                            - e.event.position.y,
-                                                        window,
-                                                        cx,
-                                                    );
-                                                }
                                             };
                                             workspace.serialize_workspace(window, cx);
                                         }
                                     },
                                 ))
                             })
-                            .child({
-                                match bottom_dock_layout {
-                                    BottomDockLayout::Full => div()
-                                        .flex()
-                                        .flex_col()
-                                        .h_full()
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .flex_row()
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .h_full()
+                                    .children(self.render_dock(
+                                        DockPosition::Left,
+                                        &self.left_dock,
+                                        window,
+                                        cx,
+                                    ))
+                                    .child(
+                                        div().flex().flex_col().flex_1().overflow_hidden().child(
+                                            h_flex()
                                                 .flex_1()
-                                                .overflow_hidden()
-                                                .children(self.render_dock(
-                                                    DockPosition::Left,
-                                                    &self.left_dock,
+                                                .when_some(centered_paddings.0, |this, p| {
+                                                    this.child(p.border_r_1())
+                                                })
+                                                .child(self.render_center(
+                                                    &pane_render_context,
                                                     window,
                                                     cx,
                                                 ))
-                                                .child(
-                                                    div()
-                                                        .flex()
-                                                        .flex_col()
-                                                        .flex_1()
-                                                        .overflow_hidden()
-                                                        .child(
-                                                            h_flex()
-                                                                .flex_1()
-                                                                .when_some(
-                                                                    centered_paddings.0,
-                                                                    |this, p| {
-                                                                        this.child(p.border_r_1())
-                                                                    },
-                                                                )
-                                                                .child(self.render_center(
-                                                                    &pane_render_context,
-                                                                    window,
-                                                                    cx,
-                                                                ))
-                                                                .when_some(
-                                                                    centered_paddings.1,
-                                                                    |this, p| {
-                                                                        this.child(p.border_l_1())
-                                                                    },
-                                                                ),
-                                                        ),
-                                                )
-                                                .children(self.render_dock(
-                                                    DockPosition::Right,
-                                                    &self.right_dock,
-                                                    window,
-                                                    cx,
-                                                )),
-                                        )
-                                        .child(div().w_full().children(self.render_dock(
-                                            DockPosition::Bottom,
-                                            &self.bottom_dock,
-                                            window,
-                                            cx,
-                                        ))),
-
-                                    BottomDockLayout::LeftAligned => div()
-                                        .flex()
-                                        .flex_row()
-                                        .h_full()
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .flex_col()
-                                                .flex_1()
-                                                .h_full()
-                                                .child(
-                                                    div()
-                                                        .flex()
-                                                        .flex_row()
-                                                        .flex_1()
-                                                        .children(self.render_dock(
-                                                            DockPosition::Left,
-                                                            &self.left_dock,
-                                                            window,
-                                                            cx,
-                                                        ))
-                                                        .child(
-                                                            div()
-                                                                .flex()
-                                                                .flex_col()
-                                                                .flex_1()
-                                                                .overflow_hidden()
-                                                                .child(
-                                                                    h_flex()
-                                                                        .flex_1()
-                                                                        .when_some(
-                                                                            centered_paddings.0,
-                                                                            |this, p| {
-                                                                                this.child(
-                                                                                    p.border_r_1(),
-                                                                                )
-                                                                            },
-                                                                        )
-                                                                        .child(self.render_center(
-                                                                            &pane_render_context,
-                                                                            window,
-                                                                            cx,
-                                                                        ))
-                                                                        .when_some(
-                                                                            centered_paddings.1,
-                                                                            |this, p| {
-                                                                                this.child(
-                                                                                    p.border_l_1(),
-                                                                                )
-                                                                            },
-                                                                        ),
-                                                                ),
-                                                        ),
-                                                )
-                                                .child(div().w_full().children(self.render_dock(
-                                                    DockPosition::Bottom,
-                                                    &self.bottom_dock,
-                                                    window,
-                                                    cx,
-                                                ))),
-                                        )
-                                        .children(self.render_dock(
-                                            DockPosition::Right,
-                                            &self.right_dock,
-                                            window,
-                                            cx,
-                                        )),
-                                    BottomDockLayout::RightAligned => div()
-                                        .flex()
-                                        .flex_row()
-                                        .h_full()
-                                        .children(self.render_dock(
-                                            DockPosition::Left,
-                                            &self.left_dock,
-                                            window,
-                                            cx,
-                                        ))
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .flex_col()
-                                                .flex_1()
-                                                .h_full()
-                                                .child(
-                                                    div()
-                                                        .flex()
-                                                        .flex_row()
-                                                        .flex_1()
-                                                        .child(
-                                                            div()
-                                                                .flex()
-                                                                .flex_col()
-                                                                .flex_1()
-                                                                .overflow_hidden()
-                                                                .child(
-                                                                    h_flex()
-                                                                        .flex_1()
-                                                                        .when_some(
-                                                                            centered_paddings.0,
-                                                                            |this, p| {
-                                                                                this.child(
-                                                                                    p.border_r_1(),
-                                                                                )
-                                                                            },
-                                                                        )
-                                                                        .child(self.render_center(
-                                                                            &pane_render_context,
-                                                                            window,
-                                                                            cx,
-                                                                        ))
-                                                                        .when_some(
-                                                                            centered_paddings.1,
-                                                                            |this, p| {
-                                                                                this.child(
-                                                                                    p.border_l_1(),
-                                                                                )
-                                                                            },
-                                                                        ),
-                                                                ),
-                                                        )
-                                                        .children(self.render_dock(
-                                                            DockPosition::Right,
-                                                            &self.right_dock,
-                                                            window,
-                                                            cx,
-                                                        )),
-                                                )
-                                                .child(div().w_full().children(self.render_dock(
-                                                    DockPosition::Bottom,
-                                                    &self.bottom_dock,
-                                                    window,
-                                                    cx,
-                                                ))),
+                                                .when_some(centered_paddings.1, |this, p| {
+                                                    this.child(p.border_l_1())
+                                                }),
                                         ),
-                                    BottomDockLayout::Contained => div()
-                                        .flex()
-                                        .flex_row()
-                                        .h_full()
-                                        .children(self.render_dock(
-                                            DockPosition::Left,
-                                            &self.left_dock,
-                                            window,
-                                            cx,
-                                        ))
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .flex_col()
-                                                .flex_1()
-                                                .overflow_hidden()
-                                                .child(
-                                                    h_flex()
-                                                        .flex_1()
-                                                        .when_some(
-                                                            centered_paddings.0,
-                                                            |this, p| this.child(p.border_r_1()),
-                                                        )
-                                                        .child(self.render_center(
-                                                            &pane_render_context,
-                                                            window,
-                                                            cx,
-                                                        ))
-                                                        .when_some(
-                                                            centered_paddings.1,
-                                                            |this, p| this.child(p.border_l_1()),
-                                                        ),
-                                                )
-                                                .children(self.render_dock(
-                                                    DockPosition::Bottom,
-                                                    &self.bottom_dock,
-                                                    window,
-                                                    cx,
-                                                )),
-                                        )
-                                        .children(self.render_dock(
-                                            DockPosition::Right,
-                                            &self.right_dock,
-                                            window,
-                                            cx,
-                                        )),
-                                }
-                            })
+                                    )
+                                    .children(self.render_dock(
+                                        DockPosition::Right,
+                                        &self.right_dock,
+                                        window,
+                                        cx,
+                                    )),
+                            )
                             .children(self.zoomed.as_ref().and_then(|view| {
                                 let zoomed_view = view.upgrade()?;
                                 let zoomed_element = match zoomed_paddings {
@@ -9397,7 +8878,6 @@ impl Render for Workspace {
                                 Some(match self.zoomed_position {
                                     Some(DockPosition::Left) => overlay.right_2().border_r_1(),
                                     Some(DockPosition::Right) => overlay.left_2().border_l_1(),
-                                    Some(DockPosition::Bottom) => overlay.top_2().border_t_1(),
                                     None => {
                                         overlay.top_2().bottom_2().left_2().right_2().border_1()
                                     }
@@ -14645,239 +14125,6 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_toggle_all_docks(cx: &mut gpui::TestAppContext) {
-        init_test(cx);
-        let fs = FakeFs::new(cx.executor());
-
-        let project = Project::test(fs, [], cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
-        workspace.update_in(cx, |workspace, window, cx| {
-            // Open two docks
-            let left_dock = workspace.dock_at_position(DockPosition::Left);
-            let right_dock = workspace.dock_at_position(DockPosition::Right);
-
-            left_dock.update(cx, |dock, cx| dock.set_open(true, window, cx));
-            right_dock.update(cx, |dock, cx| dock.set_open(true, window, cx));
-
-            assert!(left_dock.read(cx).is_open());
-            assert!(right_dock.read(cx).is_open());
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            // Toggle all docks - should close both
-            workspace.toggle_all_docks(&ToggleAllDocks, window, cx);
-
-            let left_dock = workspace.dock_at_position(DockPosition::Left);
-            let right_dock = workspace.dock_at_position(DockPosition::Right);
-            assert!(!left_dock.read(cx).is_open());
-            assert!(!right_dock.read(cx).is_open());
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            // Toggle again - should reopen both
-            workspace.toggle_all_docks(&ToggleAllDocks, window, cx);
-
-            let left_dock = workspace.dock_at_position(DockPosition::Left);
-            let right_dock = workspace.dock_at_position(DockPosition::Right);
-            assert!(left_dock.read(cx).is_open());
-            assert!(right_dock.read(cx).is_open());
-        });
-    }
-
-    #[gpui::test]
-    async fn test_toggle_all_with_manual_close(cx: &mut gpui::TestAppContext) {
-        init_test(cx);
-        let fs = FakeFs::new(cx.executor());
-
-        let project = Project::test(fs, [], cx).await;
-        let (workspace, cx) =
-            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
-        workspace.update_in(cx, |workspace, window, cx| {
-            // Open two docks
-            let left_dock = workspace.dock_at_position(DockPosition::Left);
-            let right_dock = workspace.dock_at_position(DockPosition::Right);
-
-            left_dock.update(cx, |dock, cx| dock.set_open(true, window, cx));
-            right_dock.update(cx, |dock, cx| dock.set_open(true, window, cx));
-
-            assert!(left_dock.read(cx).is_open());
-            assert!(right_dock.read(cx).is_open());
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            // Close them manually
-            workspace.toggle_dock(DockPosition::Left, window, cx);
-            workspace.toggle_dock(DockPosition::Right, window, cx);
-
-            let left_dock = workspace.dock_at_position(DockPosition::Left);
-            let right_dock = workspace.dock_at_position(DockPosition::Right);
-            assert!(!left_dock.read(cx).is_open());
-            assert!(!right_dock.read(cx).is_open());
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            // Toggle all docks - only last closed (right dock) should reopen
-            workspace.toggle_all_docks(&ToggleAllDocks, window, cx);
-
-            let left_dock = workspace.dock_at_position(DockPosition::Left);
-            let right_dock = workspace.dock_at_position(DockPosition::Right);
-            assert!(!left_dock.read(cx).is_open());
-            assert!(right_dock.read(cx).is_open());
-        });
-    }
-
-    #[gpui::test]
-    async fn test_toggle_all_docks_after_dock_move(cx: &mut gpui::TestAppContext) {
-        init_test(cx);
-        let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, [], cx).await;
-        let (multi_workspace, cx) =
-            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
-        let workspace = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
-
-        // Open two docks (left and right) with one panel each
-        let (left_panel, right_panel) = workspace.update_in(cx, |workspace, window, cx| {
-            let left_panel = cx.new(|cx| TestPanel::new(DockPosition::Left, 100, cx));
-            workspace.add_panel(left_panel.clone(), window, cx);
-
-            let right_panel = cx.new(|cx| TestPanel::new(DockPosition::Right, 101, cx));
-            workspace.add_panel(right_panel.clone(), window, cx);
-
-            workspace.toggle_dock(DockPosition::Left, window, cx);
-            workspace.toggle_dock(DockPosition::Right, window, cx);
-
-            // Verify initial state
-            assert!(
-                workspace.left_dock().read(cx).is_open(),
-                "Left dock should be open"
-            );
-            assert_eq!(
-                workspace
-                    .left_dock()
-                    .read(cx)
-                    .visible_panel()
-                    .unwrap()
-                    .panel_id(),
-                left_panel.panel_id(),
-                "Left panel should be visible in left dock"
-            );
-            assert!(
-                workspace.right_dock().read(cx).is_open(),
-                "Right dock should be open"
-            );
-            assert_eq!(
-                workspace
-                    .right_dock()
-                    .read(cx)
-                    .visible_panel()
-                    .unwrap()
-                    .panel_id(),
-                right_panel.panel_id(),
-                "Right panel should be visible in right dock"
-            );
-            assert!(
-                !workspace.bottom_dock().read(cx).is_open(),
-                "Bottom dock should be closed"
-            );
-
-            (left_panel, right_panel)
-        });
-
-        // Focus the left panel and move it to the next position (bottom dock)
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_panel_focus::<TestPanel>(window, cx); // Focus left panel
-            assert!(
-                left_panel.read(cx).focus_handle(cx).is_focused(window),
-                "Left panel should be focused"
-            );
-        });
-
-        cx.dispatch_action(MoveFocusedPanelToNextPosition);
-
-        // Verify the left panel has moved to the bottom dock, and the bottom dock is now open
-        workspace.update(cx, |workspace, cx| {
-            assert!(
-                !workspace.left_dock().read(cx).is_open(),
-                "Left dock should be closed"
-            );
-            assert!(
-                workspace.bottom_dock().read(cx).is_open(),
-                "Bottom dock should now be open"
-            );
-            assert_eq!(
-                left_panel.read(cx).position,
-                DockPosition::Bottom,
-                "Left panel should now be in the bottom dock"
-            );
-            assert_eq!(
-                workspace
-                    .bottom_dock()
-                    .read(cx)
-                    .visible_panel()
-                    .unwrap()
-                    .panel_id(),
-                left_panel.panel_id(),
-                "Left panel should be the visible panel in the bottom dock"
-            );
-        });
-
-        // Toggle all docks off
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_all_docks(&ToggleAllDocks, window, cx);
-            assert!(
-                !workspace.left_dock().read(cx).is_open(),
-                "Left dock should be closed"
-            );
-            assert!(
-                !workspace.right_dock().read(cx).is_open(),
-                "Right dock should be closed"
-            );
-            assert!(
-                !workspace.bottom_dock().read(cx).is_open(),
-                "Bottom dock should be closed"
-            );
-        });
-
-        // Toggle all docks back on and verify positions are restored
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_all_docks(&ToggleAllDocks, window, cx);
-            assert!(
-                !workspace.left_dock().read(cx).is_open(),
-                "Left dock should remain closed"
-            );
-            assert!(
-                workspace.right_dock().read(cx).is_open(),
-                "Right dock should remain open"
-            );
-            assert!(
-                workspace.bottom_dock().read(cx).is_open(),
-                "Bottom dock should remain open"
-            );
-            assert_eq!(
-                left_panel.read(cx).position,
-                DockPosition::Bottom,
-                "Left panel should remain in the bottom dock"
-            );
-            assert_eq!(
-                right_panel.read(cx).position,
-                DockPosition::Right,
-                "Right panel should remain in the right dock"
-            );
-            assert_eq!(
-                workspace
-                    .bottom_dock()
-                    .read(cx)
-                    .visible_panel()
-                    .unwrap()
-                    .panel_id(),
-                left_panel.panel_id(),
-                "Left panel should be the visible panel in the right dock"
-            );
-        });
-    }
-
-    #[gpui::test]
     async fn test_join_pane_into_next(cx: &mut gpui::TestAppContext) {
         init_test(cx);
 
@@ -15420,16 +14667,16 @@ mod tests {
             cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
 
         workspace.update_in(cx, |workspace, window, cx| {
-            let bottom_panel = cx.new(|cx| TestPanel::new_flexible(DockPosition::Bottom, 100, cx));
+            let left_panel = cx.new(|cx| TestPanel::new(DockPosition::Left, 100, cx));
             let right_panel = cx.new(|cx| TestPanel::new_flexible(DockPosition::Right, 100, cx));
-            workspace.add_panel(bottom_panel.clone(), window, cx);
+            workspace.add_panel(left_panel.clone(), window, cx);
             workspace.add_panel(right_panel.clone(), window, cx);
 
             let max_size = px(200.);
-            workspace.bottom_dock().update(cx, |dock, cx| {
+            workspace.left_dock().update(cx, |dock, cx| {
                 dock.clamp_panel_size(max_size, window, cx);
                 assert_eq!(
-                    dock.stored_panel_size_state(&bottom_panel)
+                    dock.stored_panel_size_state(&left_panel)
                         .and_then(|state| state.size),
                     Some(max_size - dock::RESIZE_HANDLE_SIZE)
                 );
@@ -15644,15 +14891,8 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_reset_all_panel_sizes_in_dock(cx: &mut gpui::TestAppContext) {
+    async fn test_reset_open_dock_sizes(cx: &mut gpui::TestAppContext) {
         init_test(cx);
-        cx.update_global(|store: &mut SettingsStore, cx| {
-            store.update_user_settings(cx, |settings| {
-                settings.workspace.resize_all_panels_in_dock =
-                    Some(vec![settings::DockPosition::Left]);
-            });
-        });
-
         let fs = FakeFs::new(cx.executor());
         let project = Project::test(fs, [], cx).await;
         let (multi_workspace, cx) =
@@ -15660,233 +14900,36 @@ mod tests {
         let workspace =
             multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
 
-        let (first_panel, second_panel) = workspace.update_in(cx, |workspace, window, cx| {
-            let first_panel = cx.new(|cx| {
-                let mut panel = TestPanel::new(DockPosition::Left, 100, cx);
-                panel.default_size = px(350.);
-                panel
+        let panel = workspace.update_in(cx, |workspace, window, cx| {
+            let panel = cx.new(|cx| TestPanel {
+                default_size: px(350.),
+                ..TestPanel::new(DockPosition::Left, 100, cx)
             });
-            let second_panel = cx.new(|cx| {
-                let mut panel = TestPanel::new(DockPosition::Left, 200, cx);
-                panel.default_size = px(500.);
-                panel
-            });
-            workspace.add_panel(first_panel.clone(), window, cx);
-            workspace.add_panel(second_panel.clone(), window, cx);
-            workspace.left_dock().update(cx, |dock, cx| {
-                dock.activate_panel(0, window, cx);
-                dock.set_open(true, window, cx);
-            });
-            workspace.resize_left_dock(px(400.), window, cx);
-            (first_panel, second_panel)
+            workspace.add_panel(panel.clone(), window, cx);
+            workspace.open_panel::<TestPanel>(window, cx);
+            panel
         });
 
-        cx.dispatch_action(ResetOpenDocksSize);
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            let dock = workspace.left_dock().read(cx);
-            let first_panel_size = dock.stored_panel_size(&first_panel, window, cx);
-            let second_panel_size = dock.stored_panel_size(&second_panel, window, cx);
-
-            assert_eq!(first_panel_size, Some(px(350.)));
-            assert_eq!(second_panel_size, Some(px(350.)));
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.left_dock().update(cx, |dock, cx| {
-                dock.activate_panel(1, window, cx);
+        let resize_and_reset = |cx: &mut VisualTestContext| {
+            let dock_size = |workspace: &Workspace, window: &Window, cx: &App| {
+                workspace.dock_size(workspace.left_dock().read(cx), window, cx)
+            };
+            workspace.update_in(cx, |workspace, window, cx| {
+                workspace.resize_left_dock(px(400.), window, cx);
+                assert_eq!(
+                    dock_size(workspace, window, cx).map(|size| size.round()),
+                    Some(px(400.))
+                );
             });
-            workspace.resize_left_dock(px(450.), window, cx);
-        });
-        cx.dispatch_action(ResetOpenDocksSize);
+            cx.dispatch_action(ResetOpenDocksSize);
+            workspace.update_in(cx, |workspace, window, cx| dock_size(workspace, window, cx))
+        };
 
-        workspace.update_in(cx, |workspace, window, cx| {
-            let dock = workspace.left_dock().read(cx);
-            let first_panel_size = dock.stored_panel_size(&first_panel, window, cx);
-            let second_panel_size = dock.stored_panel_size(&second_panel, window, cx);
+        assert_eq!(resize_and_reset(cx), Some(px(350.)));
 
-            assert_eq!(first_panel_size, Some(px(500.)));
-            assert_eq!(second_panel_size, Some(px(500.)));
-        });
-
-        first_panel.update(cx, |panel, _| panel.flexible = true);
-        second_panel.update(cx, |panel, _| panel.flexible = true);
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.resize_left_dock(px(350.), window, cx);
-            workspace.left_dock().update(cx, |dock, cx| {
-                dock.reset_panel_sizes(window, cx);
-            });
-            let dock = workspace.left_dock().read(cx);
-            let first_panel_flex = dock
-                .stored_panel_size_state(&first_panel)
-                .and_then(|state| state.flex);
-            let second_panel_flex = dock
-                .stored_panel_size_state(&second_panel)
-                .and_then(|state| state.flex);
-
-            assert_eq!(
-                workspace.dock_size(&dock, window, cx),
-                Some(workspace.bounds.size.width / 2.)
-            );
-            assert!(first_panel_flex.is_none());
-            assert!(second_panel_flex.is_none());
-        });
-
-        cx.update_global(|store: &mut SettingsStore, cx| {
-            store.update_user_settings(cx, |settings| {
-                settings.workspace.resize_all_panels_in_dock = Some(Vec::new());
-            });
-        });
-        workspace.update_in(cx, |workspace, window, cx| {
-            first_panel.update(cx, |panel, _| panel.flexible = false);
-            second_panel.update(cx, |panel, _| panel.flexible = false);
-            workspace.left_dock().update(cx, |dock, cx| {
-                dock.activate_panel(0, window, cx);
-            });
-            workspace.resize_left_dock(px(400.), window, cx);
-            workspace.left_dock().update(cx, |dock, cx| {
-                dock.reset_panel_sizes(window, cx);
-            });
-
-            let dock = workspace.left_dock().read(cx);
-            let first_panel_size = dock.stored_panel_size(&first_panel, window, cx);
-            let second_panel_size = dock.stored_panel_size(&second_panel, window, cx);
-
-            assert_eq!(first_panel_size, Some(px(350.)));
-            assert_eq!(second_panel_size, Some(px(500.)));
-        });
-    }
-
-    #[gpui::test]
-    async fn test_reset_panel_mixed_modes(cx: &mut gpui::TestAppContext) {
-        init_test(cx);
-        cx.update_global(|store: &mut SettingsStore, cx| {
-            store.update_user_settings(cx, |settings| {
-                settings.workspace.resize_all_panels_in_dock =
-                    Some(vec![settings::DockPosition::Left]);
-            });
-        });
-
-        let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, [], cx).await;
-        let (multi_workspace, cx) =
-            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
-        let workspace =
-            multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
-
-        // Create 4 panels, 2 with fixed width and another 2 with flexible width
-        // so that we can later confirm that updating a flexible width panel
-        // only affects other flexible panels, and the same with fixed width
-        // panels.
-        let (fixed_panel_a, fixed_panel_b, flexible_panel_a, flexible_panel_b) = workspace
-            .update_in(cx, |workspace, window, cx| {
-                let fixed_panel_a = cx.new(|cx| {
-                    let mut panel = TestPanel::new(DockPosition::Left, 100, cx);
-                    panel.default_size = px(350.);
-                    panel
-                });
-
-                let fixed_panel_b = cx.new(|cx| {
-                    let mut panel = TestPanel::new(DockPosition::Left, 200, cx);
-                    panel.default_size = px(375.);
-                    panel
-                });
-
-                let flexible_panel_a =
-                    cx.new(|cx| TestPanel::new_flexible(DockPosition::Left, 300, cx));
-
-                let flexible_panel_b =
-                    cx.new(|cx| TestPanel::new_flexible(DockPosition::Left, 400, cx));
-
-                workspace.add_panel(fixed_panel_a.clone(), window, cx);
-                workspace.add_panel(fixed_panel_b.clone(), window, cx);
-                workspace.add_panel(flexible_panel_a.clone(), window, cx);
-                workspace.add_panel(flexible_panel_b.clone(), window, cx);
-
-                (
-                    fixed_panel_a,
-                    fixed_panel_b,
-                    flexible_panel_a,
-                    flexible_panel_b,
-                )
-            });
-
-        // We'll start by activating one of the flexible panels and ensuring
-        // that resizing the dock will sync the state between the flexible
-        // panels.
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.left_dock().update(cx, |dock, cx| {
-                dock.activate_panel(2, window, cx);
-                dock.set_open(true, window, cx);
-            });
-
-            workspace.resize_left_dock(px(450.0), window, cx);
-
-            let dock = workspace.left_dock().read(cx);
-            let fixed_panel_a_size = dock.stored_panel_size(&fixed_panel_a, window, cx);
-            let fixed_panel_b_size = dock.stored_panel_size(&fixed_panel_b, window, cx);
-            let flexible_panel_a_flex = dock
-                .stored_panel_size_state(&flexible_panel_a)
-                .and_then(|state| state.flex);
-            let flexible_panel_b_flex = dock
-                .stored_panel_size_state(&flexible_panel_b)
-                .and_then(|state| state.flex);
-
-            assert_eq!(fixed_panel_a_size, Some(px(350.)));
-            assert_eq!(fixed_panel_b_size, Some(px(375.)));
-            assert!(flexible_panel_a_flex.is_some());
-            assert_eq!(flexible_panel_a_flex, flexible_panel_b_flex);
-        });
-
-        // Resetting the active panel's size should continue syncing the state
-        // between flexible width panels but not affect fixed width panels.
-        cx.dispatch_action(ResetOpenDocksSize);
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            let dock = workspace.left_dock().read(cx);
-            let fixed_panel_a_size = dock.stored_panel_size(&fixed_panel_a, window, cx);
-            let fixed_panel_b_size = dock.stored_panel_size(&fixed_panel_b, window, cx);
-            let flexible_panel_a_flex = dock
-                .stored_panel_size_state(&flexible_panel_a)
-                .and_then(|state| state.flex);
-            let flexible_panel_b_flex = dock
-                .stored_panel_size_state(&flexible_panel_b)
-                .and_then(|state| state.flex);
-
-            assert_eq!(fixed_panel_a_size, Some(px(350.)));
-            assert_eq!(fixed_panel_b_size, Some(px(375.)));
-            assert_eq!(flexible_panel_a_flex, None);
-            assert_eq!(flexible_panel_b_flex, None);
-        });
-
-        // Lastly, activate a fixed width panel and ensure that resetting its
-        // size will affect all other fixed width panels.
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.left_dock().update(cx, |dock, cx| {
-                dock.activate_panel(0, window, cx);
-            });
-
-            workspace.resize_left_dock(px(450.), window, cx);
-        });
-
-        cx.dispatch_action(ResetOpenDocksSize);
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            let dock = workspace.left_dock().read(cx);
-            let fixed_panel_a_size = dock.stored_panel_size(&fixed_panel_a, window, cx);
-            let fixed_panel_b_size = dock.stored_panel_size(&fixed_panel_b, window, cx);
-            let flexible_panel_a_flex = dock
-                .stored_panel_size_state(&flexible_panel_a)
-                .and_then(|state| state.flex);
-            let flexible_panel_b_flex = dock
-                .stored_panel_size_state(&flexible_panel_b)
-                .and_then(|state| state.flex);
-
-            assert_eq!(fixed_panel_a_size, Some(px(350.)));
-            assert_eq!(fixed_panel_b_size, Some(px(350.)));
-            assert_eq!(flexible_panel_a_flex, None);
-            assert_eq!(flexible_panel_b_flex, None);
-        });
+        panel.update(cx, |panel, _| panel.flexible = true);
+        let half_width = workspace.read_with(cx, |workspace, _| workspace.bounds.size.width / 2.);
+        assert_eq!(resize_and_reset(cx), Some(half_width));
     }
 
     #[gpui::test]
@@ -16040,9 +15083,7 @@ mod tests {
                 .dock_size(&right_dock, window, cx)
                 .expect("right dock should still have an active panel");
 
-            let left_flex = workspace
-                .default_dock_flex(DockPosition::Left)
-                .expect("left dock should have a default flex");
+            let left_flex = DEFAULT_PANEL_FLEX;
             let center_column_count = workspace.center.full_height_column_count() as f32;
 
             let total_flex = left_flex + center_column_count + right_flex;
@@ -16321,90 +15362,10 @@ mod tests {
             (panel_1, panel_2)
         });
 
-        // Move panel_1 to the right
-        panel_1.update_in(cx, |panel_1, window, cx| {
-            panel_1.set_position(DockPosition::Right, window, cx)
-        });
-
         workspace.update_in(cx, |workspace, window, cx| {
-            // Since panel_1 was visible on the left, it should now be visible now that it's been moved to the right.
-            // Since it was the only panel on the left, the left dock should now be closed.
+            workspace.toggle_dock(DockPosition::Left, window, cx);
             assert!(!workspace.left_dock().read(cx).is_open());
-            assert!(workspace.left_dock().read(cx).visible_panel().is_none());
-            let right_dock = workspace.right_dock();
-            assert_eq!(
-                right_dock.read(cx).visible_panel().unwrap().panel_id(),
-                panel_1.panel_id()
-            );
-            assert_eq!(
-                right_dock
-                    .read(cx)
-                    .active_panel_size()
-                    .unwrap()
-                    .size
-                    .unwrap(),
-                px(1337.)
-            );
-
-            // Now we move panel_2 to the left
-            panel_2.set_position(DockPosition::Left, window, cx);
-        });
-
-        workspace.update(cx, |workspace, cx| {
-            // Since panel_2 was not visible on the right, we don't open the left dock.
-            assert!(!workspace.left_dock().read(cx).is_open());
-            // And the right dock is unaffected in its displaying of panel_1
             assert!(workspace.right_dock().read(cx).is_open());
-            assert_eq!(
-                workspace
-                    .right_dock()
-                    .read(cx)
-                    .visible_panel()
-                    .unwrap()
-                    .panel_id(),
-                panel_1.panel_id(),
-            );
-        });
-
-        // Move panel_1 back to the left
-        panel_1.update_in(cx, |panel_1, window, cx| {
-            panel_1.set_position(DockPosition::Left, window, cx)
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            // Since panel_1 was visible on the right, we open the left dock and make panel_1 active.
-            let left_dock = workspace.left_dock();
-            assert!(left_dock.read(cx).is_open());
-            assert_eq!(
-                left_dock.read(cx).visible_panel().unwrap().panel_id(),
-                panel_1.panel_id()
-            );
-            assert_eq!(
-                workspace.dock_size(&left_dock.read(cx), window, cx),
-                Some(px(1337.))
-            );
-            // And the right dock should be closed as it no longer has any panels.
-            assert!(!workspace.right_dock().read(cx).is_open());
-
-            // Now we move panel_1 to the bottom
-            panel_1.set_position(DockPosition::Bottom, window, cx);
-        });
-
-        workspace.update_in(cx, |workspace, window, cx| {
-            // Since panel_1 was visible on the left, we close the left dock.
-            assert!(!workspace.left_dock().read(cx).is_open());
-            // The bottom dock is sized based on the panel's default size,
-            // since the panel orientation changed from vertical to horizontal.
-            let bottom_dock = workspace.bottom_dock();
-            assert_eq!(
-                workspace.dock_size(&bottom_dock.read(cx), window, cx),
-                Some(px(300.))
-            );
-            // Close bottom dock and move panel_1 back to the left.
-            bottom_dock.update(cx, |bottom_dock, cx| {
-                bottom_dock.set_open(false, window, cx)
-            });
-            panel_1.set_position(DockPosition::Left, window, cx);
         });
 
         // Emit activated event on panel 1
@@ -16421,11 +15382,12 @@ mod tests {
             assert!(panel_1.focus_handle(cx).is_focused(window));
         });
 
-        // Emit closed event on panel 2, which is not active
+        // Emit closed event on panel 2, which is in the other dock
         panel_2.update(cx, |_, cx| cx.emit(PanelEvent::Close));
 
-        // Wo don't close the left dock, because panel_2 wasn't the active panel
+        // We only close the right dock, because panel_1 is unaffected
         workspace.update(cx, |workspace, cx| {
+            assert!(!workspace.right_dock().read(cx).is_open());
             let left_dock = workspace.left_dock();
             assert!(left_dock.read(cx).is_open());
             assert_eq!(
@@ -16439,16 +15401,6 @@ mod tests {
         workspace.read_with(cx, |workspace, _| {
             assert_eq!(workspace.zoomed, Some(panel_1.to_any().downgrade()));
             assert_eq!(workspace.zoomed_position, Some(DockPosition::Left));
-        });
-
-        // Move panel to another dock while it is zoomed
-        panel_1.update_in(cx, |panel, window, cx| {
-            panel.set_position(DockPosition::Right, window, cx)
-        });
-        workspace.read_with(cx, |workspace, _| {
-            assert_eq!(workspace.zoomed, Some(panel_1.to_any().downgrade()));
-
-            assert_eq!(workspace.zoomed_position, Some(DockPosition::Right));
         });
 
         // This is a helper for getting a:
@@ -16474,7 +15426,7 @@ mod tests {
         focus_other_view(cx);
         workspace.read_with(cx, |workspace, _| {
             assert_eq!(workspace.zoomed, Some(panel_1.to_any().downgrade()));
-            assert_eq!(workspace.zoomed_position, Some(DockPosition::Right));
+            assert_eq!(workspace.zoomed_position, Some(DockPosition::Left));
         });
 
         // If focus is transferred elsewhere in the workspace, the panel is no longer zoomed.
@@ -16495,10 +15447,10 @@ mod tests {
         });
 
         // When the panel is activated, it is zoomed again.
-        cx.dispatch_action(ToggleRightDock);
+        cx.dispatch_action(ToggleLeftDock);
         workspace.read_with(cx, |workspace, _| {
             assert_eq!(workspace.zoomed, Some(panel_1.to_any().downgrade()));
-            assert_eq!(workspace.zoomed_position, Some(DockPosition::Right));
+            assert_eq!(workspace.zoomed_position, Some(DockPosition::Left));
         });
 
         // Emitting a ZoomOut event unzooms the panel.
@@ -16513,8 +15465,86 @@ mod tests {
 
         // Now the left dock is closed, because panel_1 was the active panel
         workspace.update(cx, |workspace, cx| {
-            let right_dock = workspace.right_dock();
-            assert!(!right_dock.read(cx).is_open());
+            assert!(!workspace.left_dock().read(cx).is_open());
+        });
+    }
+
+    #[gpui::test]
+    async fn test_always_open_panel_stays_open(cx: &mut gpui::TestAppContext) {
+        init_test(cx);
+        let fs = FakeFs::new(cx.executor());
+        let project = Project::test(fs, [], cx).await;
+        let (multi_workspace, cx) =
+            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
+        let workspace = multi_workspace.read_with(cx, |multi_workspace, _cx| {
+            multi_workspace.workspace().clone()
+        });
+
+        let panel = workspace.update_in(cx, |workspace, window, cx| {
+            workspace.right_dock().update(cx, |dock, cx| {
+                dock.restore_serialized_state(
+                    DockData {
+                        visible: false,
+                        active_panel: None,
+                        zoom: false,
+                    },
+                    window,
+                    cx,
+                );
+            });
+            let panel = cx.new(|cx| TestPanel {
+                always_open: true,
+                ..TestPanel::new(DockPosition::Right, 100, cx)
+            });
+            workspace.add_panel(panel.clone(), window, cx);
+            panel
+        });
+        let assert_open = |cx: &mut VisualTestContext, reason: &str| {
+            workspace.read_with(cx, |workspace, cx| {
+                let dock = workspace.right_dock().read(cx);
+                assert_eq!(
+                    dock.visible_panel().map(|panel| panel.panel_id()),
+                    Some(panel.entity_id()),
+                    "{reason}"
+                );
+            });
+        };
+        assert_open(cx, "adding the panel should open its dock");
+
+        workspace.update_in(cx, |workspace, window, cx| {
+            workspace.focus_panel::<TestPanel>(window, cx);
+        });
+        cx.dispatch_action(CloseActiveDock);
+        assert_open(cx, "closing the active dock");
+
+        panel.update(cx, |_, cx| cx.emit(PanelEvent::Close));
+        assert_open(cx, "the panel asking to be closed");
+
+        workspace.update_in(cx, |workspace, window, cx| {
+            workspace.close_panel::<TestPanel>(window, cx);
+        });
+        assert_open(cx, "closing the panel");
+
+        workspace.update_in(cx, |workspace, window, cx| {
+            let closed = DockData {
+                visible: false,
+                active_panel: None,
+                zoom: false,
+            };
+            workspace.set_dock_structure(
+                DockStructure {
+                    left: closed.clone(),
+                    right: closed,
+                },
+                window,
+                cx,
+            );
+        });
+        assert_open(cx, "restoring a layout in which the dock was closed");
+
+        workspace.update_in(cx, |workspace, window, cx| {
+            workspace.remove_panel(&panel, window, cx);
+            assert!(!workspace.right_dock().read(cx).is_open());
         });
     }
 
@@ -16534,8 +15564,8 @@ mod tests {
         // does not end up transitively activating the other when the dock is
         // re-opened.
         let (panel_a, panel_b) = workspace.update_in(cx, |workspace, window, cx| {
-            let panel_a = cx.new(|cx| TestPanel::new(DockPosition::Bottom, 0, cx));
-            let panel_b = cx.new(|cx| TestPanel::new(DockPosition::Bottom, 1, cx));
+            let panel_a = cx.new(|cx| TestPanel::new(DockPosition::Left, 0, cx));
+            let panel_b = cx.new(|cx| TestPanel::new(DockPosition::Left, 1, cx));
             workspace.add_panel(panel_a.clone(), window, cx);
             workspace.add_panel(panel_b.clone(), window, cx);
             (panel_a, panel_b)
@@ -16543,14 +15573,14 @@ mod tests {
 
         panel_a.update(cx, |_, cx| cx.emit(PanelEvent::Activate));
         workspace.read_with(cx, |workspace, cx| {
-            let dock = workspace.bottom_dock().read(cx);
+            let dock = workspace.left_dock().read(cx);
             assert!(dock.is_open(),);
             assert_eq!(dock.visible_panel().unwrap().panel_id(), panel_a.panel_id(),);
         });
 
         panel_a.update(cx, |_, cx| cx.emit(PanelEvent::Close));
         workspace.read_with(cx, |workspace, cx| {
-            let dock = workspace.bottom_dock().read(cx);
+            let dock = workspace.left_dock().read(cx);
             assert!(!dock.is_open(),);
             assert_eq!(dock.active_panel().unwrap().panel_id(), panel_a.panel_id(),);
         });
@@ -16565,7 +15595,7 @@ mod tests {
 
         panel_b.update(cx, |_, cx| cx.emit(PanelEvent::Activate));
         workspace.update_in(cx, |workspace, window, cx| {
-            let dock = workspace.bottom_dock().read(cx);
+            let dock = workspace.left_dock().read(cx);
             assert!(dock.is_open());
             assert!(panel_b.read(cx).active);
             assert!(panel_b.focus_handle(cx).is_focused(window));
@@ -17420,70 +16450,6 @@ mod tests {
             );
             assert!(dirty_regular_buffer.read(cx).is_dirty);
             assert!(dirty_regular_buffer_2.read(cx).is_dirty);
-        });
-    }
-
-    #[gpui::test]
-    async fn test_move_focused_panel_to_next_position(cx: &mut gpui::TestAppContext) {
-        init_test(cx);
-        let fs = FakeFs::new(cx.executor());
-        let project = Project::test(fs, [], cx).await;
-        let (multi_workspace, cx) =
-            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
-        let workspace = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
-
-        // Add a new panel to the right dock, opening the dock and setting the
-        // focus to the new panel.
-        let panel = workspace.update_in(cx, |workspace, window, cx| {
-            let panel = cx.new(|cx| TestPanel::new(DockPosition::Right, 100, cx));
-            workspace.add_panel(panel.clone(), window, cx);
-
-            workspace
-                .right_dock()
-                .update(cx, |right_dock, cx| right_dock.set_open(true, window, cx));
-
-            workspace.toggle_panel_focus::<TestPanel>(window, cx);
-
-            panel
-        });
-
-        // Dispatch the `MoveFocusedPanelToNextPosition` action, moving the
-        // panel to the next valid position which, in this case, is the left
-        // dock.
-        cx.dispatch_action(MoveFocusedPanelToNextPosition);
-        workspace.update(cx, |workspace, cx| {
-            assert!(workspace.left_dock().read(cx).is_open());
-            assert_eq!(panel.read(cx).position, DockPosition::Left);
-        });
-
-        // Dispatch the `MoveFocusedPanelToNextPosition` action, moving the
-        // panel to the next valid position which, in this case, is the bottom
-        // dock.
-        cx.dispatch_action(MoveFocusedPanelToNextPosition);
-        workspace.update(cx, |workspace, cx| {
-            assert!(workspace.bottom_dock().read(cx).is_open());
-            assert_eq!(panel.read(cx).position, DockPosition::Bottom);
-        });
-
-        // Dispatch the `MoveFocusedPanelToNextPosition` action again, this time
-        // around moving the panel to its initial position, the right dock.
-        cx.dispatch_action(MoveFocusedPanelToNextPosition);
-        workspace.update(cx, |workspace, cx| {
-            assert!(workspace.right_dock().read(cx).is_open());
-            assert_eq!(panel.read(cx).position, DockPosition::Right);
-        });
-
-        // Remove focus from the panel, ensuring that, if the panel is not
-        // focused, the `MoveFocusedPanelToNextPosition` action does not update
-        // the panel's position, so the panel is still in the right dock.
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_panel_focus::<TestPanel>(window, cx);
-        });
-
-        cx.dispatch_action(MoveFocusedPanelToNextPosition);
-        workspace.update(cx, |workspace, cx| {
-            assert!(workspace.right_dock().read(cx).is_open());
-            assert_eq!(panel.read(cx).position, DockPosition::Right);
         });
     }
 
@@ -19945,7 +18911,7 @@ mod tests {
             cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.bottom_dock().update(cx, |dock, cx| {
+            workspace.left_dock().update(cx, |dock, cx| {
                 dock.restore_serialized_state(
                     DockData {
                         visible: true,
@@ -19959,7 +18925,7 @@ mod tests {
         });
 
         let first_panel = workspace.update_in(cx, |workspace, window, cx| {
-            let panel = cx.new(|cx| TestPanel::new(DockPosition::Bottom, 100, cx));
+            let panel = cx.new(|cx| TestPanel::new(DockPosition::Left, 100, cx));
             workspace.add_panel(panel.clone(), window, cx);
             panel
         });
@@ -19972,7 +18938,7 @@ mod tests {
             panel
         });
         workspace.read_with(cx, |workspace, cx| {
-            let dock = workspace.bottom_dock().read(cx);
+            let dock = workspace.left_dock().read(cx);
             assert!(dock.is_open());
             assert_eq!(
                 dock.active_panel().map(|panel| panel.panel_id()),
@@ -19986,7 +18952,7 @@ mod tests {
         workspace.read_with(cx, |workspace, cx| {
             assert_eq!(
                 workspace
-                    .bottom_dock()
+                    .left_dock()
                     .read(cx)
                     .active_panel()
                     .map(|panel| panel.panel_id()),
@@ -19995,11 +18961,11 @@ mod tests {
         });
 
         workspace.update_in(cx, |workspace, window, cx| {
-            let panel = cx.new(|cx| TestPanel::new(DockPosition::Bottom, 300, cx));
+            let panel = cx.new(|cx| TestPanel::new(DockPosition::Left, 300, cx));
             workspace.add_panel(panel, window, cx);
         });
         workspace.read_with(cx, |workspace, cx| {
-            let dock = workspace.bottom_dock().read(cx);
+            let dock = workspace.left_dock().read(cx);
             assert!(dock.is_open());
             assert_eq!(
                 dock.active_panel().map(|panel| panel.panel_id()),
@@ -20017,7 +18983,7 @@ mod tests {
             cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.bottom_dock().update(cx, |dock, cx| {
+            workspace.left_dock().update(cx, |dock, cx| {
                 dock.restore_serialized_state(
                     DockData {
                         visible: true,
@@ -20030,12 +18996,12 @@ mod tests {
             });
         });
         workspace.read_with(cx, |workspace, cx| {
-            assert!(workspace.bottom_dock().read(cx).is_open());
+            assert!(workspace.left_dock().read(cx).is_open());
         });
 
         workspace.update_in(cx, |workspace, window, cx| {
             workspace
-                .bottom_dock()
+                .left_dock()
                 .update(cx, |dock, cx| dock.set_open(false, window, cx));
         });
 
@@ -20048,7 +19014,7 @@ mod tests {
         });
 
         workspace.read_with(cx, |workspace, cx| {
-            assert!(!workspace.bottom_dock().read(cx).is_open());
+            assert!(!workspace.left_dock().read(cx).is_open());
         });
     }
 
@@ -20063,7 +19029,7 @@ mod tests {
             cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.bottom_dock().update(cx, |dock, cx| {
+            workspace.left_dock().update(cx, |dock, cx| {
                 dock.restore_serialized_state(
                     DockData {
                         visible: true,
@@ -20090,7 +19056,7 @@ mod tests {
         workspace.read_with(cx, |workspace, cx| {
             assert_eq!(
                 workspace
-                    .bottom_dock()
+                    .left_dock()
                     .read(cx)
                     .active_panel()
                     .map(|panel| panel.panel_id()),
@@ -20115,7 +19081,7 @@ mod tests {
         });
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.bottom_dock().update(cx, |dock, cx| {
+            workspace.left_dock().update(cx, |dock, cx| {
                 dock.restore_serialized_state(
                     DockData {
                         visible: true,
@@ -20128,7 +19094,7 @@ mod tests {
             });
         });
         workspace.read_with(cx, |workspace, cx| {
-            let dock = workspace.bottom_dock().read(cx);
+            let dock = workspace.left_dock().read(cx);
             assert!(
                 !dock.is_open(),
                 "dock must not open for a panel that can no longer register",
@@ -20144,7 +19110,7 @@ mod tests {
         });
         workspace.read_with(cx, |workspace, cx| {
             assert!(
-                !workspace.bottom_dock().read(cx).is_open(),
+                !workspace.left_dock().read(cx).is_open(),
                 "stale dock state must not replay when the panel registers much later",
             );
         });
@@ -20161,14 +19127,14 @@ mod tests {
             cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
 
         let first_panel = workspace.update_in(cx, |workspace, window, cx| {
-            let panel = cx.new(|cx| TestPanel::new(DockPosition::Bottom, 100, cx));
+            let panel = cx.new(|cx| TestPanel::new(DockPosition::Left, 100, cx));
             workspace.add_panel(panel.clone(), window, cx);
             workspace.toggle_panel_focus::<TestPanel>(window, cx);
             panel
         });
 
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.bottom_dock().update(cx, |dock, cx| {
+            workspace.left_dock().update(cx, |dock, cx| {
                 dock.restore_serialized_state(
                     DockData {
                         visible: true,
@@ -20196,7 +19162,7 @@ mod tests {
             panel
         });
         workspace.read_with(cx, |workspace, cx| {
-            let dock = workspace.bottom_dock().read(cx);
+            let dock = workspace.left_dock().read(cx);
             assert!(dock.is_open());
             assert_eq!(
                 dock.active_panel().map(|panel| panel.panel_id()),
@@ -20228,7 +19194,7 @@ mod tests {
                 zoomed: false,
             });
             workspace.add_panel(sibling_panel.clone(), window, cx);
-            let zoomed_panel = cx.new(|cx| TestPanel::new(DockPosition::Bottom, 100, cx));
+            let zoomed_panel = cx.new(|cx| TestPanel::new(DockPosition::Left, 100, cx));
             workspace.add_panel(zoomed_panel.clone(), window, cx);
             workspace.toggle_panel_focus::<TestPanel>(window, cx);
             (zoomed_panel, sibling_panel)
@@ -20236,7 +19202,7 @@ mod tests {
         zoomed_panel.update(cx, |_, cx| cx.emit(PanelEvent::ZoomIn));
         cx.run_until_parked();
         workspace.read_with(cx, |workspace, _| {
-            assert_eq!(workspace.zoomed_position, Some(DockPosition::Bottom));
+            assert_eq!(workspace.zoomed_position, Some(DockPosition::Left));
         });
 
         let sibling_button = cx
@@ -20245,7 +19211,7 @@ mod tests {
         cx.simulate_click(sibling_button.center(), Modifiers::none());
         cx.run_until_parked();
         workspace.update_in(cx, |workspace, window, cx| {
-            let dock = workspace.bottom_dock().read(cx);
+            let dock = workspace.left_dock().read(cx);
             assert!(dock.is_open());
             assert_eq!(
                 dock.active_panel().map(|panel| panel.panel_id()),
@@ -20262,7 +19228,7 @@ mod tests {
         sibling_panel.update(cx, |_, cx| cx.emit(PanelEvent::ZoomIn));
         cx.run_until_parked();
         workspace.read_with(cx, |workspace, _| {
-            assert_eq!(workspace.zoomed_position, Some(DockPosition::Bottom));
+            assert_eq!(workspace.zoomed_position, Some(DockPosition::Left));
         });
 
         let close_button = cx
@@ -20271,7 +19237,7 @@ mod tests {
         cx.simulate_click(close_button.center(), Modifiers::none());
         cx.run_until_parked();
         workspace.read_with(cx, |workspace, cx| {
-            assert!(!workspace.bottom_dock().read(cx).is_open());
+            assert!(!workspace.left_dock().read(cx).is_open());
             assert_eq!(workspace.zoomed_position, None);
         });
     }
@@ -20309,14 +19275,8 @@ mod tests {
         }
 
         fn position(&self, _: &Window, _: &App) -> DockPosition {
-            DockPosition::Bottom
+            DockPosition::Left
         }
-
-        fn position_is_valid(&self, _: DockPosition) -> bool {
-            true
-        }
-
-        fn set_position(&mut self, _: DockPosition, _: &mut Window, _: &mut Context<Self>) {}
 
         fn default_size(&self, _: &Window, _: &App) -> Pixels {
             px(300.)

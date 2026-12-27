@@ -1,5 +1,5 @@
 use crate::{
-    CycleModeSelector, ManageProfiles, ToggleProfileSelector, ui::documentation_aside_side,
+    CycleModeSelector, ManageProfiles, ToggleProfileSelector, ui::DOCUMENTATION_ASIDE_SIDE,
 };
 use agent_settings::{
     AgentProfile, AgentProfileId, AgentSettings, AvailableProfiles, builtin_profiles,
@@ -706,10 +706,8 @@ impl PickerDelegate for ProfilePickerDelegate {
             return None;
         }
 
-        let side = documentation_aside_side(cx);
-
         Some(DocumentationAside {
-            side,
+            side: DOCUMENTATION_ASIDE_SIDE,
             render: Rc::new(move |cx| {
                 v_flex()
                     .gap_1p5()

@@ -114,7 +114,7 @@
   {
     "context": "Workspace",
     "bindings": {
-      "cmd-shift-f12": "workspace::ToggleAllDocks",
+      "cmd-shift-f12": "workspace::ToggleLeftDock",
       "cmd-shift-r": ["pane::DeploySearch", { "replace_enabled": true }],
       "cmd-e": "file_finder::Toggle",
       "cmd-shift-o": "file_finder::Toggle",
@@ -132,12 +132,12 @@
     "context": "Pane", // this is to override the default Pane mappings to switch tabs
     "bindings": {
       "cmd-1": "project_panel::ToggleFocus",
-      "cmd-2": null, // Bookmarks (left dock)
-      "cmd-3": null, // Find Panel (bottom dock)
-      "cmd-4": null, // Run Panel (bottom dock)
+      "cmd-2": null, // Bookmarks
+      "cmd-3": null, // Find Panel
+      "cmd-4": null, // Run Panel
       "cmd-6": "diagnostics::Deploy",
-      "cmd-8": null, // Services (bottom dock)
-      "cmd-9": null, // Git History (bottom dock)
+      "cmd-8": null, // Services
+      "cmd-9": null, // Git History
     },
   },
   {
@@ -171,7 +171,6 @@
       "shift-pagedown": "terminal::ScrollPageDown",
     },
   },
-  { "context": "ProjectPanel", "bindings": { "cmd-1": "workspace::CloseActiveDock" } },
   { "context": "Diagnostics > Editor", "bindings": { "cmd-6": "pane::CloseActiveItem" } },
   {
     // `cmd-alt-l` is bound to `editor::Format` (jetbrains "Reformat Code") in

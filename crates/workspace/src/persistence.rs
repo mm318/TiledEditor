@@ -1044,6 +1044,11 @@ impl Domain for WorkspaceDb {
         sql!(
             DROP TABLE breakpoints;
         ),
+        sql!(
+            ALTER TABLE workspaces DROP COLUMN bottom_dock_visible;
+            ALTER TABLE workspaces DROP COLUMN bottom_dock_active_panel;
+            ALTER TABLE workspaces DROP COLUMN bottom_dock_zoom;
+        ),
     ];
 
     // Allow recovering from bad migration that was initially shipped to nightly
@@ -1137,9 +1142,6 @@ impl WorkspaceDb {
                     right_dock_visible,
                     right_dock_active_panel,
                     right_dock_zoom,
-                    bottom_dock_visible,
-                    bottom_dock_active_panel,
-                    bottom_dock_zoom,
                     window_id,
                     path_style
                 FROM workspaces
@@ -1243,9 +1245,6 @@ impl WorkspaceDb {
                     right_dock_visible,
                     right_dock_active_panel,
                     right_dock_zoom,
-                    bottom_dock_visible,
-                    bottom_dock_active_panel,
-                    bottom_dock_zoom,
                     window_id,
                     remote_connection_id,
                     path_style
@@ -1514,15 +1513,12 @@ impl WorkspaceDb {
                         right_dock_visible,
                         right_dock_active_panel,
                         right_dock_zoom,
-                        bottom_dock_visible,
-                        bottom_dock_active_panel,
-                        bottom_dock_zoom,
                         session_id,
                         window_id,
                         path_style,
                         timestamp
                     )
-                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, CURRENT_TIMESTAMP)
+                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, CURRENT_TIMESTAMP)
                     ON CONFLICT DO
                     UPDATE SET
                         paths = ?2,
@@ -1536,12 +1532,9 @@ impl WorkspaceDb {
                         right_dock_visible = ?10,
                         right_dock_active_panel = ?11,
                         right_dock_zoom = ?12,
-                        bottom_dock_visible = ?13,
-                        bottom_dock_active_panel = ?14,
-                        bottom_dock_zoom = ?15,
-                        session_id = ?16,
-                        window_id = ?17,
-                        path_style = ?18,
+                        session_id = ?13,
+                        window_id = ?14,
+                        path_style = ?15,
                         timestamp = CURRENT_TIMESTAMP
                 );
                 let mut prepared_query = conn.exec_bound(query)?;

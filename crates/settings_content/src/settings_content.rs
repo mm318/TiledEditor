@@ -700,26 +700,6 @@ impl strum::VariantNames for BaseKeymapContent {
 }
 
 #[derive(
-    Copy,
-    Clone,
-    Debug,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-    MergeFrom,
-    PartialEq,
-    Eq,
-    strum::VariantArray,
-    strum::VariantNames,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum DockPosition {
-    Left,
-    Bottom,
-    Right,
-}
-
-#[derive(
     Default,
     Copy,
     Clone,
@@ -986,25 +966,6 @@ pub enum HourFormat {
     #[default]
     Hour12,
     Hour24,
-}
-
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-    MergeFrom,
-    strum::VariantArray,
-    strum::VariantNames,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum DockSide {
-    Left,
-    Right,
 }
 
 #[derive(

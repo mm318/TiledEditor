@@ -4607,10 +4607,6 @@ impl Focusable for AgentPanel {
     }
 }
 
-fn agent_panel_dock_position(cx: &App) -> DockPosition {
-    AgentSettings::get_global(cx).dock.into()
-}
-
 pub enum AgentPanelEvent {
     ActiveViewChanged,
     ActiveViewFocused,
@@ -4641,36 +4637,16 @@ impl Panel for AgentPanel {
         }
     }
 
-    fn position(&self, _window: &Window, cx: &App) -> DockPosition {
-        agent_panel_dock_position(cx)
+    fn position(&self, _window: &Window, _cx: &App) -> DockPosition {
+        DockPosition::Left
     }
 
-    fn position_is_valid(&self, position: DockPosition) -> bool {
-        position != DockPosition::Bottom
+    fn default_size(&self, _window: &Window, cx: &App) -> Pixels {
+        AgentSettings::get_global(cx).default_width
     }
 
-    fn set_position(&mut self, position: DockPosition, _: &mut Window, cx: &mut Context<Self>) {
-        settings::update_settings_file(self.fs.clone(), cx, move |settings, _| {
-            settings
-                .agent
-                .get_or_insert_default()
-                .set_dock(position.into());
-        });
-    }
-
-    fn default_size(&self, window: &Window, cx: &App) -> Pixels {
-        let settings = AgentSettings::get_global(cx);
-        match self.position(window, cx) {
-            DockPosition::Left | DockPosition::Right => settings.default_width,
-            DockPosition::Bottom => settings.default_height,
-        }
-    }
-
-    fn min_size(&self, window: &Window, cx: &App) -> Option<Pixels> {
-        match self.position(window, cx) {
-            DockPosition::Left | DockPosition::Right => Some(MIN_PANEL_WIDTH),
-            DockPosition::Bottom => None,
-        }
+    fn min_size(&self, _window: &Window, _cx: &App) -> Option<Pixels> {
+        Some(MIN_PANEL_WIDTH)
     }
 
     fn supports_flexible_size(&self) -> bool {

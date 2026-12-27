@@ -3145,7 +3145,7 @@ mod tests {
             });
             let panel = cx.new(|cx| TestPanel {
                 pane: Some(pane),
-                ..TestPanel::new(DockPosition::Bottom, 100, cx)
+                ..TestPanel::new(DockPosition::Right, 100, cx)
             });
             workspace.add_panel(panel.clone(), window, cx);
             workspace.focus_panel::<TestPanel>(window, cx);
