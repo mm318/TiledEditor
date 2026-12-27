@@ -43,6 +43,11 @@ folders, add this binding to your keymap.
 ]
 ```
 
+### Git Worktrees
+
+The arrow on the right of a project folder in a Git repository opens a menu to switch
+to another [worktree](./git.md#git-worktrees), or to create one.
+
 ### Auto-reveal
 
 By default, switching to a file in the editor will automatically highlight it in the

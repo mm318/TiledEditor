@@ -13512,6 +13512,70 @@ async fn test_file_drag_state_clears_on_render_after_drag_stops(cx: &mut TestApp
 }
 
 #[gpui::test]
+async fn test_worktree_menu_beside_repository_folders(cx: &mut TestAppContext) {
+    init_test_with_editor(cx);
+    let fs = FakeFs::new(cx.executor());
+    fs.insert_tree(path!("/first"), json!({ ".git": {}, "a.txt": "" }))
+        .await;
+    fs.insert_tree(
+        path!("/second"),
+        json!({
+            ".git": {},
+            "a_file_with_a_name_that_is_much_wider_than_the_project_panel.txt": "",
+        }),
+    )
+    .await;
+    fs.insert_tree(path!("/third"), json!({ "a.txt": "" }))
+        .await;
+
+    let project = Project::test(
+        fs.clone(),
+        [
+            path!("/first").as_ref(),
+            path!("/second").as_ref(),
+            path!("/third").as_ref(),
+        ],
+        cx,
+    )
+    .await;
+    let (window, panel) = create_drag_test_panel(&project, cx);
+    let cx = &mut VisualTestContext::from_window(window, cx);
+    let active_repository = |cx: &mut VisualTestContext| {
+        project.read_with(cx, |project, cx| {
+            let repository = project
+                .active_repository(cx)
+                .expect("there is a repository");
+            repository.read(cx).work_directory_abs_path.clone()
+        })
+    };
+    let entries = visible_entries_as_strings(&panel, 0..10, cx);
+    let second_folder = find_project_entry(&panel, "second", cx).expect("folder exists");
+    assert_eq!(active_repository(cx).as_ref(), Path::new(path!("/first")));
+
+    // The last folder isn't a repository, so the last arrow is the one of the second folder.
+    let arrow = cx
+        .debug_bounds("ICON-ChevronDown")
+        .expect("the arrow is drawn");
+    panel.read_with(cx, |panel, _| {
+        let row = entry_row_bounds(panel, second_folder);
+        assert!(row.contains(&arrow.center()), "{arrow:?} in {row:?}");
+        assert!(
+            arrow.right() <= row.right() && arrow.left() > row.center().x,
+            "the arrow should be at the visible end of the row: {arrow:?} in {row:?}"
+        );
+    });
+
+    cx.simulate_click(arrow.center(), Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(active_repository(cx).as_ref(), Path::new(path!("/second")));
+    assert_eq!(
+        visible_entries_as_strings(&panel, 0..10, cx),
+        entries,
+        "opening the menu shouldn't collapse the folder"
+    );
+}
+
+#[gpui::test]
 async fn test_drop_external_files_on_folded_directory_components(cx: &mut TestAppContext) {
     init_test_with_editor(cx);
     cx.update(|cx| {

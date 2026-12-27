@@ -27,14 +27,9 @@ test-support = [
 ]
 
 [dependencies]
-fs.workspace = true
 platform_title_bar.workspace = true
 command_palette_hooks.workspace = true
-db.workspace = true
-
-git_ui_core.workspace = true
 gpui.workspace = true
-path.workspace = true
 project.workspace = true
 recent_projects.workspace = true
 remote.workspace = true
@@ -50,6 +45,8 @@ codecraft_actions.workspace = true
 arrayvec = "0.7.6"
 
 [dev-dependencies]
+db.workspace = true
+fs.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 project = { workspace = true, features = ["test-support"] }
 recent_projects = { workspace = true, features = ["test-support"] }

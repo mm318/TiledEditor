@@ -4,9 +4,6 @@ use settings::{RegisterSetting, Settings, SettingsContent, TitleBarVisibility};
 #[derive(Copy, Clone, Debug, RegisterSetting)]
 pub struct TitleBarSettings {
     pub show: TitleBarVisibility,
-    pub show_branch_status_icon: bool,
-    pub show_branch_name: bool,
-    pub show_worktree_name: bool,
     pub show_project_items: bool,
     pub show_user_menu: bool,
     pub show_menus: bool,
@@ -31,9 +28,6 @@ impl Settings for TitleBarSettings {
         let content = s.title_bar.clone().unwrap();
         TitleBarSettings {
             show: content.show.unwrap(),
-            show_branch_status_icon: content.show_branch_status_icon.unwrap(),
-            show_branch_name: content.show_branch_name.unwrap(),
-            show_worktree_name: content.show_worktree_name.unwrap(),
             show_project_items: content.show_project_items.unwrap(),
             show_user_menu: content.show_user_menu.unwrap(),
             show_menus: content.show_menus.unwrap(),

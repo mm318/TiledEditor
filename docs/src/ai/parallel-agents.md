@@ -83,9 +83,9 @@ A single project can contain multiple folders (a multi-root folder project). Age
 
 If two threads might edit the same files, start one in a new [Git worktree](../git.md#git-worktrees) to give it an isolated checkout.
 
-Worktrees are managed from the title bar. Click the worktree picker (to the right of the project name) to switch between existing worktrees or create a new one. New worktrees are created in a detached HEAD state, so you won't accidentally share a branch between worktrees.
+Worktrees are managed from the Project Panel. Click the arrow beside the name of the project folder to switch between existing worktrees or create a new one. New worktrees are created in a detached HEAD state, so you won't accidentally share a branch between worktrees.
 
-Once you're in a new worktree, ask the agent to create a branch, or run `git switch -c <branch>` in a terminal. The title bar shows the current branch.
+Once you're in a new worktree, ask the agent to create a branch, or run `git switch -c <branch>` in a terminal.
 
 To automate setup steps whenever a new worktree is created, use the [`create_worktree` hook](../git.md#worktree-setup). It runs automatically after CodeCraft creates a linked worktree, with `CODECRAFT_WORKTREE_ROOT` pointing at the new worktree and `CODECRAFT_MAIN_GIT_WORKTREE` pointing at the original repository.
 

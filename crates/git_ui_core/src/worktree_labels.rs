@@ -1,6 +1,10 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use gpui::{App, Entity, SharedString};
+use project::Project;
 use ui::prelude::*;
 use util::paths::PathStyle;
 use workspace::Workspace;
@@ -83,9 +87,27 @@ struct RootCheckout {
     is_delta_checkout: bool,
 }
 
+/// The name of the git worktree that a folder of a project is.
+pub fn worktree_name(
+    project: &Entity<Project>,
+    root_path: Arc<Path>,
+    cx: &App,
+) -> Option<SharedString> {
+    root_worktree_names_in_project(project, vec![root_path], cx)
+        .pop()?
+        .worktree_name
+}
+
 fn root_worktree_names(workspace: &Entity<Workspace>, cx: &App) -> Vec<RootWorktreeName> {
-    let root_paths = workspace.read(cx).root_paths(cx);
-    let project = workspace.read(cx).project().clone();
+    let workspace = workspace.read(cx);
+    root_worktree_names_in_project(workspace.project(), workspace.root_paths(cx), cx)
+}
+
+fn root_worktree_names_in_project(
+    project: &Entity<Project>,
+    root_paths: Vec<Arc<Path>>,
+    cx: &App,
+) -> Vec<RootWorktreeName> {
     let (path_style, repository_snapshots, worktree_paths, git_worktree_paths) = {
         let project = project.read(cx);
         let path_style = project.path_style(cx);

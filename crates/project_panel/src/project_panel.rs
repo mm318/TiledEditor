@@ -18,15 +18,16 @@ use editor::{
 use file_icons::FileIcons;
 use fs::TrashId;
 use git::status::GitSummary;
+use git_ui_core::{worktree_labels::worktree_name, worktree_picker::WorktreePicker};
 use gpui::{
-    Action, Anchor, AnyElement, App, AsyncWindowContext, Bounds,
+    Action, Anchor, AnyElement, App, AsyncWindowContext, AvailableSpace, Bounds,
     ClipboardEntry as GpuiClipboardEntry, ClipboardItem, Context, CursorStyle, DismissEvent, Div,
     DragMoveEvent, Entity, EventEmitter, ExternalDragPayload, ExternalPaths, FileDragPaths,
     FileDropEvent, FocusHandle, Focusable, FontWeight, Hsla, InteractiveElement, KeyContext,
     ListHorizontalSizingBehavior, ListSizingBehavior, Modifiers, ModifiersChangedEvent,
     MouseButton, MouseDownEvent, MouseExitEvent, ParentElement, PathPromptOptions, Pixels, Point,
     PromptLevel, Render, ScrollStrategy, Stateful, Styled, Subscription, Task,
-    UniformListScrollHandle, WeakEntity, Window, actions, anchored, deferred, div, hsla,
+    UniformListScrollHandle, WeakEntity, Window, actions, anchored, canvas, deferred, div, hsla,
     linear_color_stop, linear_gradient, point, px, size, transparent_white, uniform_list,
 };
 use itertools::Itertools;
@@ -38,7 +39,7 @@ use project::{
     Entry, EntryKind, Fs, GitEntry, GitEntryRef, GitTraversal, Project, ProjectEntryId,
     ProjectPath, Worktree, WorktreeId,
     git_store::{GitStoreEvent, RepositoryEvent, git_traversal::ChildEntriesGitIter},
-    project_settings::GoToDiagnosticSeverityFilter,
+    project_settings::{GoToDiagnosticSeverityFilter, ProjectSettings},
 };
 use project_panel_settings::ProjectPanelSettings;
 use rayon::slice::ParallelSliceMut;
@@ -62,9 +63,10 @@ use std::{
 use svg_preview::svg_preview_view::SvgPreviewView;
 use theme_settings::ThemeSettings;
 use ui::{
-    ContextMenu, DecoratedIcon, IconDecoration, IconDecorationKind, IndentGuideColors,
-    IndentGuideLayout, Indicator, KeyBinding, ListItem, ListItemSpacing, ProjectEmptyState,
-    ScrollAxes, ScrollableHandle, Scrollbars, StickyCandidate, Tooltip, WithScrollbar, prelude::*,
+    CommonAnimationExt as _, ContextMenu, DecoratedIcon, IconDecoration, IconDecorationKind,
+    IndentGuideColors, IndentGuideLayout, Indicator, KeyBinding, ListItem, ListItemSpacing,
+    PopoverMenu, ProjectEmptyState, ScrollAxes, ScrollableHandle, Scrollbars, StickyCandidate,
+    TintColor, Tooltip, WithScrollbar, prelude::*,
 };
 use util::{
     ResultExt, TryFutureExt,
@@ -680,9 +682,17 @@ impl ProjectPanel {
         let project = workspace.project().clone();
         let git_store = project.read(cx).git_store().clone();
         let path_style = project.read(cx).path_style(cx);
+        let workspace_entity = cx.entity();
         let project_panel = cx.new(|cx| {
             let focus_handle = cx.focus_handle();
             cx.on_focus(&focus_handle, window, Self::focus_in).detach();
+
+            cx.subscribe(&workspace_entity, |_, _, event, cx| {
+                if matches!(event, workspace::Event::WorktreeCreationChanged) {
+                    cx.notify();
+                }
+            })
+            .detach();
 
             cx.subscribe_in(
                 &git_store,
@@ -5945,6 +5955,8 @@ impl ProjectPanel {
     ) -> Stateful<Div> {
         const GROUP_NAME: &str = "project_entry";
 
+        let worktree_menu =
+            self.render_worktree_menu(entry_id, details.worktree_id, details.sticky.is_some(), cx);
         let kind = details.kind;
         let is_sticky = details.sticky.is_some();
         let sticky_index = details.sticky.as_ref().map(|this| this.sticky_index);
@@ -6498,7 +6510,13 @@ impl ProjectPanel {
                                 h_flex()
                                     .gap_1()
                                     .flex_none()
-                                    .pr_3()
+                                    .map(|this| {
+                                        if worktree_menu.is_some() {
+                                            this.pr_8()
+                                        } else {
+                                            this.pr_3()
+                                        }
+                                    })
                                     .when_some(diagnostic_count, |this, count| {
                                         this.when(count.error_count > 0, |this| {
                                             this.child(
@@ -6678,6 +6696,39 @@ impl ProjectPanel {
                     ))
                     .overflow_x(),
             )
+            .when_some(worktree_menu, |this, worktree_menu| {
+                let mut worktree_menu = h_flex()
+                    .pl_1()
+                    .pr_3()
+                    .bg(bg_color)
+                    .group_hover(GROUP_NAME, |style| style.bg(bg_hover_color))
+                    .child(worktree_menu)
+                    .into_any_element();
+                // Rows are as wide as the longest file name, so the right end of a row can be
+                // scrolled out of view.
+                this.child(
+                    canvas(
+                        move |bounds, window, cx| {
+                            let size = worktree_menu.layout_as_root(
+                                AvailableSpace::min_size(),
+                                window,
+                                cx,
+                            );
+                            let visible_right =
+                                bounds.right().min(window.content_mask().bounds.right());
+                            let origin = point(
+                                visible_right - size.width,
+                                bounds.center().y - size.height / 2.,
+                            );
+                            worktree_menu.prepaint_at(origin, window, cx);
+                            worktree_menu
+                        },
+                        |_, mut worktree_menu, window, cx| worktree_menu.paint(window, cx),
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
+            })
             .when_some(validation_color_and_message, |this, (color, message)| {
                 this.relative().child(deferred(
                     div()
@@ -6698,6 +6749,117 @@ impl ProjectPanel {
                         ),
                 ))
             })
+    }
+
+    fn render_worktree_menu(
+        &self,
+        entry_id: ProjectEntryId,
+        worktree_id: WorktreeId,
+        is_sticky: bool,
+        cx: &App,
+    ) -> Option<impl IntoElement + use<>> {
+        if !ProjectSettings::get_global(cx).git.enabled.status {
+            return None;
+        }
+
+        let project = self.project.read(cx);
+        let worktree = project.worktree_for_id(worktree_id, cx)?.read(cx);
+        if !worktree
+            .root_entry()
+            .is_some_and(|root_entry| root_entry.id == entry_id && root_entry.is_dir())
+        {
+            return None;
+        }
+
+        let root_path = worktree.abs_path();
+        let (repository_id, _) = project
+            .repositories(cx)
+            .iter()
+            .map(|(repository_id, repository)| {
+                (
+                    *repository_id,
+                    repository.read(cx).work_directory_abs_path.clone(),
+                )
+            })
+            .filter(|(_, work_directory)| root_path.starts_with(work_directory))
+            .max_by_key(|(_, work_directory)| work_directory.as_os_str().len())?;
+
+        let creation = self
+            .workspace
+            .upgrade()
+            .map(|workspace| workspace.read(cx).active_worktree_creation().clone())
+            .filter(|_| {
+                project
+                    .active_repository(cx)
+                    .is_some_and(|repository| repository.read(cx).id == repository_id)
+            });
+        let creation_label = creation.and_then(|creation| {
+            let name = creation.label?;
+            Some(if creation.is_switch {
+                format!("Loading {name}…")
+            } else {
+                format!("Creating {name}…")
+            })
+        });
+
+        let id_prefix = if is_sticky { "sticky-" } else { "" };
+        let menu_id =
+            SharedString::from(format!("{id_prefix}worktree-menu-{}", entry_id.to_usize()));
+
+        if let Some(creation_label) = creation_label {
+            return Some(
+                div()
+                    .id(menu_id)
+                    .p_0p5()
+                    .tooltip(Tooltip::text(creation_label))
+                    .child(
+                        Icon::new(IconName::LoadCircle)
+                            .size(IconSize::XSmall)
+                            .color(Color::Muted)
+                            .with_rotate_animation(2),
+                    )
+                    .into_any_element(),
+            );
+        }
+
+        Some(
+            PopoverMenu::new(menu_id)
+                .menu({
+                    let project = self.project.clone();
+                    let workspace = self.workspace.clone();
+                    move |window, cx| {
+                        let git_store = project.read(cx).git_store().clone();
+                        git_store.update(cx, |git_store, cx| {
+                            git_store.set_active_repo_for_worktree(worktree_id, cx)
+                        });
+                        Some(cx.new(|cx| {
+                            WorktreePicker::new(project.clone(), workspace.clone(), window, cx)
+                        }))
+                    }
+                })
+                .trigger_with_tooltip(
+                    IconButton::new("worktree-menu-trigger", IconName::ChevronDown)
+                        .icon_size(IconSize::XSmall)
+                        .icon_color(Color::Muted)
+                        .selected_style(ButtonStyle::Tinted(TintColor::Accent))
+                        .aria_label("Switch Worktree"),
+                    {
+                        let project = self.project.clone();
+                        move |_, cx| {
+                            let current_worktree = worktree_name(&project, root_path.clone(), cx)
+                                .unwrap_or_else(|| "main".into());
+                            Tooltip::with_meta(
+                                "Switch Worktree",
+                                Some(&codecraft_actions::git::Worktree),
+                                format!("Currently In Use: {current_worktree}"),
+                                cx,
+                            )
+                        }
+                    },
+                )
+                .anchor(Anchor::TopRight)
+                .into_any_element(),
+        )
     }
 
     fn render_folder_elements(

@@ -5492,9 +5492,6 @@ Run the {#action theme_selector::Toggle} action in the command palette to see a 
 {
   "title_bar": {
     "show": "always",
-    "show_branch_status_icon": false,
-    "show_branch_name": true,
-    "show_worktree_name": true,
     "show_project_items": true,
     "show_user_menu": true,
     "show_menus": false,
@@ -5507,10 +5504,7 @@ Run the {#action theme_selector::Toggle} action in the command palette to see a 
 **Options**
 
 - `show`: When to show the title bar: `"always"` (default), `"never"`, or `"hide_in_full_screen"`.
-- `show_branch_status_icon`: Whether to show git status indicators on the branch icon in the titlebar
-- `show_branch_name`: Whether to show the branch name button in the titlebar
-- `show_worktree_name`: Whether to show the worktree name button in the titlebar
-- `show_project_items`: Whether to show the project host and name in the titlebar
+- `show_project_items`: Whether to show the button that adds a project, and the project host, in the titlebar
 - `show_user_menu`: Whether to show the user menu button in the titlebar (the one that contains options like Settings, Keymap, Themes, etc.)
 - `show_menus`: Whether to show the menus in the titlebar
 - `open_menus_on_hover`: Whether to open title-bar menus on hover. Once a menu is open, hovering always switches between menus.

@@ -1206,8 +1206,8 @@ struct GlobalAppState(Arc<AppState>);
 impl Global for GlobalAppState {}
 
 /// Tracks worktree creation progress for the workspace.
-/// Read by the title bar to show a loading indicator on the worktree button.
-#[derive(Default)]
+/// Read by the project panel to show a loading indicator in place of the worktree menu.
+#[derive(Clone, Default)]
 pub struct ActiveWorktreeCreation {
     pub label: Option<SharedString>,
     pub is_switch: bool,
