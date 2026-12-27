@@ -1,6 +1,3 @@
-> [!IMPORTANT]
-> Remove this line to confirm you've reviewed this PR before submitting.
-
 # CodeCraft
 
 CodeCraft is a code editor that lays files out on a zoomable canvas instead of in tabs.
