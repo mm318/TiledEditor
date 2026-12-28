@@ -2,8 +2,8 @@
     "body": [
         {
             "lang": "en-US",
-            "type": "rtf",
-            "file": "terms.rtf"
+            "type": "plain",
+            "file": "../LICENSE-GPL"
         }
     ]
 }
