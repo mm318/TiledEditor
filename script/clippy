@@ -2,20 +2,29 @@
 
 set -euo pipefail
 
+workspaces=(.)
 if [[ ! " $* " == *" -p "* && ! " $* " == *" --package "* ]]; then
     set -- "$@" --workspace
+    # GPUI is a workspace of its own, which `--workspace` doesn't include.
+    workspaces+=(vendor/gpui)
 fi
 
 set -x
-"${CARGO:-cargo}" clippy "$@" --release --all-targets --all-features -- --deny warnings
+for workspace in "${workspaces[@]}"; do
+    (cd "$workspace" && "${CARGO:-cargo}" clippy "$@" --release --all-targets --all-features -- --deny warnings)
+done
 
 # If local, run other checks if we have the tools installed.
 if [[ -z "${GITHUB_ACTIONS+x}" ]]; then
     which cargo-shear >/dev/null 2>&1 || exit 0
-    cargo shear --locked --deny-warnings
+    for workspace in "${workspaces[@]}"; do
+        (cd "$workspace" && cargo shear --locked --deny-warnings)
+    done
 
     which typos >/dev/null 2>&1 || exit 0
-    typos --config .config/typos.toml
+    for workspace in "${workspaces[@]}"; do
+        (cd "$workspace" && typos --config .config/typos.toml)
+    done
 
     which buf >/dev/null 2>&1 || exit 0
     buf lint crates/proto/proto

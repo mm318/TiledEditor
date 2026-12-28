@@ -14,6 +14,9 @@
 
 set -euo pipefail
 
+# `sort` and `comm` can disagree on the order in other locales.
+export LC_ALL=C
+
 if [[ $# -ne 1 ]]; then
   echo "usage: $0 <workspace directory>" >&2
   exit 2

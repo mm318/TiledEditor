@@ -35,12 +35,20 @@ jobs:
         version: '9'
     - run: ./script/prettier
     - run: cargo fmt --all -- --check
+    - name: Check the format of GPUI
+      run: cargo fmt --all -- --check
+      working-directory: vendor/gpui
     - run: ./script/check-todos
     - run: ./script/check-keymaps
-    - name: Check for typos
-      uses: crate-ci/typos@2d0ce569feab1f8752f1dde43cc2f2aa53236e06 # v1.40.0
+    - name: Install tools
+      uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
       with:
-        config: ./.config/typos.toml
+        tool: typos@1.40.0
+    - name: Check for typos
+      run: typos --config .config/typos.toml
+    - name: Check for typos in GPUI
+      run: typos --config .config/typos.toml
+      working-directory: vendor/gpui
     - name: Check the format of Tree-sitter queries
       run: |
         gh release download v3.15.1 --repo ribru17/ts_query_ls --pattern ts_query_ls-x86_64-unknown-linux-gnu.tar.gz --dir "$RUNNER_TEMP"
@@ -91,10 +99,10 @@ jobs:
     steps:
     - name: Check out the repository
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-    - name: Install cargo-shear
+    - name: Install tools
       uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
       with:
-        tool: cargo-shear@1.14.1
+        tool: cargo-deny@0.19.9,cargo-shear@1.14.1
     - name: Check for unused dependencies
       run: cargo shear --locked --deny-warnings --check-test-targets
     - name: Check Cargo.lock
@@ -103,6 +111,13 @@ jobs:
       run: 'cargo test --package xtask -- workspace::'
     - run: ./script/check-licenses
     - run: ./script/generate-licenses
+    - name: Check the dependencies of GPUI
+      run: |
+        cargo shear --locked --deny-warnings --check-test-targets
+        cargo update --locked --workspace
+        ./script/check-licenses
+        cargo deny --locked check licenses --config script/licenses/deny.toml
+      working-directory: vendor/gpui
   clippy:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -117,6 +132,9 @@ jobs:
     - name: Cache dependencies
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
+        workspaces: |-
+          .
+          vendor/gpui
         save-if: ${{ github.event_name != 'pull_request' }}
     - if: runner.os != 'Windows'
       run: ./script/clippy
@@ -136,13 +154,14 @@ jobs:
     - name: Cache dependencies
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
+        workspaces: .
         save-if: ${{ github.event_name != 'pull_request' }}
     - name: Set up Node.js
       uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
       with:
         node-version: '24'
         package-manager-cache: false
-    - name: Install nextest
+    - name: Install tools
       uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
       with:
         tool: nextest
@@ -167,6 +186,131 @@ jobs:
     - name: Set up Rust
       uses: ./.github/actions/setup_rust
     - run: cargo test --workspace --doc --no-fail-fast
+  gpui_tests:
+    runs-on: ${{ matrix.os }}
+    env:
+      GPUI_LEAK_DETECTION: '1'
+    strategy:
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-24.04","macos-latest","windows-2022"]' || '["ubuntu-24.04"]') }}
+      fail-fast: false
+    steps:
+    - name: Check out the repository
+      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+    - name: Set up Rust
+      uses: ./.github/actions/setup_rust
+    - name: Cache dependencies
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: vendor/gpui
+        save-if: ${{ github.event_name != 'pull_request' }}
+    - name: Install packages
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
+    - name: Install tools
+      uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
+      with:
+        tool: nextest
+    - run: cargo nextest run --locked --workspace --exclude gpui_visual_tests --lib --bins --tests --no-fail-fast
+      working-directory: vendor/gpui
+    - if: '!cancelled() && runner.os == ''Linux'''
+      run: cargo test --locked --workspace --doc --no-fail-fast
+      working-directory: vendor/gpui
+  gpui_visual_tests:
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Check out the repository
+      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+    - name: Set up Rust
+      uses: ./.github/actions/setup_rust
+    - name: Cache dependencies
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: vendor/gpui
+        save-if: ${{ github.event_name != 'pull_request' }}
+    - name: Install packages
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
+    - name: Download a font for the scenes
+      run: bash crates/gpui_visual_tests/fonts/fetch-cjk-font.sh
+      working-directory: vendor/gpui
+    - run: cargo test --locked --release --package gpui_visual_tests
+      working-directory: vendor/gpui
+  gpui_platforms:
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Check out the repository
+      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+    - name: Set up Rust
+      uses: ./.github/actions/setup_rust
+    - name: Cache dependencies
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: vendor/gpui
+        save-if: ${{ github.event_name != 'pull_request' }}
+    - name: Install packages
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers sway xauth xvfb
+    - run: cargo check --locked --workspace
+      working-directory: vendor/gpui
+    - run: cargo doc --locked --workspace --no-deps
+      working-directory: vendor/gpui
+    - run: cargo check --locked --package gpui_platform --no-default-features --features x11
+      working-directory: vendor/gpui
+    - run: cargo check --locked --package gpui_platform --no-default-features --features wayland
+      working-directory: vendor/gpui
+    - name: Check GPUI for the web
+      run: |
+        rustup target add wasm32-unknown-unknown
+        cargo check --locked --package gpui_platform_web --no-default-features --target wasm32-unknown-unknown
+      working-directory: vendor/gpui
+    - run: ./script/linux-window-smoke x11
+      working-directory: vendor/gpui
+    - run: ./script/linux-window-smoke wayland
+      working-directory: vendor/gpui
+  gpui_browser_tests:
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Check out the repository
+      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+    - name: Cache dependencies
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: vendor/gpui/crates/gpui_platform_web/examples/hello_web
+        save-if: ${{ github.event_name != 'pull_request' }}
+    - name: Set up Node.js
+      uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+      with:
+        node-version: '24'
+        package-manager-cache: false
+    - name: Install tools
+      uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
+      with:
+        tool: trunk@0.21.14
+    - run: ./script/web-browser-smoke
+      env:
+        CHROME_BINARY: /usr/bin/google-chrome
+      working-directory: vendor/gpui
+    - name: Upload logs and screenshots
+      if: failure()
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: gpui-browser-tests
+        path: vendor/gpui/target/ci-web
+        retention-days: 7
+  gpui_miri:
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Check out the repository
+      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+    - name: Install Miri
+      run: rustup toolchain install nightly-2026-09-09 --profile minimal --component miri --component rust-src
+    - run: cargo +nightly-2026-09-09 miri test --locked --package gpui_scheduler
+      working-directory: vendor/gpui
   binaries:
     runs-on: ubuntu-24.04
     steps:

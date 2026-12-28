@@ -1,6 +1,3 @@
-> [!IMPORTANT]
-> Remove this line to confirm you've reviewed this PR before submitting.
-
 # CodeCraft
 
 CodeCraft is a code editor that lays files out on a zoomable canvas instead of in tabs.
@@ -18,6 +15,8 @@ CodeCraft is developed and tested on Linux. The macOS and Windows code is inheri
 ### GPUI
 
 CodeCraft carries its own copy of [GPUI](https://github.com/zed-industries/gpui) in [`vendor/gpui`](./vendor/gpui), which adds drawing parts of a window at their own scale and, on Linux, touchpad swipes and window icons on Wayland.
+
+It is a Cargo workspace of its own. `./script/clippy` and the [tests on GitHub](./.github/workflows/run_tests.yml) check both workspaces. To test GPUI on your computer, run `cargo test --workspace` in `vendor/gpui`.
 
 ### Licensing
 

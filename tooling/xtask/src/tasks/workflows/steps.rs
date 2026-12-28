@@ -83,11 +83,6 @@ pub const SETUP_PNPM: Action = Action::new(
     "fc06bc1257f339d1d5d8b3a19a8cae5388b55320",
     "v4.4.0",
 );
-pub const TYPOS: Action = Action::new(
-    "crate-ci/typos",
-    "2d0ce569feab1f8752f1dde43cc2f2aa53236e06",
-    "v1.40.0",
-);
 pub const UPLOAD_ARTIFACT: Action = Action::new(
     "actions/upload-artifact",
     "043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",

@@ -1,16 +1,19 @@
 use gh_workflow::{
     Event, Expression, Job, PullRequest, Push, Run, Step, Strategy, Use, Workflow, WorkflowDispatch,
 };
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 use serde_json::json;
 
 use super::steps::{
-    self, INSTALL_TOOL, LINUX, LYCHEE, RUST_CACHE, SETUP_BUF, SETUP_MDBOOK, SETUP_PNPM, TYPOS,
-    ZIZMOR,
+    self, INSTALL_TOOL, LINUX, LYCHEE, RUST_CACHE, SETUP_BUF, SETUP_MDBOOK, SETUP_PNPM,
+    UPLOAD_ARTIFACT, ZIZMOR,
 };
 
 /// The names that the default branch can have. Triggers can't refer to the default branch itself.
 const DEFAULT_BRANCHES: [&str; 3] = ["main", "master", "codecraft"];
+
+/// GPUI is a workspace of its own, so commands for the main workspace don't cover it.
+const GPUI: &str = "vendor/gpui";
 
 /// Pull requests and pushes are only checked on Linux, because macOS and Windows runners are slow and
 /// use up more of the included minutes. Run the workflow by hand to check all platforms.
@@ -36,6 +39,11 @@ pub fn run_tests() -> Workflow {
         .add_job("tests", tests())
         .add_job("sandbox_tests_windows", sandbox_tests_windows())
         .add_job("doctests", doctests())
+        .add_job("gpui_tests", gpui_tests())
+        .add_job("gpui_visual_tests", gpui_visual_tests())
+        .add_job("gpui_platforms", gpui_platforms())
+        .add_job("gpui_browser_tests", gpui_browser_tests())
+        .add_job("gpui_miri", gpui_miri())
         .add_job("binaries", binaries())
         .add_job("remote_server", remote_server())
         .add_job("docs", docs())
@@ -60,12 +68,19 @@ fn style() -> Job {
         )
         .add_step(steps::run("./script/prettier"))
         .add_step(steps::run("cargo fmt --all -- --check"))
+        .add_step(
+            Step::new("Check the format of GPUI")
+                .run("cargo fmt --all -- --check")
+                .working_directory(GPUI),
+        )
         .add_step(steps::run("./script/check-todos"))
         .add_step(steps::run("./script/check-keymaps"))
+        .add_step(install_tools("typos@1.40.0"))
+        .add_step(Step::new("Check for typos").run("typos --config .config/typos.toml"))
         .add_step(
-            TYPOS
-                .step("Check for typos")
-                .with(steps::input([("config", "./.config/typos.toml".into())])),
+            Step::new("Check for typos in GPUI")
+                .run("typos --config .config/typos.toml")
+                .working_directory(GPUI),
         )
         .add_step(with_github_token(
             Step::new("Check the format of Tree-sitter queries").run(indoc! {r#"
@@ -120,11 +135,7 @@ fn protobuf() -> Job {
 
 fn dependencies() -> Job {
     steps::job(LINUX)
-        .add_step(
-            INSTALL_TOOL
-                .step("Install cargo-shear")
-                .with(steps::input([("tool", "cargo-shear@1.14.1".into())])),
-        )
+        .add_step(install_tools("cargo-deny@0.19.9,cargo-shear@1.14.1"))
         .add_step(
             Step::new("Check for unused dependencies")
                 .run("cargo shear --locked --deny-warnings --check-test-targets"),
@@ -136,11 +147,21 @@ fn dependencies() -> Job {
         )
         .add_step(steps::run("./script/check-licenses"))
         .add_step(steps::run("./script/generate-licenses"))
+        .add_step(
+            Step::new("Check the dependencies of GPUI")
+                .run(indoc! {"
+                    cargo shear --locked --deny-warnings --check-test-targets
+                    cargo update --locked --workspace
+                    ./script/check-licenses
+                    cargo deny --locked check licenses --config script/licenses/deny.toml
+                "})
+                .working_directory(GPUI),
+        )
 }
 
 fn clippy() -> Job {
     platforms_job()
-        .add_step(rust_cache())
+        .add_step(rust_cache(&[".", GPUI]))
         .add_step(
             steps::run("./script/clippy").if_condition(Expression::new("runner.os != 'Windows'")),
         )
@@ -152,13 +173,9 @@ fn clippy() -> Job {
 
 fn tests() -> Job {
     platforms_job()
-        .add_step(rust_cache())
+        .add_step(rust_cache(&["."]))
         .add_step(steps::setup_node())
-        .add_step(
-            INSTALL_TOOL
-                .step("Install nextest")
-                .with(steps::input([("tool", "nextest".into())])),
-        )
+        .add_step(install_tools("nextest"))
         .add_step(
             // The sandbox of agents needs user namespaces.
             Step::new("Allow user namespaces")
@@ -177,6 +194,120 @@ fn sandbox_tests_windows() -> Job {
 
 fn doctests() -> Job {
     steps::rust_job(LINUX).add_step(steps::run("cargo test --workspace --doc --no-fail-fast"))
+}
+
+fn gpui_tests() -> Job {
+    platforms_job()
+        // Without this, only the tests of the `gpui` crate find leaked entities.
+        .add_env(("GPUI_LEAK_DETECTION", "1"))
+        .add_step(rust_cache(&[GPUI]))
+        .add_step(
+            // Tests of the renderer need a driver, and the runners don't have a graphics card.
+            install_packages("mesa-vulkan-drivers")
+                .if_condition(Expression::new("runner.os == 'Linux'")),
+        )
+        .add_step(install_tools("nextest"))
+        .add_step(
+            // Clippy checks the examples, which take long to link.
+            steps::run(
+                "cargo nextest run --locked --workspace --exclude gpui_visual_tests --lib --bins --tests --no-fail-fast",
+            )
+            .working_directory(GPUI),
+        )
+        .add_step(
+            steps::run("cargo test --locked --workspace --doc --no-fail-fast")
+                .working_directory(GPUI)
+                .if_condition(Expression::new("!cancelled() && runner.os == 'Linux'")),
+        )
+}
+
+/// Renders scenes, and checks properties of the images that don't need reference images.
+fn gpui_visual_tests() -> Job {
+    steps::rust_job(LINUX)
+        .add_step(rust_cache(&[GPUI]))
+        .add_step(install_packages("mesa-vulkan-drivers"))
+        .add_step(
+            Step::new("Download a font for the scenes")
+                .run("bash crates/gpui_visual_tests/fonts/fetch-cjk-font.sh")
+                .working_directory(GPUI),
+        )
+        .add_step(
+            steps::run("cargo test --locked --release --package gpui_visual_tests")
+                .working_directory(GPUI),
+        )
+}
+
+/// Builds GPUI the way that applications can use it, which the other jobs don't cover because they
+/// turn on the features of all platforms and `test-support`.
+fn gpui_platforms() -> Job {
+    let check_platform = |platform: &str| {
+        steps::run(&format!(
+            "cargo check --locked --package gpui_platform --no-default-features --features {platform}"
+        ))
+        .working_directory(GPUI)
+    };
+    let open_window = |platform: &str| {
+        steps::run(&format!("./script/linux-window-smoke {platform}")).working_directory(GPUI)
+    };
+    steps::rust_job(LINUX)
+        .add_step(rust_cache(&[GPUI]))
+        .add_step(install_packages("mesa-vulkan-drivers sway xauth xvfb"))
+        .add_step(steps::run("cargo check --locked --workspace").working_directory(GPUI))
+        .add_step(steps::run("cargo doc --locked --workspace --no-deps").working_directory(GPUI))
+        .add_step(check_platform("x11"))
+        .add_step(check_platform("wayland"))
+        .add_step(
+            Step::new("Check GPUI for the web")
+                .run(indoc! {"
+                    rustup target add wasm32-unknown-unknown
+                    cargo check --locked --package gpui_platform_web --no-default-features --target wasm32-unknown-unknown
+                "})
+                .working_directory(GPUI),
+        )
+        .add_step(open_window("x11"))
+        .add_step(open_window("wayland"))
+}
+
+/// Builds examples for the web with threads, and tests them in Chrome.
+fn gpui_browser_tests() -> Job {
+    steps::job(LINUX)
+        .add_step(rust_cache(&[
+            "vendor/gpui/crates/gpui_platform_web/examples/hello_web",
+        ]))
+        .add_step(steps::setup_node())
+        .add_step(install_tools("trunk@0.21.14"))
+        .add_step(
+            steps::run("./script/web-browser-smoke")
+                .working_directory(GPUI)
+                // The runners come with Chrome.
+                .add_env(("CHROME_BINARY", "/usr/bin/google-chrome")),
+        )
+        .add_step(
+            UPLOAD_ARTIFACT
+                .step("Upload logs and screenshots")
+                .if_condition(Expression::new("failure()"))
+                .with(steps::input([
+                    ("name", "gpui-browser-tests".into()),
+                    ("path", "vendor/gpui/target/ci-web".into()),
+                    ("retention-days", 7.into()),
+                ])),
+        )
+}
+
+/// Runs the tests of GPUI's scheduler in Miri, which finds undefined behavior in unsafe code.
+fn gpui_miri() -> Job {
+    // Miri needs a nightly toolchain.
+    let toolchain = "nightly-2026-09-09";
+    steps::job(LINUX)
+        .add_step(Step::new("Install Miri").run(format!(
+            "rustup toolchain install {toolchain} --profile minimal --component miri --component rust-src"
+        )))
+        .add_step(
+            steps::run(&format!(
+                "cargo +{toolchain} miri test --locked --package gpui_scheduler"
+            ))
+            .working_directory(GPUI),
+        )
 }
 
 fn binaries() -> Job {
@@ -232,11 +363,27 @@ fn platforms_job() -> Job {
 }
 
 /// Pull requests can use the caches of the default branch, but not those of each other.
-fn rust_cache() -> Step<Use> {
-    RUST_CACHE.step("Cache dependencies").with(steps::input([(
-        "save-if",
-        "${{ github.event_name != 'pull_request' }}".into(),
-    )]))
+fn rust_cache(workspaces: &[&str]) -> Step<Use> {
+    RUST_CACHE.step("Cache dependencies").with(steps::input([
+        ("workspaces", workspaces.join("\n").into()),
+        (
+            "save-if",
+            "${{ github.event_name != 'pull_request' }}".into(),
+        ),
+    ]))
+}
+
+fn install_tools(tools: &str) -> Step<Use> {
+    INSTALL_TOOL
+        .step("Install tools")
+        .with(steps::input([("tool", tools.into())]))
+}
+
+fn install_packages(packages: &str) -> Step<Run> {
+    Step::new("Install packages").run(formatdoc! {"
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends {packages}
+    "})
 }
 
 fn check_links(name: &str, files: &str) -> Step<Use> {
