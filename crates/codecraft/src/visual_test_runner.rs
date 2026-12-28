@@ -299,33 +299,12 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
     cx.run_until_parked();
 
     // Create and add the project panel
-    let (weak_workspace, async_window_cx) = workspace_window
-        .update(&mut cx, |workspace, window, cx| {
-            (workspace.weak_handle(), window.to_async(cx))
-        })
-        .context("Failed to get workspace handle")?;
-
-    cx.background_executor.allow_parking();
-    let panel = cx
-        .foreground_executor
-        .block_test(ProjectPanel::load(weak_workspace, async_window_cx))
-        .context("Failed to load project panel")?;
-    cx.background_executor.forbid_parking();
-
     workspace_window
         .update(&mut cx, |workspace, window, cx| {
+            let panel = ProjectPanel::new(workspace, window, cx);
             workspace.add_panel(panel, window, cx);
         })
-        .log_err();
-
-    cx.run_until_parked();
-
-    // Open the project panel
-    workspace_window
-        .update(&mut cx, |workspace, window, cx| {
-            workspace.open_panel::<ProjectPanel>(window, cx);
-        })
-        .log_err();
+        .context("Failed to add the project panel")?;
 
     cx.run_until_parked();
 
@@ -403,15 +382,6 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
 
     // Run Test 2: Workspace with Editor
     println!("\n--- Test 2: workspace_with_editor ---");
-
-    // Close project panel for this test
-    workspace_window
-        .update(&mut cx, |workspace, window, cx| {
-            workspace.close_panel::<ProjectPanel>(window, cx);
-        })
-        .log_err();
-
-    cx.run_until_parked();
 
     match run_visual_test(
         "workspace_with_editor",
@@ -1934,13 +1904,6 @@ fn run_multi_workspace_sidebar_visual_tests(
 
     cx.run_until_parked();
 
-    // Open the sidebar
-    multi_workspace_window
-        .update(cx, |multi_workspace, window, cx| {
-            multi_workspace.toggle_sidebar(window, cx);
-        })
-        .context("Failed to toggle sidebar")?;
-
     // Let rendering settle
     for _ in 0..10 {
         cx.advance_clock(Duration::from_millis(100));
@@ -2600,13 +2563,6 @@ fn open_sidebar_test_window(
         .context("Failed to register sidebar")?;
 
     cx.run_until_parked();
-
-    // Open the sidebar
-    multi_workspace_window
-        .update(cx, |mw, window, cx| {
-            mw.toggle_sidebar(window, cx);
-        })
-        .context("Failed to toggle sidebar")?;
 
     // Let rendering settle
     for _ in 0..10 {

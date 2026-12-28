@@ -374,8 +374,6 @@ pub mod project_panel {
     actions!(
         project_panel,
         [
-            /// Toggles the project panel.
-            Toggle,
             /// Toggles focus on the project panel.
             ToggleFocus
         ]

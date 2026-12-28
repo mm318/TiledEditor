@@ -53,7 +53,7 @@ use model::{
     SerializedPane, SerializedWorkspace,
 };
 
-use self::model::{DockStructure, SerializedWorkspaceLocation, SessionWorkspace};
+use self::model::{DockData, SerializedWorkspaceLocation, SessionWorkspace};
 
 // https://www.sqlite.org/limits.html
 // > <..> the maximum value of a host parameter number is SQLITE_MAX_VARIABLE_NUMBER,
@@ -339,17 +339,17 @@ pub fn read_serialized_multi_workspaces(
 
 const DEFAULT_DOCK_STATE_KEY: &str = "default_dock_state";
 
-pub fn read_default_dock_state(kvp: &KeyValueStore) -> Option<DockStructure> {
+pub fn read_default_dock_state(kvp: &KeyValueStore) -> Option<DockData> {
     let json_str = kvp.read_kvp(DEFAULT_DOCK_STATE_KEY).log_err().flatten()?;
 
-    serde_json::from_str::<DockStructure>(&json_str).ok()
+    serde_json::from_str::<DockData>(&json_str).ok()
 }
 
 pub async fn write_default_dock_state(
     kvp: &KeyValueStore,
-    docks: DockStructure,
+    left_dock: DockData,
 ) -> anyhow::Result<()> {
-    let json_str = serde_json::to_string(&docks)?;
+    let json_str = serde_json::to_string(&left_dock)?;
     kvp.write_kvp(DEFAULT_DOCK_STATE_KEY.to_string(), json_str)
         .await?;
     Ok(())
@@ -1038,6 +1038,13 @@ impl Domain for WorkspaceDb {
             ALTER TABLE workspaces ADD COLUMN canvas_y REAL;
             ALTER TABLE workspaces ADD COLUMN canvas_zoom REAL;
         ),
+        // Panels can't be zoomed anymore, and the one on the right is always open.
+        sql!(
+            ALTER TABLE workspaces DROP COLUMN left_dock_zoom;
+            ALTER TABLE workspaces DROP COLUMN right_dock_visible;
+            ALTER TABLE workspaces DROP COLUMN right_dock_active_panel;
+            ALTER TABLE workspaces DROP COLUMN right_dock_zoom;
+        ),
     ];
 
     // Allow recovering from bad migration that was initially shipped to nightly
@@ -1096,7 +1103,7 @@ impl WorkspaceDb {
             identity_paths_list,
             window_bounds,
             display,
-            docks,
+            left_dock,
             window_id,
             path_style,
         ): (
@@ -1105,7 +1112,7 @@ impl WorkspaceDb {
             Option<PathListColumns>,
             Option<SerializedWindowBounds>,
             Option<Uuid>,
-            DockStructure,
+            DockData,
             Option<u64>,
             Option<String>,
         ) = self
@@ -1124,10 +1131,6 @@ impl WorkspaceDb {
                     display,
                     left_dock_visible,
                     left_dock_active_panel,
-                    left_dock_zoom,
-                    right_dock_visible,
-                    right_dock_active_panel,
-                    right_dock_zoom,
                     window_id,
                     path_style
                 FROM workspaces
@@ -1175,7 +1178,7 @@ impl WorkspaceDb {
                 .log_err()?,
             window_bounds,
             display,
-            docks,
+            left_dock,
             session_id: None,
             bookmarks: self.bookmarks(workspace_id),
             window_id,
@@ -1195,7 +1198,7 @@ impl WorkspaceDb {
             identity_paths_list,
             window_bounds,
             display,
-            docks,
+            left_dock,
             window_id,
             remote_connection_id,
             path_style,
@@ -1204,7 +1207,7 @@ impl WorkspaceDb {
             Option<PathListColumns>,
             Option<SerializedWindowBounds>,
             Option<Uuid>,
-            DockStructure,
+            DockData,
             Option<u64>,
             Option<i32>,
             Option<String>,
@@ -1223,10 +1226,6 @@ impl WorkspaceDb {
                     display,
                     left_dock_visible,
                     left_dock_active_panel,
-                    left_dock_zoom,
-                    right_dock_visible,
-                    right_dock_active_panel,
-                    right_dock_zoom,
                     window_id,
                     remote_connection_id,
                     path_style
@@ -1268,7 +1267,7 @@ impl WorkspaceDb {
                 .log_err()?,
             window_bounds,
             display,
-            docks,
+            left_dock,
             session_id: None,
             bookmarks: self.bookmarks(workspace_id),
             window_id,
@@ -1488,16 +1487,12 @@ impl WorkspaceDb {
                         remote_connection_id,
                         left_dock_visible,
                         left_dock_active_panel,
-                        left_dock_zoom,
-                        right_dock_visible,
-                        right_dock_active_panel,
-                        right_dock_zoom,
                         session_id,
                         window_id,
                         path_style,
                         timestamp
                     )
-                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, CURRENT_TIMESTAMP)
+                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, CURRENT_TIMESTAMP)
                     ON CONFLICT DO
                     UPDATE SET
                         paths = ?2,
@@ -1507,13 +1502,9 @@ impl WorkspaceDb {
                         remote_connection_id = ?6,
                         left_dock_visible = ?7,
                         left_dock_active_panel = ?8,
-                        left_dock_zoom = ?9,
-                        right_dock_visible = ?10,
-                        right_dock_active_panel = ?11,
-                        right_dock_zoom = ?12,
-                        session_id = ?13,
-                        window_id = ?14,
-                        path_style = ?15,
+                        session_id = ?9,
+                        window_id = ?10,
+                        path_style = ?11,
                         timestamp = CURRENT_TIMESTAMP
                 );
                 let mut prepared_query = conn.exec_bound(query)?;
@@ -1524,7 +1515,7 @@ impl WorkspaceDb {
                     identity_paths.as_ref().map(|paths| paths.paths.clone()),
                     identity_paths.as_ref().map(|paths| paths.order.clone()),
                     remote_connection_id,
-                    workspace.docks,
+                    workspace.left_dock,
                     workspace.session_id,
                     workspace.window_id,
                     path_style
@@ -2809,10 +2800,6 @@ mod tests {
         let (multi_workspace, cx) =
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project1.clone(), window, cx));
 
-        multi_workspace.update(cx, |mw, cx| {
-            mw.open_sidebar(cx);
-        });
-
         multi_workspace.update_in(cx, |mw, _, cx| {
             mw.set_random_database_id(cx);
         });
@@ -3204,7 +3191,7 @@ mod tests {
             center: Default::default(),
             window_bounds: None,
             display: None,
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: None,
             window_id: None,
@@ -3283,7 +3270,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: None,
             window_id: None,
@@ -3300,7 +3287,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: None,
             window_id: None,
@@ -3396,7 +3383,7 @@ mod tests {
             window_bounds: Default::default(),
             bookmarks: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             session_id: None,
             window_id: Some(999),
             user_toolchains: Default::default(),
@@ -3572,7 +3559,7 @@ mod tests {
             window_bounds: Default::default(),
             bookmarks: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             session_id: None,
             window_id: Some(1),
             user_toolchains: Default::default(),
@@ -3588,7 +3575,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: None,
             window_id: Some(2),
@@ -3633,7 +3620,7 @@ mod tests {
             window_bounds: Default::default(),
             bookmarks: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             session_id: None,
             window_id: Some(3),
             user_toolchains: Default::default(),
@@ -3670,7 +3657,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: Some("session-id-1".to_owned()),
             window_id: Some(10),
@@ -3687,7 +3674,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: Some("session-id-1".to_owned()),
             window_id: Some(20),
@@ -3704,7 +3691,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: Some("session-id-2".to_owned()),
             window_id: Some(30),
@@ -3721,7 +3708,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: None,
             window_id: None,
@@ -3749,7 +3736,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: Some("session-id-2".to_owned()),
             window_id: Some(50),
@@ -3767,7 +3754,7 @@ mod tests {
             window_bounds: Default::default(),
             bookmarks: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             session_id: Some("session-id-3".to_owned()),
             window_id: Some(60),
             user_toolchains: Default::default(),
@@ -3822,7 +3809,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: None,
             window_id: None,
@@ -3865,7 +3852,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             session_id: Some("one-session".to_owned()),
             bookmarks: Default::default(),
             window_id: Some(window_id),
@@ -3963,7 +3950,7 @@ mod tests {
             center,
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: session_id.map(|s| s.to_owned()),
             window_id: Some(id),
@@ -3987,7 +3974,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: None,
             window_id: Some(id),
@@ -4434,7 +4421,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             session_id: Some("one-session".to_owned()),
             bookmarks: Default::default(),
             window_id: Some(window_id),
@@ -4697,7 +4684,7 @@ mod tests {
             center: Default::default(),
             window_bounds: None,
             display: None,
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: None,
             window_id: None,
@@ -4775,7 +4762,7 @@ mod tests {
                 center: Default::default(),
                 window_bounds: Default::default(),
                 display: Default::default(),
-                docks: Default::default(),
+                left_dock: Default::default(),
                 session_id: Some("test-session".to_owned()),
                 bookmarks: Default::default(),
                 window_id: Some(*window_id),
@@ -4857,7 +4844,6 @@ mod tests {
             MultiWorkspaceState {
                 active_workspace_id: Some(WorkspaceId(2)),
                 project_groups: vec![],
-                sidebar_open: true,
                 sidebar_state: None,
             },
         )
@@ -4869,7 +4855,6 @@ mod tests {
             MultiWorkspaceState {
                 active_workspace_id: Some(WorkspaceId(3)),
                 project_groups: vec![],
-                sidebar_open: false,
                 sidebar_state: None,
             },
         )
@@ -4908,23 +4893,20 @@ mod tests {
         // Should produce 3 results: window 10, window 20, and the orphan.
         assert_eq!(results.len(), 3);
 
-        // Window 10: active_workspace_id = 2 picks workspace 2 (paths /b), sidebar open.
+        // Window 10: active_workspace_id = 2 picks workspace 2 (paths /b).
         let group_10 = &results[0];
         assert_eq!(group_10.active_workspace.workspace_id, WorkspaceId(2));
         assert_eq!(group_10.state.active_workspace_id, Some(WorkspaceId(2)));
-        assert_eq!(group_10.state.sidebar_open, true);
 
-        // Window 20: active_workspace_id = 3 picks workspace 3 (paths /c), sidebar closed.
+        // Window 20: active_workspace_id = 3 picks workspace 3 (paths /c).
         let group_20 = &results[1];
         assert_eq!(group_20.active_workspace.workspace_id, WorkspaceId(3));
         assert_eq!(group_20.state.active_workspace_id, Some(WorkspaceId(3)));
-        assert_eq!(group_20.state.sidebar_open, false);
 
         // Orphan: no active_workspace_id, falls back to first workspace (id 4).
         let group_none = &results[2];
         assert_eq!(group_none.active_workspace.workspace_id, WorkspaceId(4));
         assert_eq!(group_none.state.active_workspace_id, None);
-        assert_eq!(group_none.state.sidebar_open, false);
     }
 
     #[gpui::test]
@@ -5010,13 +4992,9 @@ mod tests {
             row,
             label: String::new(),
         };
-        let saved_docks = DockStructure {
-            left: DockData {
-                visible: true,
-                active_panel: Some("SavedPanel".to_owned()),
-                zoom: false,
-            },
-            ..Default::default()
+        let saved_left_dock = DockData {
+            visible: true,
+            active_panel: Some("SavedPanel".to_owned()),
         };
         let saved_camera = Camera {
             origin: point(px(300.), px(-40.)),
@@ -5041,7 +5019,7 @@ mod tests {
             },
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: saved_docks.clone(),
+            left_dock: saved_left_dock.clone(),
             bookmarks: BTreeMap::from_iter([(saved_path.clone(), vec![bookmark(0)])]),
             session_id: None,
             window_id: None,
@@ -5063,7 +5041,7 @@ mod tests {
 
         let saved = db.workspace_for_id(workspace_id).unwrap();
         assert_eq!(
-            (saved.center, saved.docks, saved.bookmarks,),
+            (saved.center, saved.left_dock, saved.bookmarks,),
             (
                 SerializedCenter {
                     tabs: SerializedPane::new(
@@ -5077,7 +5055,7 @@ mod tests {
                     windows: vec![canvas_window(0, 0, added_item_id + 2, false)],
                     camera: saved_camera,
                 },
-                saved_docks,
+                saved_left_dock,
                 BTreeMap::from_iter([
                     (added_path.clone(), vec![bookmark(1)]),
                     (saved_path.clone(), vec![bookmark(0)]),
@@ -5096,7 +5074,7 @@ mod tests {
 
         let saved = db.workspace_for_id(workspace_id).unwrap();
         assert_eq!(
-            (saved.center, saved.docks, saved.bookmarks,),
+            (saved.center, saved.left_dock, saved.bookmarks,),
             (
                 SerializedCenter {
                     tabs: SerializedPane::new(
@@ -5106,7 +5084,7 @@ mod tests {
                     ),
                     ..Default::default()
                 },
-                DockStructure::default(),
+                DockData::default(),
                 BTreeMap::from_iter([(added_path.clone(), vec![bookmark(1)])]),
             )
         );
@@ -5158,7 +5136,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             bookmarks: Default::default(),
             session_id: None,
             window_id: None,
@@ -5302,10 +5280,6 @@ mod tests {
         let (multi_workspace, cx) =
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project1.clone(), window, cx));
 
-        multi_workspace.update(cx, |mw, cx| {
-            mw.open_sidebar(cx);
-        });
-
         multi_workspace.update_in(cx, |mw, _, cx| {
             mw.set_random_database_id(cx);
         });
@@ -5333,7 +5307,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             session_id: Some(session_id.clone()),
             bookmarks: Default::default(),
             window_id: Some(99),
@@ -5401,10 +5375,6 @@ mod tests {
         let (multi_workspace, cx) =
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project1.clone(), window, cx));
 
-        multi_workspace.update(cx, |mw, cx| {
-            mw.open_sidebar(cx);
-        });
-
         multi_workspace.update_in(cx, |mw, _, cx| {
             mw.workspace().update(cx, |ws, _cx| {
                 ws.set_database_id(ws1_id);
@@ -5430,7 +5400,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             session_id: Some(session_id.to_owned()),
             bookmarks: Default::default(),
             window_id: Some(window_id_val),
@@ -5448,7 +5418,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             session_id: Some(session_id.to_owned()),
             bookmarks: Default::default(),
             window_id: Some(window_id_val),
@@ -5502,10 +5472,6 @@ mod tests {
         let (multi_workspace, cx) =
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project1.clone(), window, cx));
 
-        multi_workspace.update(cx, |mw, cx| {
-            mw.open_sidebar(cx);
-        });
-
         multi_workspace.update_in(cx, |mw, _, cx| {
             mw.set_random_database_id(cx);
         });
@@ -5528,7 +5494,7 @@ mod tests {
             center: Default::default(),
             window_bounds: Default::default(),
             display: Default::default(),
-            docks: Default::default(),
+            left_dock: Default::default(),
             session_id: Some(session_id.clone()),
             bookmarks: Default::default(),
             window_id: Some(88),
@@ -5613,10 +5579,6 @@ mod tests {
         let (multi_workspace, cx) =
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project1.clone(), window, cx));
 
-        multi_workspace.update(cx, |mw, cx| {
-            mw.open_sidebar(cx);
-        });
-
         let session_id = format!("close-quit-session-{}", Uuid::new_v4());
 
         let workspace1 = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
@@ -5675,10 +5637,6 @@ mod tests {
 
         let (multi_workspace, cx) =
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project1.clone(), window, cx));
-
-        multi_workspace.update(cx, |mw, cx| {
-            mw.open_sidebar(cx);
-        });
 
         let session_id = format!("close-default-session-{}", Uuid::new_v4());
 
@@ -6588,10 +6546,6 @@ mod tests {
         let (multi_workspace, cx) = cx
             .add_window_view(|window, cx| MultiWorkspace::test_new(project_2.clone(), window, cx));
 
-        multi_workspace.update(cx, |mw, cx| {
-            mw.open_sidebar(cx);
-        });
-
         multi_workspace.update_in(cx, |mw, window, cx| {
             mw.test_add_workspace(project_1.clone(), window, cx);
         });
@@ -6726,8 +6680,6 @@ mod tests {
         let (multi_workspace, cx) = cx
             .add_window_view(|window, cx| MultiWorkspace::test_new(project_a.clone(), window, cx));
 
-        multi_workspace.update(cx, |mw, cx| mw.open_sidebar(cx));
-
         let workspace_b = multi_workspace.update_in(cx, |mw, window, cx| {
             mw.test_add_workspace(project_b.clone(), window, cx)
         });
@@ -6832,8 +6784,6 @@ mod tests {
 
         let (multi_workspace, cx) = cx
             .add_window_view(|window, cx| MultiWorkspace::test_new(project_a.clone(), window, cx));
-
-        multi_workspace.update(cx, |mw, cx| mw.open_sidebar(cx));
 
         let workspace_b = multi_workspace.update_in(cx, |mw, window, cx| {
             mw.test_add_workspace(project_b.clone(), window, cx)

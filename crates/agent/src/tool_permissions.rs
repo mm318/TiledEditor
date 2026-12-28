@@ -621,7 +621,6 @@ mod tests {
             auto_generate_thread_titles: true,
             max_idle_retained_threads: 5,
             threads_sidebar: agent_settings::ThreadsSidebarSettings {
-                auto_open: true,
                 default_width: px(300.),
             },
             thinking_display: Default::default(),

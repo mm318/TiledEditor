@@ -715,8 +715,6 @@ fn update_command_palette_filter(cx: &mut App) {
                 filter.hide_namespace("agents");
                 filter.hide_namespace("assistant");
             }
-
-            filter.show_namespace("multi_workspace");
         }
 
         // Skills are surfaced through the settings UI now, so this command
@@ -962,7 +960,6 @@ mod tests {
             auto_generate_thread_titles: true,
             max_idle_retained_threads: 5,
             threads_sidebar: agent_settings::ThreadsSidebarSettings {
-                auto_open: true,
                 default_width: px(300.),
             },
             thinking_display: Default::default(),

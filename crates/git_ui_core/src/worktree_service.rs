@@ -1184,12 +1184,12 @@ async fn open_worktree_workspace(
                         + Send,
                 >,
             > = if transfer_state {
-                let dock_structure = previous_state.dock_structure;
+                let left_dock = previous_state.left_dock;
                 Some(Box::new(
                     move |workspace: &mut Workspace,
                           window: &mut gpui::Window,
                           cx: &mut gpui::Context<Workspace>| {
-                        workspace.set_dock_structure(dock_structure, window, cx);
+                        workspace.restore_left_dock_state(left_dock, window, cx);
                     },
                 ))
             } else {
@@ -1500,7 +1500,6 @@ mod tests {
 
         let spawned_task_labels = Arc::new(Mutex::new(Vec::new()));
         multi_workspace.update(cx, |multi_workspace, cx| {
-            multi_workspace.retain_active_workspace(cx);
             let active_workspace = multi_workspace.workspace().clone();
             install_counting_runner_and_worktree_hook(
                 &active_workspace,
@@ -1641,9 +1640,6 @@ mod tests {
 
         let (multi_workspace, cx) =
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
-        multi_workspace.update(cx, |multi_workspace, cx| {
-            multi_workspace.retain_active_workspace(cx);
-        });
 
         // Create a linked worktree from the trusted main worktree
         let main_workspace = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
@@ -1721,9 +1717,6 @@ mod tests {
                 .await;
             let (multi_workspace, window_cx) = cx.add_window_view(|window, cx| {
                 MultiWorkspace::test_new(project.clone(), window, cx)
-            });
-            multi_workspace.update(window_cx, |multi_workspace, cx| {
-                multi_workspace.retain_active_workspace(cx);
             });
             let main_workspace = multi_workspace.read_with(window_cx, |multi_workspace, _| {
                 multi_workspace.workspace().clone()

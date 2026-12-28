@@ -23,7 +23,7 @@ use gpui::{
 };
 use platform_title_bar::PlatformTitleBar;
 use pretty_assertions::assert_eq;
-use project::AgentId;
+use project::{AgentId, DisableAiSettings};
 use settings::{FontSize, Settings, SettingsStore, UiDensity};
 use std::{
     path::{Path, PathBuf},
@@ -31,7 +31,8 @@ use std::{
 };
 use util::{path_list::PathList, rel_path::rel_path};
 use workspace::{
-    dock::{DockPosition, PanelEvent, test::TestPanel},
+    FocusWorkspaceSidebar,
+    dock::{DockPosition, test::TestPanel},
     item::test::TestItem,
 };
 
@@ -1050,18 +1051,6 @@ async fn test_key_change_keeps_the_group_of_closed_rows_that_stay_listed(cx: &mu
 }
 
 fn setup_sidebar(
-    multi_workspace: &Entity<MultiWorkspace>,
-    cx: &mut gpui::VisualTestContext,
-) -> Entity<Sidebar> {
-    let sidebar = setup_sidebar_closed(multi_workspace, cx);
-    multi_workspace.update_in(cx, |mw, window, cx| {
-        mw.toggle_sidebar(window, cx);
-    });
-    cx.run_until_parked();
-    sidebar
-}
-
-fn setup_sidebar_closed(
     multi_workspace: &Entity<MultiWorkspace>,
     cx: &mut gpui::VisualTestContext,
 ) -> Entity<Sidebar> {
@@ -2824,7 +2813,7 @@ async fn test_leaving_sidebar_after_previous_focus_target_is_removed(cx: &mut Te
     let project = init_test_project("/my-project", cx).await;
     let (multi_workspace, cx) =
         cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
-    let sidebar = setup_sidebar_closed(&multi_workspace, cx);
+    let sidebar = setup_sidebar(&multi_workspace, cx);
     let workspace = multi_workspace.read_with(cx, |multi_workspace, _cx| {
         multi_workspace.workspace().clone()
     });
@@ -2833,19 +2822,16 @@ async fn test_leaving_sidebar_after_previous_focus_target_is_removed(cx: &mut Te
         workspace.set_titlebar_item(AnyView::from(title_bar.clone()), window, cx);
         let panel = cx.new(|cx| TestPanel::new(DockPosition::Right, 100, cx));
         workspace.add_panel(panel.clone(), window, cx);
-        workspace.toggle_dock(DockPosition::Right, window, cx);
         panel
     });
-    cx.run_until_parked();
-    panel.update(cx, |_, cx| cx.emit(PanelEvent::ZoomIn));
     cx.run_until_parked();
     title_bar.update_in(cx, |title_bar, window, cx| {
         title_bar.focus_handle(cx).focus(window, cx);
     });
     cx.run_until_parked();
-    let focus_state = |cx: &mut VisualTestContext| {
+    let focused_region = |cx: &mut VisualTestContext| {
         cx.update(|window, cx| {
-            let focused_region = [
+            [
                 (FocusedRegion::TitleBar, title_bar.focus_handle(cx)),
                 (FocusedRegion::Sidebar, sidebar.focus_handle(cx)),
                 (FocusedRegion::Panel, panel.focus_handle(cx)),
@@ -2854,19 +2840,18 @@ async fn test_leaving_sidebar_after_previous_focus_target_is_removed(cx: &mut Te
             .into_iter()
             .find_map(|(region, focus_handle)| {
                 focus_handle.contains_focused(window, cx).then_some(region)
-            });
-            (focused_region, panel.read(cx).zoomed)
+            })
         })
     };
-    assert_eq!(focus_state(cx), (Some(FocusedRegion::TitleBar), true));
+    assert_eq!(focused_region(cx), Some(FocusedRegion::TitleBar));
 
     cx.dispatch_action(FocusWorkspaceSidebar);
     cx.run_until_parked();
-    assert_eq!(focus_state(cx), (Some(FocusedRegion::Sidebar), true));
+    assert_eq!(focused_region(cx), Some(FocusedRegion::Sidebar));
 
     cx.dispatch_action(FocusWorkspaceSidebar);
     cx.run_until_parked();
-    assert_eq!(focus_state(cx), (Some(FocusedRegion::TitleBar), true));
+    assert_eq!(focused_region(cx), Some(FocusedRegion::TitleBar));
 
     cx.dispatch_action(FocusWorkspaceSidebar);
     cx.run_until_parked();
@@ -2874,11 +2859,11 @@ async fn test_leaving_sidebar_after_previous_focus_target_is_removed(cx: &mut Te
         workspace.clear_titlebar_item(window, cx);
     });
     cx.run_until_parked();
-    assert_eq!(focus_state(cx), (Some(FocusedRegion::Sidebar), true));
+    assert_eq!(focused_region(cx), Some(FocusedRegion::Sidebar));
 
     cx.dispatch_action(FocusWorkspaceSidebar);
     cx.run_until_parked();
-    assert_eq!(focus_state(cx), (Some(FocusedRegion::Panel), true));
+    assert_eq!(focused_region(cx), Some(FocusedRegion::Pane));
 }
 
 #[gpui::test]
@@ -2886,7 +2871,7 @@ async fn test_window_frame_corners_follow_content(cx: &mut TestAppContext) {
     let project = init_test_project("/my-project", cx).await;
     let (multi_workspace, cx) =
         cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
-    setup_sidebar_closed(&multi_workspace, cx);
+    setup_sidebar(&multi_workspace, cx);
     let workspace = multi_workspace.read_with(cx, |multi_workspace, _cx| {
         multi_workspace.workspace().clone()
     });
@@ -2902,22 +2887,6 @@ async fn test_window_frame_corners_follow_content(cx: &mut TestAppContext) {
         workspace.set_titlebar_item(AnyView::from(title_bar), window, cx);
         let panel = cx.new(|cx| TestPanel::new(DockPosition::Right, 100, cx));
         workspace.add_panel(panel, window, cx);
-        workspace.toggle_dock(DockPosition::Right, window, cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(
-        window_corners(cx),
-        WindowCorners {
-            top_left: WindowCorner::Rounded,
-            top_right: WindowCorner::Rounded,
-            bottom_left: WindowCorner::Square,
-            bottom_right: WindowCorner::Square,
-        },
-        "title bar shown, sidebar closed"
-    );
-
-    multi_workspace.update_in(cx, |multi_workspace, window, cx| {
-        multi_workspace.toggle_sidebar(window, cx);
     });
     cx.run_until_parked();
     assert_eq!(
@@ -2928,7 +2897,7 @@ async fn test_window_frame_corners_follow_content(cx: &mut TestAppContext) {
             bottom_left: WindowCorner::Rounded,
             bottom_right: WindowCorner::Rounded,
         },
-        "title bar shown, sidebar open"
+        "title bar shown"
     );
 
     workspace.update_in(cx, |workspace, window, cx| {
@@ -2943,7 +2912,7 @@ async fn test_window_frame_corners_follow_content(cx: &mut TestAppContext) {
             bottom_left: WindowCorner::Rounded,
             bottom_right: WindowCorner::Rounded,
         },
-        "title bar hidden, sidebar open"
+        "title bar hidden"
     );
 
     cx.update_global::<SettingsStore, _>(|store, cx| {
@@ -2960,12 +2929,12 @@ async fn test_window_frame_corners_follow_content(cx: &mut TestAppContext) {
             bottom_left: WindowCorner::Rounded,
             bottom_right: WindowCorner::Square,
         },
-        "title bar and status bar hidden, sidebar open"
+        "title bar and status bar hidden"
     );
 }
 
 #[gpui::test]
-async fn test_agent_panel_button_moves_with_the_sidebar(cx: &mut TestAppContext) {
+async fn test_agent_panel_button_is_in_the_bottom_bar(cx: &mut TestAppContext) {
     let project = init_test_project_with_agent_panel("/my-project", cx).await;
     let (multi_workspace, cx) =
         cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
@@ -2975,23 +2944,15 @@ async fn test_agent_panel_button_moves_with_the_sidebar(cx: &mut TestAppContext)
     workspace.update_in(cx, |workspace, window, cx| {
         let panel = cx.new(|cx| TestPanel::new(DockPosition::Right, 100, cx));
         workspace.add_panel(panel, window, cx);
-        workspace.toggle_dock(DockPosition::Right, window, cx);
     });
     cx.run_until_parked();
 
     let history_button = cx.debug_bounds("ICON-Clock").unwrap();
     let agent_button = cx.debug_bounds("ICON-CodecraftAssistant").unwrap();
     assert_eq!(agent_button.top(), history_button.top());
+    let bottom_bar = cx.debug_bounds("sidebar-bottom-bar").unwrap();
     assert!(agent_button.left() > history_button.right());
-    assert!(agent_button.left() - history_button.right() < px(10.));
-
-    multi_workspace.update_in(cx, |multi_workspace, window, cx| {
-        multi_workspace.toggle_sidebar(window, cx);
-    });
-    cx.run_until_parked();
-    let status_bar = cx.debug_bounds("status-bar").unwrap();
-    let agent_button = cx.debug_bounds("ICON-CodecraftAssistant").unwrap();
-    assert!(status_bar.contains(&agent_button.center()));
+    assert!(bottom_bar.right() - agent_button.right() < px(15.));
 }
 
 #[gpui::test]
@@ -4639,8 +4600,7 @@ async fn test_agent_panel_terminal_notifications_update_sidebar(cx: &mut TestApp
     });
     cx.run_until_parked();
 
-    sidebar.read_with(cx, |sidebar, cx| {
-        assert!(sidebar.has_notifications(cx));
+    sidebar.read_with(cx, |sidebar, _| {
         assert!(sidebar.contents.notified_terminals.contains(&build_terminal_id));
         assert!(sidebar.contents.entries.iter().any(|entry| {
             matches!(entry, ListEntry::Terminal(terminal) if terminal.metadata.terminal_id == build_terminal_id && terminal.has_notification)
@@ -4652,8 +4612,7 @@ async fn test_agent_panel_terminal_notifications_update_sidebar(cx: &mut TestApp
     });
     cx.run_until_parked();
 
-    sidebar.read_with(cx, |sidebar, cx| {
-        assert!(!sidebar.has_notifications(cx));
+    sidebar.read_with(cx, |sidebar, _| {
         assert!(
             !sidebar
                 .contents
@@ -7664,7 +7623,7 @@ async fn test_focused_thread_tracks_user_intent(cx: &mut TestAppContext) {
             .expect("session_id_a should exist in metadata store")
     });
     sidebar.update_in(cx, |sidebar, window, cx| {
-        sidebar.activate_thread(thread_metadata_a, &workspace_a, false, window, cx);
+        sidebar.activate_thread(thread_metadata_a, &workspace_a, window, cx);
     });
     cx.run_until_parked();
 
@@ -7712,7 +7671,7 @@ async fn test_focused_thread_tracks_user_intent(cx: &mut TestAppContext) {
             .expect("session_id_b should exist in metadata store")
     });
     sidebar.update_in(cx, |sidebar, window, cx| {
-        sidebar.activate_thread(thread_metadata_b, &workspace_b, false, window, cx);
+        sidebar.activate_thread(thread_metadata_b, &workspace_b, window, cx);
     });
     cx.run_until_parked();
 
@@ -13996,127 +13955,80 @@ async fn add_test_project(
 }
 
 #[gpui::test]
-async fn test_workspace_lifecycle_retains_projects_when_sidebar_is_closed(cx: &mut TestAppContext) {
+async fn test_only_projects_are_listed_when_ai_is_disabled(cx: &mut TestAppContext) {
+    let (fs, project_a) = init_multi_project_test(&["/project-a", "/project-b"], cx).await;
+    let (multi_workspace, cx) =
+        cx.add_window_view(|window, cx| MultiWorkspace::test_new(project_a.clone(), window, cx));
+    let sidebar = setup_sidebar(&multi_workspace, cx);
+    save_n_test_threads(1, &project_a, cx).await;
+    let workspace_a = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
+    let workspace_b = add_test_project("/project-b", &fs, &multi_workspace, cx).await;
+    let entries_with_threads = visible_entries_as_strings(&sidebar, cx);
+    assert_eq!(entries_with_threads.len(), 3);
+    assert!(cx.debug_bounds("sidebar-search-bar").is_some());
+    assert!(cx.debug_bounds("sidebar-bottom-bar").is_some());
+
+    cx.update(|_, cx| {
+        DisableAiSettings::override_global(DisableAiSettings { disable_ai: true }, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        visible_entries_as_strings(&sidebar, cx),
+        ["v [project-b]", "v [project-a]"]
+    );
+    assert!(cx.debug_bounds("sidebar-search-bar").is_none());
+    assert!(cx.debug_bounds("sidebar-bottom-bar").is_none());
+
+    focus_sidebar(&sidebar, cx);
+    cx.dispatch_action(SelectNext);
+    cx.dispatch_action(Confirm);
+    cx.run_until_parked();
+    multi_workspace.read_with(cx, |mw, _| {
+        assert_eq!(mw.workspace(), &workspace_a);
+        assert!(mw.workspaces().any(|workspace| workspace == &workspace_b));
+    });
+
+    cx.update(|_, cx| {
+        DisableAiSettings::override_global(DisableAiSettings { disable_ai: false }, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        visible_entries_as_strings(&sidebar, cx).len(),
+        entries_with_threads.len()
+    );
+}
+
+#[gpui::test]
+async fn test_opened_projects_stay_in_the_window(cx: &mut TestAppContext) {
     let (fs, project_a) =
         init_multi_project_test(&["/project-a", "/project-b", "/project-c"], cx).await;
     let (multi_workspace, cx) =
         cx.add_window_view(|window, cx| MultiWorkspace::test_new(project_a, window, cx));
-    let _sidebar = setup_sidebar_closed(&multi_workspace, cx);
-
-    let workspace_a = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
-    assert!(!multi_workspace.read_with(cx, |mw, _| mw.sidebar_open()));
-    assert_eq!(
-        multi_workspace.read_with(cx, |mw, _| mw.workspaces().count()),
-        1
-    );
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspace() == &workspace_a));
-
-    let workspace_b = add_test_project("/project-b", &fs, &multi_workspace, cx).await;
-    assert_eq!(
-        multi_workspace.read_with(cx, |mw, _| mw.workspaces().count()),
-        2
-    );
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspace() == &workspace_b));
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspaces().any(|w| w == &workspace_a)));
-
-    let workspace_c = add_test_project("/project-c", &fs, &multi_workspace, cx).await;
-    assert_eq!(
-        multi_workspace.read_with(cx, |mw, _| mw.workspaces().count()),
-        3
-    );
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspace() == &workspace_c));
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspaces().any(|w| w == &workspace_b)));
-}
-
-#[gpui::test]
-async fn test_workspaces_remain_retained_after_sidebar_closes(cx: &mut TestAppContext) {
-    let (fs, project_a) = init_multi_project_test(
-        &["/project-a", "/project-b", "/project-c", "/project-d"],
-        cx,
-    )
-    .await;
-    let (multi_workspace, cx) =
-        cx.add_window_view(|window, cx| MultiWorkspace::test_new(project_a, window, cx));
     let _sidebar = setup_sidebar(&multi_workspace, cx);
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.sidebar_open()));
     let workspace_a = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
 
     let workspace_b = add_test_project("/project-b", &fs, &multi_workspace, cx).await;
-    assert_eq!(
-        multi_workspace.read_with(cx, |mw, _| mw.workspaces().count()),
-        2
-    );
+    multi_workspace.read_with(cx, |mw, _| {
+        assert_eq!(mw.workspaces().count(), 2);
+        assert_eq!(mw.workspace(), &workspace_b);
+        assert!(mw.workspaces().any(|workspace| workspace == &workspace_a));
+    });
 
     multi_workspace.update_in(cx, |mw, window, cx| {
         mw.activate(workspace_a, None, window, cx)
     });
     cx.run_until_parked();
-    assert_eq!(
-        multi_workspace.read_with(cx, |mw, _| mw.workspaces().count()),
-        2
-    );
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspaces().any(|w| w == &workspace_b)));
-
-    multi_workspace.update_in(cx, |mw, window, cx| mw.close_sidebar(window, cx));
-    cx.run_until_parked();
-    assert_eq!(
-        multi_workspace.read_with(cx, |mw, _| mw.workspaces().count()),
-        2
-    );
-
-    let workspace_c = add_test_project("/project-c", &fs, &multi_workspace, cx).await;
-    assert_eq!(
-        multi_workspace.read_with(cx, |mw, _| mw.workspaces().count()),
-        3
-    );
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspace() == &workspace_c));
-
-    let workspace_d = add_test_project("/project-d", &fs, &multi_workspace, cx).await;
-    assert_eq!(
-        multi_workspace.read_with(cx, |mw, _| mw.workspaces().count()),
-        4
-    );
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspace() == &workspace_d));
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspaces().any(|w| w == &workspace_c)));
-}
-
-#[gpui::test]
-async fn test_sidebar_opening_keeps_existing_retained_workspaces(cx: &mut TestAppContext) {
-    let (fs, project_a) =
-        init_multi_project_test(&["/project-a", "/project-b", "/project-c"], cx).await;
-    let (multi_workspace, cx) =
-        cx.add_window_view(|window, cx| MultiWorkspace::test_new(project_a, window, cx));
-    setup_sidebar_closed(&multi_workspace, cx);
-
-    let workspace_a = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
-    let workspace_b = add_test_project("/project-b", &fs, &multi_workspace, cx).await;
-    assert_eq!(
-        multi_workspace.read_with(cx, |mw, _| mw.workspaces().count()),
-        2
-    );
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspace() == &workspace_b));
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspaces().any(|w| w == &workspace_a)));
-
-    multi_workspace.update_in(cx, |mw, window, cx| {
-        mw.toggle_sidebar(window, cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(
-        multi_workspace.read_with(cx, |mw, _| mw.workspaces().count()),
-        2
-    );
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspaces().any(|w| w == &workspace_b)));
-
-    multi_workspace.update_in(cx, |mw, window, cx| {
-        mw.toggle_sidebar(window, cx);
+    multi_workspace.read_with(cx, |mw, _| {
+        assert_eq!(mw.workspaces().count(), 2);
+        assert!(mw.workspaces().any(|workspace| workspace == &workspace_b));
     });
 
     let workspace_c = add_test_project("/project-c", &fs, &multi_workspace, cx).await;
-    assert_eq!(
-        multi_workspace.read_with(cx, |mw, _| mw.workspaces().count()),
-        3
-    );
-    assert!(multi_workspace.read_with(cx, |mw, _| mw.workspace() == &workspace_c));
+    multi_workspace.read_with(cx, |mw, _| {
+        assert_eq!(mw.workspaces().count(), 3);
+        assert_eq!(mw.workspace(), &workspace_c);
+        assert!(mw.workspaces().any(|workspace| workspace == &workspace_b));
+    });
 }
 
 #[gpui::test]
@@ -14891,7 +14803,6 @@ async fn test_delta_checkout_groups_with_its_source(cx: &mut TestAppContext) {
     let (multi_workspace, cx) =
         cx.add_window_view(|window, cx| MultiWorkspace::test_new(source_project, window, cx));
     multi_workspace.update_in(cx, |multi_workspace, window, cx| {
-        multi_workspace.retain_active_workspace(cx);
         multi_workspace.test_add_workspace(first_project, window, cx);
         multi_workspace.test_add_workspace(second_project, window, cx);
     });

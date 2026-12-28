@@ -1,6 +1,5 @@
 use crate::{
-    CloseWindow, NewFile, ToggleFileFinder, ToggleProjectSymbols, ToggleZoom, Workspace,
-    WorkspaceItemBuilder, ZoomIn, ZoomOut,
+    CloseWindow, NewFile, ToggleFileFinder, ToggleProjectSymbols, Workspace, WorkspaceItemBuilder,
     focus_follows_mouse::FocusFollowsMouse as _,
     invalid_item_view::InvalidItemView,
     item::{
@@ -291,8 +290,6 @@ pub enum Event {
     ItemUnpinned,
     ChangeItemTitle,
     Focus,
-    ZoomIn,
-    ZoomOut,
     UserSavedItem {
         item: Box<dyn WeakItemHandle>,
         save_intent: SaveIntent,
@@ -318,8 +315,6 @@ impl fmt::Debug for Event {
             Event::CanvasActivated => f.write_str("CanvasActivated"),
             Event::ChangeItemTitle => f.write_str("ChangeItemTitle"),
             Event::Focus => f.write_str("Focus"),
-            Event::ZoomIn => f.write_str("ZoomIn"),
-            Event::ZoomOut => f.write_str("ZoomOut"),
             Event::UserSavedItem { item, save_intent } => f
                 .debug_struct("UserSavedItem")
                 .field("item", &item.id())
@@ -344,14 +339,13 @@ pub enum PaneRole {
 
 /// A container for 0 to many items that are open in the workspace.
 /// Treats all items uniformly via the [`ItemHandle`] trait, whether it's an editor, search results multibuffer, terminal or something else,
-/// responsible for managing item tabs, focus and zoom states and drag and drop features.
+/// responsible for managing item tabs, focus and drag and drop features.
 pub struct Pane {
     role: PaneRole,
     focus_handle: FocusHandle,
     items: Vec<Box<dyn ItemHandle>>,
     activation_history: Vec<ActivationHistoryEntry>,
     next_activation_timestamp: Arc<AtomicUsize>,
-    zoomed: bool,
     was_focused: bool,
     active_item_index: usize,
     preview_item_id: Option<EntityId>,
@@ -500,7 +494,6 @@ impl Pane {
             activation_history: Vec::new(),
             next_activation_timestamp: next_timestamp.clone(),
             was_focused: false,
-            zoomed: false,
             active_item_index: 0,
             preview_item_id: None,
             max_tabs,
@@ -560,9 +553,6 @@ impl Pane {
         }
         self.role = PaneRole::Tabs { shows_canvas: true };
         self.update_toolbar(window, cx);
-        if self.zoomed {
-            cx.emit(Event::ZoomOut);
-        }
         cx.emit(Event::CanvasActivated);
         cx.notify();
     }
@@ -1338,32 +1328,6 @@ impl Pane {
         self.items.get(ix).map(|i| i.as_ref())
     }
 
-    pub fn toggle_zoom(&mut self, _: &ToggleZoom, window: &mut Window, cx: &mut Context<Self>) {
-        if self.zoomed {
-            cx.emit(Event::ZoomOut);
-        } else if self.active_item().is_some() {
-            if !self.focus_handle.contains_focused(window, cx) {
-                cx.focus_self(window);
-            }
-            cx.emit(Event::ZoomIn);
-        }
-    }
-
-    pub fn zoom_in(&mut self, _: &ZoomIn, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.zoomed && self.active_item().is_some() {
-            if !self.focus_handle.contains_focused(window, cx) {
-                cx.focus_self(window);
-            }
-            cx.emit(Event::ZoomIn);
-        }
-    }
-
-    pub fn zoom_out(&mut self, _: &ZoomOut, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.zoomed {
-            cx.emit(Event::ZoomOut);
-        }
-    }
-
     pub fn activate_item(
         &mut self,
         index: usize,
@@ -2092,10 +2056,6 @@ impl Pane {
                 .lock()
                 .paths_by_item
                 .remove(&item.item_id());
-        }
-
-        if self.items.is_empty() && close_pane_if_empty && self.zoomed {
-            cx.emit(Event::ZoomOut);
         }
 
         cx.notify();
@@ -3611,17 +3571,6 @@ impl Pane {
             })
     }
 
-    pub fn set_zoomed(&mut self, zoomed: bool, cx: &mut Context<Self>) {
-        if self.zoomed != zoomed {
-            self.zoomed = zoomed;
-            cx.notify();
-        }
-    }
-
-    pub fn is_zoomed(&self) -> bool {
-        self.zoomed
-    }
-
     /// Moves an item to another position among the tabs.
     fn move_item(
         &mut self,
@@ -3937,26 +3886,7 @@ impl Pane {
                                 .action("Search Symbols", ToggleProjectSymbols.boxed_clone())
                         }))
                     }),
-            )
-            .when(!self.shows_canvas(), |this| {
-                let zoomed = self.is_zoomed();
-                this.child(
-                    IconButton::new("toggle_zoom", IconName::Maximize)
-                        .icon_size(IconSize::Small)
-                        .toggle_state(zoomed)
-                        .selected_icon(IconName::Minimize)
-                        .on_click(cx.listener(|pane, _, window, cx| {
-                            pane.toggle_zoom(&crate::ToggleZoom, window, cx);
-                        }))
-                        .tooltip(move |_window, cx| {
-                            Tooltip::for_action(
-                                if zoomed { "Zoom Out" } else { "Zoom In" },
-                                &ToggleZoom,
-                                cx,
-                            )
-                        }),
-                )
-            });
+            );
         Some(buttons.into_any_element())
     }
 }
@@ -4006,9 +3936,6 @@ impl Render for Pane {
                     this.size_full()
                 }
             })
-            .on_action(cx.listener(Pane::toggle_zoom))
-            .on_action(cx.listener(Pane::zoom_in))
-            .on_action(cx.listener(Pane::zoom_out))
             .on_action(cx.listener(Self::navigate_backward))
             .on_action(cx.listener(Self::navigate_forward))
             .on_action(cx.listener(Self::go_to_older_tag))

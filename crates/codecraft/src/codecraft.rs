@@ -25,7 +25,6 @@ use editor::{Editor, MultiBuffer, MultiBufferOffset, ToPoint as _};
 use extension_host::ExtensionStore;
 use feature_flags::{FeatureFlagAppExt as _, PanicFeatureFlag};
 use fs::Fs;
-use futures::FutureExt as _;
 use futures::{StreamExt, channel::mpsc, select_biased};
 use gpui::{
     Action, App, AppContext as _, AsyncWindowContext, ClipboardItem, Context, DismissEvent,
@@ -553,7 +552,7 @@ pub fn initialize_workspace(app_state: Arc<AppState>, cx: &mut App) {
             status_bar.add_right_item(pending_keystrokes_indicator, window, cx);
         });
 
-        let panels_task = initialize_panels(window, cx);
+        let panels_task = initialize_panels(workspace, window, cx);
         workspace.set_panels_task(panels_task);
         register_actions(app_state.clone(), workspace, window, cx);
 
@@ -676,29 +675,18 @@ fn show_software_emulation_warning_if_needed(
     }
 }
 
-fn initialize_panels(window: &mut Window, cx: &mut Context<Workspace>) -> Task<anyhow::Result<()>> {
+fn initialize_panels(
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Task<anyhow::Result<()>> {
+    let project_panel = ProjectPanel::new(workspace, window, cx);
+    workspace.add_panel(project_panel, window, cx);
+
     cx.spawn_in(window, async move |workspace_handle, cx| {
-        let project_panel = ProjectPanel::load(workspace_handle.clone(), cx.clone());
-
-        async fn add_panel_when_ready(
-            panel_task: impl Future<Output = anyhow::Result<Entity<impl workspace::Panel>>> + 'static,
-            workspace_handle: WeakEntity<Workspace>,
-            mut cx: gpui::AsyncWindowContext,
-        ) {
-            if let Some(panel) = panel_task.await.context("failed to load panel").log_err()
-            {
-                workspace_handle
-                    .update_in(&mut cx, |workspace, window, cx| {
-                        workspace.add_panel(panel, window, cx);
-                    })
-                    .log_err();
-            }
-        }
-
-        futures::join!(
-            add_panel_when_ready(project_panel, workspace_handle.clone(), cx.clone()),
-            initialize_agent_panel(workspace_handle.clone(), cx.clone()).map(|r| r.log_err()),
-        );
+        initialize_agent_panel(workspace_handle.clone(), cx.clone())
+            .await
+            .log_err();
 
         workspace_handle.update(cx, |workspace, cx| {
             workspace.finish_dock_restoration(cx);
@@ -2835,6 +2823,7 @@ mod tests {
     };
     use extension::ExtensionHostProxy;
     use fs::FakeFs;
+    use futures::FutureExt as _;
     use gpui::{
         Action, AnyWindowHandle, App, AssetSource, BorrowAppContext, MenuItem, TestAppContext,
         UpdateGlobal, VisualTestContext, WindowHandle, actions, point,
@@ -3253,7 +3242,6 @@ mod tests {
         multi_workspace_1
             .update(cx, |multi_workspace, _window, cx| {
                 assert_eq!(multi_workspace.workspaces().count(), 2);
-                assert!(multi_workspace.sidebar_open());
                 let workspace = multi_workspace.workspace().read(cx);
                 assert_eq!(
                     workspace
@@ -5775,32 +5763,6 @@ mod tests {
         );
     }
 
-    /// The jetbrains keymap's `"shift-escape": null` has no context, so it matches at the focused
-    /// element and hides any binding that only matches an ancestor, such as the panel around a
-    /// focused child.
-    #[gpui::test]
-    fn test_jetbrains_shift_escape_closes_active_dock(cx: &mut TestAppContext) {
-        init_keymap_test(cx);
-
-        for (default_keymap, jetbrains_keymap) in [
-            ("keymaps/default-linux.json", "keymaps/linux/jetbrains.json"),
-            ("keymaps/default-macos.json", "keymaps/macos/jetbrains.json"),
-        ] {
-            let bindings = base_keymap_bindings_for(
-                default_keymap,
-                jetbrains_keymap,
-                "shift-escape",
-                "Workspace > Dock > ProjectPanel",
-                cx,
-            );
-            assert_eq!(
-                bindings,
-                ["workspace::CloseActiveDock"],
-                "{jetbrains_keymap}"
-            );
-        }
-    }
-
     #[gpui::test]
     async fn test_base_keymap(cx: &mut gpui::TestAppContext) {
         let executor = cx.executor();
@@ -6784,11 +6746,6 @@ mod tests {
             let project = project1.clone();
             |window, cx| MultiWorkspace::test_new(project, window, cx)
         });
-        window
-            .update(cx, |multi_workspace, _, cx| {
-                multi_workspace.open_sidebar(cx);
-            })
-            .unwrap();
 
         cx.run_until_parked();
         assert_eq!(cx.windows().len(), 1, "Should start with 1 window");
@@ -7073,11 +7030,6 @@ mod tests {
             let project = project1.clone();
             |window, cx| MultiWorkspace::test_new(project, window, cx)
         });
-        window1
-            .update(cx, |multi_workspace, _, cx| {
-                multi_workspace.open_sidebar(cx);
-            })
-            .unwrap();
 
         cx.run_until_parked();
 
@@ -7104,11 +7056,6 @@ mod tests {
             let project = project3.clone();
             |window, cx| MultiWorkspace::test_new(project, window, cx)
         });
-        window2
-            .update(cx, |multi_workspace, _, cx| {
-                multi_workspace.open_sidebar(cx);
-            })
-            .unwrap();
 
         cx.run_until_parked();
         assert_eq!(cx.windows().len(), 2);
@@ -7372,11 +7319,6 @@ mod tests {
             let project = project1.clone();
             |window, cx| MultiWorkspace::test_new(project, window, cx)
         });
-        window
-            .update(cx, |multi_workspace, _, cx| {
-                multi_workspace.open_sidebar(cx);
-            })
-            .unwrap();
         cx.run_until_parked();
 
         let project2 = Project::test(app_state.fs.clone(), [path!("/dir2").as_ref()], cx).await;
@@ -7524,14 +7466,8 @@ mod tests {
             .expect("failed to open first workspace");
 
         window_a
-            .update(cx, |multi_workspace, _, cx| {
-                multi_workspace.open_sidebar(cx);
-            })
-            .unwrap();
-
-        window_a
             .update(cx, |multi_workspace, window, cx| {
-                multi_workspace.open_project(vec![dir2.into()], OpenMode::Activate, window, cx)
+                multi_workspace.open_project(vec![dir2.into()], window, cx)
             })
             .unwrap()
             .await
@@ -7554,12 +7490,6 @@ mod tests {
             })
             .await
             .expect("failed to open third workspace");
-
-        window_b
-            .update(cx, |multi_workspace, _, cx| {
-                multi_workspace.open_sidebar(cx);
-            })
-            .unwrap();
 
         // Currently dir2 is active because it was added last.
         // So, switch window_a's active workspace to dir1 (index 0).
@@ -7734,14 +7664,8 @@ mod tests {
             .expect("failed to open first workspace");
 
         window
-            .update(cx, |multi_workspace, _, cx| {
-                multi_workspace.open_sidebar(cx);
-            })
-            .unwrap();
-
-        window
             .update(cx, |multi_workspace, window, cx| {
-                multi_workspace.open_project(vec![dir2.into()], OpenMode::Activate, window, cx)
+                multi_workspace.open_project(vec![dir2.into()], window, cx)
             })
             .unwrap()
             .await
@@ -8009,11 +7933,9 @@ mod tests {
             .await
             .expect("failed to open workspace");
 
-        window.update(cx, |mw, _, cx| mw.open_sidebar(cx)).unwrap();
-
         window
             .update(cx, |mw, window, cx| {
-                mw.open_project(vec![path!("/root_b").into()], OpenMode::Add, window, cx)
+                mw.open_project(vec![path!("/root_b").into()], window, cx)
             })
             .unwrap()
             .await
@@ -8021,7 +7943,7 @@ mod tests {
 
         window
             .update(cx, |mw, window, cx| {
-                mw.open_project(vec![path!("/root_c").into()], OpenMode::Add, window, cx)
+                mw.open_project(vec![path!("/root_c").into()], window, cx)
             })
             .unwrap()
             .await
@@ -8151,7 +8073,6 @@ mod tests {
             .await
             .unwrap();
 
-        window.update(cx, |mw, _, cx| mw.open_sidebar(cx)).unwrap();
         cx.background_executor.run_until_parked();
 
         let project_key = ProjectGroupKey::new(None, PathList::new(&[path!("/my-project")]));
@@ -9279,7 +9200,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         use util::path_list::PathList;
-        use workspace::{OpenMode, ProjectGroupKey};
+        use workspace::ProjectGroupKey;
 
         let app_state = init_startup_test(cx).await;
         app_state
@@ -9299,12 +9220,7 @@ mod tests {
         .window;
         window
             .update(cx, |multi_workspace, window, cx| {
-                multi_workspace.open_project(
-                    vec![path!("/other").into()],
-                    OpenMode::Add,
-                    window,
-                    cx,
-                )
+                multi_workspace.open_project(vec![path!("/other").into()], window, cx)
             })
             .unwrap()
             .await
@@ -10431,31 +10347,31 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_startup_file_request_restores_the_window_it_opens_in_last(
-        cx: &mut TestAppContext,
-    ) {
-        for file in [path!("/other/note.txt"), path!("/project/file.txt")] {
-            let app_state = save_project_and_other_session(cx).await;
-            let restored_roots = Rc::new(RefCell::new(Vec::new()));
-            let _subscription = cx.update(|cx| {
-                let restored_roots = restored_roots.clone();
-                cx.observe_new::<MultiWorkspace>(move |multi_workspace, _, cx| {
-                    let roots = multi_workspace.workspace().read(cx).root_paths(cx);
-                    restored_roots.borrow_mut().push(roots);
-                })
-            });
-            let (request, _cli) = cli_request(&[file], cli::OpenBehavior::Default);
-            open_on_startup(request, &app_state, cx).await;
+    async fn test_startup_file_request_restores_an_earlier_window_last(cx: &mut TestAppContext) {
+        assert_restores_window_of_file_last(path!("/other/note.txt"), cx).await;
+    }
 
-            let restored_roots = restored_roots.borrow();
-            assert_eq!(restored_roots.len(), 2);
-            assert!(Path::new(file).starts_with(&restored_roots[1][0]));
-            for window in cx.windows() {
-                cx.update_window(window, |_, window, _| window.remove_window())
-                    .unwrap();
-            }
-            cx.run_until_parked();
-        }
+    #[gpui::test]
+    async fn test_startup_file_request_restores_the_latest_window_last(cx: &mut TestAppContext) {
+        assert_restores_window_of_file_last(path!("/project/file.txt"), cx).await;
+    }
+
+    async fn assert_restores_window_of_file_last(file: &str, cx: &mut TestAppContext) {
+        let app_state = save_project_and_other_session(cx).await;
+        let restored_roots = Rc::new(RefCell::new(Vec::new()));
+        let _subscription = cx.update(|cx| {
+            let restored_roots = restored_roots.clone();
+            cx.observe_new::<MultiWorkspace>(move |multi_workspace, _, cx| {
+                let roots = multi_workspace.workspace().read(cx).root_paths(cx);
+                restored_roots.borrow_mut().push(roots);
+            })
+        });
+        let (request, _cli) = cli_request(&[file], cli::OpenBehavior::Default);
+        open_on_startup(request, &app_state, cx).await;
+
+        let restored_roots = restored_roots.borrow();
+        assert_eq!(restored_roots.len(), 2);
+        assert!(Path::new(file).starts_with(&restored_roots[1][0]));
     }
 
     fn has_view_item(cx: &mut App, item_name: &str) -> bool {

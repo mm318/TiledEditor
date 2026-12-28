@@ -42,7 +42,6 @@ ui.workspace = true
 util.workspace = true
 workspace.workspace = true
 codecraft_actions.workspace = true
-arrayvec = "0.7.6"
 
 [dev-dependencies]
 db.workspace = true

@@ -4,7 +4,7 @@
       "ctrl-alt-s": "codecraft::OpenSettings",
       "ctrl-{": "pane::ActivatePreviousItem",
       "ctrl-}": "pane::ActivateNextItem",
-      "shift-escape": null, // Unmap workspace::zoom
+      "shift-escape": "workspace::CloseActiveDock",
     },
   },
   {
@@ -170,13 +170,6 @@
     "bindings": {
       "ctrl-alt-l": null,
       "shift-alt-l": "agent::OpenRulesLibrary",
-    },
-  },
-  {
-    // No context: the `"shift-escape": null` above has none either, so a binding with a context
-    // loses to it whenever a child of that context is focused.
-    "bindings": {
-      "shift-escape": "workspace::CloseActiveDock",
     },
   },
   {

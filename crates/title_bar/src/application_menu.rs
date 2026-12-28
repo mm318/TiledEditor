@@ -314,7 +314,15 @@ impl ApplicationMenu {
     }
 }
 
-pub(crate) fn show_menus(cx: &mut App) -> bool {
+/// Whether the menus are always there, rather than only after a click on the button for them.
+pub(crate) fn keeps_menus_open(cx: &App) -> bool {
+    show_menus(cx)
+        || (cx.accessible_mode()
+            && (cfg!(not(target_os = "macos"))
+                || option_env!("CODECRAFT_USE_CROSS_PLATFORM_MENU").is_some()))
+}
+
+pub(crate) fn show_menus(cx: &App) -> bool {
     TitleBarSettings::get_global(cx).show_menus
         && (cfg!(not(target_os = "macos"))
             || option_env!("CODECRAFT_USE_CROSS_PLATFORM_MENU").is_some())

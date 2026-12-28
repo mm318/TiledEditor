@@ -2,7 +2,7 @@ use crate::Workspace;
 use crate::focus_follows_mouse::FocusFollowsMouse as _;
 use crate::persistence::model::DockData;
 use crate::status_bar::HideStatusItem;
-use crate::{DraggedDock, Event, ModalLayer, WorkspaceSettings};
+use crate::{DraggedDock, ModalLayer, WorkspaceSettings};
 use anyhow::Context as _;
 use db::kvp::KeyValueStore;
 
@@ -20,8 +20,6 @@ use util::ResultExt as _;
 pub(crate) const RESIZE_HANDLE_SIZE: Pixels = px(6.);
 
 pub enum PanelEvent {
-    ZoomIn,
-    ZoomOut,
     Activate,
     Close,
 }
@@ -65,14 +63,6 @@ pub trait Panel: Focusable + EventEmitter<PanelEvent> + Render + Sized {
     fn icon_label(&self, _window: &Window, _: &App) -> Option<String> {
         None
     }
-    fn is_zoomed(&self, _window: &Window, _cx: &App) -> bool {
-        false
-    }
-    /// Whether the dock containing this panel can never be closed.
-    fn always_open(&self) -> bool {
-        false
-    }
-    fn set_zoomed(&mut self, _zoomed: bool, _window: &mut Window, _cx: &mut Context<Self>) {}
     fn set_active(&mut self, _active: bool, _window: &mut Window, _cx: &mut Context<Self>) {}
     fn activation_priority(&self) -> u32;
     fn enabled(&self, _cx: &App) -> bool {
@@ -91,9 +81,6 @@ pub trait PanelHandle: Send + Sync {
     fn persistent_name(&self) -> &'static str;
     fn panel_key(&self) -> &'static str;
     fn position(&self, window: &Window, cx: &App) -> DockPosition;
-    fn is_zoomed(&self, window: &Window, cx: &App) -> bool;
-    fn always_open(&self, cx: &App) -> bool;
-    fn set_zoomed(&self, zoomed: bool, window: &mut Window, cx: &mut App);
     fn set_active(&self, active: bool, window: &mut Window, cx: &mut App);
     fn default_size(&self, window: &Window, cx: &App) -> Pixels;
     fn min_size(&self, window: &Window, cx: &App) -> Option<Pixels>;
@@ -133,18 +120,6 @@ where
 
     fn position(&self, window: &Window, cx: &App) -> DockPosition {
         self.read(cx).position(window, cx)
-    }
-
-    fn is_zoomed(&self, window: &Window, cx: &App) -> bool {
-        self.read(cx).is_zoomed(window, cx)
-    }
-
-    fn always_open(&self, cx: &App) -> bool {
-        self.read(cx).always_open()
-    }
-
-    fn set_zoomed(&self, zoomed: bool, window: &mut Window, cx: &mut App) {
-        self.update(cx, |this, cx| this.set_zoomed(zoomed, window, cx))
     }
 
     fn set_active(&self, active: bool, window: &mut Window, cx: &mut App) {
@@ -236,9 +211,8 @@ pub struct Dock {
     active_panel_index: Option<usize>,
     focus_handle: FocusHandle,
     restoration: DockRestoreState,
-    zoom_layer_open: bool,
     modal_layer: Entity<ModalLayer>,
-    _subscriptions: [Subscription; 2],
+    _focus_subscription: Subscription,
 }
 
 enum DockRestoreState {
@@ -314,8 +288,8 @@ impl Dock {
         cx: &mut Context<Workspace>,
     ) -> Entity<Self> {
         let focus_handle = cx.focus_handle();
-        let workspace = cx.entity();
-        let dock = cx.new(|cx| {
+        let workspace = cx.weak_entity();
+        cx.new(|cx| {
             let focus_subscription =
                 cx.on_focus(&focus_handle, window, |dock: &mut Dock, window, cx| {
                     if let Some(active_entry) = dock.active_panel_entry() {
@@ -325,67 +299,18 @@ impl Dock {
                             .focus(window, cx)
                     }
                 });
-            let zoom_subscription = cx.subscribe(&workspace, |dock, workspace, e: &Event, cx| {
-                if matches!(e, Event::ZoomChanged) {
-                    let is_zoomed = workspace.read(cx).zoomed.is_some();
-                    dock.zoom_layer_open = is_zoomed;
-                }
-            });
             Self {
                 position,
-                workspace: workspace.downgrade(),
+                workspace,
                 panel_entries: Default::default(),
                 active_panel_index: None,
-                is_open: false,
-                focus_handle: focus_handle.clone(),
-                _subscriptions: [focus_subscription, zoom_subscription],
+                is_open: position == DockPosition::Right,
+                focus_handle,
+                _focus_subscription: focus_subscription,
                 restoration: DockRestoreState::Restoring { pending: None },
-                zoom_layer_open: false,
                 modal_layer,
             }
-        });
-
-        cx.on_focus_in(&focus_handle, window, {
-            let dock = dock.downgrade();
-            move |workspace, window, cx| {
-                let Some(dock) = dock.upgrade() else {
-                    return;
-                };
-                let Some(panel) = dock.read(cx).active_panel() else {
-                    return;
-                };
-                if panel.is_zoomed(window, cx) {
-                    workspace.zoomed = Some(panel.to_any().downgrade());
-                    workspace.zoomed_position = Some(position);
-                } else {
-                    workspace.zoomed = None;
-                    workspace.zoomed_position = None;
-                }
-                cx.emit(Event::ZoomChanged);
-                workspace.dismiss_zoomed_items_to_reveal(Some(position), window, cx);
-            }
         })
-        .detach();
-
-        cx.observe_in(&dock, window, move |workspace, dock, window, cx| {
-            if dock.read(cx).is_open()
-                && let Some(panel) = dock.read(cx).active_panel()
-                && panel.is_zoomed(window, cx)
-            {
-                workspace.zoomed = Some(panel.to_any().downgrade());
-                workspace.zoomed_position = Some(position);
-                cx.emit(Event::ZoomChanged);
-                return;
-            }
-            if workspace.zoomed_position == Some(position) {
-                workspace.zoomed = None;
-                workspace.zoomed_position = None;
-                cx.emit(Event::ZoomChanged);
-            }
-        })
-        .detach();
-
-        dock
     }
 
     pub fn position(&self) -> DockPosition {
@@ -397,7 +322,7 @@ impl Dock {
     }
 
     fn resizable(&self, cx: &App) -> bool {
-        !(self.zoom_layer_open || self.modal_layer.read(cx).has_active_modal())
+        !self.modal_layer.read(cx).has_active_modal()
     }
 
     pub fn panel<T: Panel>(&self) -> Option<Entity<T>> {
@@ -451,14 +376,13 @@ impl Dock {
         self.set_open_internal(open, window, cx);
     }
 
-    fn always_open(&self, cx: &App) -> bool {
-        self.panel_entries
-            .iter()
-            .any(|entry| entry.panel.always_open(cx))
+    /// The dock on the right has the project panel, which is always there.
+    fn always_open(&self) -> bool {
+        self.position == DockPosition::Right
     }
 
     fn set_open_internal(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let open = open || self.always_open(cx);
+        let open = open || self.always_open();
         if open != self.is_open {
             self.is_open = open;
             if let Some(active_panel) = self.active_panel_entry() {
@@ -469,125 +393,62 @@ impl Dock {
         }
     }
 
-    pub fn set_panel_zoomed(
-        &mut self,
-        panel: &AnyView,
-        zoomed: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        for entry in &mut self.panel_entries {
-            if entry.panel.panel_id() == panel.entity_id() {
-                if zoomed != entry.panel.is_zoomed(window, cx) {
-                    entry.panel.set_zoomed(zoomed, window, cx);
-                }
-            } else if entry.panel.is_zoomed(window, cx) {
-                entry.panel.set_zoomed(false, window, cx);
-            }
-        }
-
-        self.workspace
-            .update(cx, |workspace, cx| {
-                workspace.serialize_workspace(window, cx);
-            })
-            .ok();
-        cx.notify();
-    }
-
-    pub fn zoom_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for entry in &mut self.panel_entries {
-            if entry.panel.is_zoomed(window, cx) {
-                entry.panel.set_zoomed(false, window, cx);
-            }
-        }
-    }
-
     pub(crate) fn add_panel<T: Panel>(
         &mut self,
         panel: Entity<T>,
-        workspace: WeakEntity<Workspace>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> usize {
-        let subscriptions = [
-            cx.observe(&panel, |_, _, cx| cx.notify()),
-            {
-                let panel = panel.clone();
-                let mut last_default_size = panel.read(cx).default_size(window, cx);
+        let subscriptions =
+            [
+                cx.observe(&panel, |_, _, cx| cx.notify()),
+                {
+                    let panel = panel.clone();
+                    let mut last_default_size = panel.read(cx).default_size(window, cx);
 
-                cx.observe_global_in::<SettingsStore>(window, move |this, window, cx| {
-                    let default_size = panel.read(cx).default_size(window, cx);
-                    if default_size == last_default_size {
-                        return;
-                    }
-                    last_default_size = default_size;
-
-                    let panel_id = Entity::entity_id(&panel);
-                    if let Some(entry) = this
-                        .panel_entries
-                        .iter_mut()
-                        .find(|entry| entry.panel.panel_id() == panel_id)
-                    {
-                        entry.size_state.size = None;
-                        entry.panel.size_state_changed(window, cx);
-                        cx.notify();
-                    }
-                })
-            },
-            cx.subscribe_in(
-                &panel,
-                window,
-                move |this, panel, event, window, cx| match event {
-                    PanelEvent::ZoomIn => {
-                        this.set_panel_zoomed(&panel.to_any(), true, window, cx);
-                        if !PanelHandle::panel_focus_handle(panel, cx).contains_focused(window, cx)
-                        {
-                            window.focus(&panel.read(cx).activation_focus_handle(cx), cx);
+                    cx.observe_global_in::<SettingsStore>(window, move |this, window, cx| {
+                        let default_size = panel.read(cx).default_size(window, cx);
+                        if default_size == last_default_size {
+                            return;
                         }
-                        workspace
-                            .update(cx, |workspace, cx| {
-                                workspace.zoomed = Some(panel.downgrade().into());
-                                workspace.zoomed_position =
-                                    Some(panel.read(cx).position(window, cx));
-                                cx.emit(Event::ZoomChanged);
-                            })
-                            .ok();
-                    }
-                    PanelEvent::ZoomOut => {
-                        this.set_panel_zoomed(&panel.to_any(), false, window, cx);
-                        workspace
-                            .update(cx, |workspace, cx| {
-                                if workspace.zoomed_position == Some(this.position) {
-                                    workspace.zoomed = None;
-                                    workspace.zoomed_position = None;
-                                    cx.emit(Event::ZoomChanged);
-                                }
-                                cx.notify();
-                            })
-                            .ok();
-                    }
-                    PanelEvent::Activate => {
-                        if let Some(ix) = this
+                        last_default_size = default_size;
+
+                        let panel_id = Entity::entity_id(&panel);
+                        if let Some(entry) = this
                             .panel_entries
-                            .iter()
-                            .position(|entry| entry.panel.panel_id() == Entity::entity_id(panel))
+                            .iter_mut()
+                            .find(|entry| entry.panel.panel_id() == panel_id)
                         {
-                            this.activate_panel(ix, window, cx);
-                            this.set_open(true, window, cx);
-                            window.focus(&panel.read(cx).activation_focus_handle(cx), cx);
+                            entry.size_state.size = None;
+                            entry.panel.size_state_changed(window, cx);
+                            cx.notify();
                         }
-                    }
-                    PanelEvent::Close => {
-                        if this
-                            .visible_panel()
-                            .is_some_and(|p| p.panel_id() == Entity::entity_id(panel))
-                        {
-                            this.set_open(false, window, cx);
-                        }
-                    }
+                    })
                 },
-            ),
-        ];
+                cx.subscribe_in(
+                    &panel,
+                    window,
+                    move |this, panel, event, window, cx| match event {
+                        PanelEvent::Activate => {
+                            if let Some(ix) = this.panel_entries.iter().position(|entry| {
+                                entry.panel.panel_id() == Entity::entity_id(panel)
+                            }) {
+                                this.activate_panel(ix, window, cx);
+                                this.set_open(true, window, cx);
+                                window.focus(&panel.read(cx).activation_focus_handle(cx), cx);
+                            }
+                        }
+                        PanelEvent::Close => {
+                            if this
+                                .visible_panel()
+                                .is_some_and(|p| p.panel_id() == Entity::entity_id(panel))
+                            {
+                                this.set_open(false, window, cx);
+                            }
+                        }
+                    },
+                ),
+            ];
 
         let index = match self
             .panel_entries
@@ -624,9 +485,8 @@ impl Dock {
 
         self.replay_pending_serialized_state(window, cx);
 
-        if panel.read(cx).always_open() {
+        if self.always_open() && self.active_panel_index.is_none() {
             self.activate_panel_internal(index, window, cx);
-            self.set_open_internal(true, window, cx);
         }
 
         cx.notify();
@@ -687,11 +547,6 @@ impl Dock {
             && let Some(idx) = self.panel_index_for_persistent_name(active_panel, cx)
         {
             self.activate_panel_internal(idx, window, cx);
-        }
-        if serialized.zoom
-            && let Some(panel) = self.active_panel()
-        {
-            panel.set_zoomed(true, window, cx)
         }
         self.set_open_internal(serialized.visible, window, cx);
     }
@@ -779,23 +634,6 @@ impl Dock {
         } else {
             None
         }
-    }
-
-    pub fn zoomed_panel(&self, window: &Window, cx: &App) -> Option<Arc<dyn PanelHandle>> {
-        let entry = self.visible_entry()?;
-        if entry.panel.is_zoomed(window, cx) {
-            Some(entry.panel.clone())
-        } else {
-            None
-        }
-    }
-
-    /// Panel buttons focus this before dispatching their action. A zoomed panel isn't rendered
-    /// inside its dock, so the dock's own handle would be outside the frame and the action dropped.
-    pub(crate) fn panel_button_focus_handle(&self, window: &Window, cx: &App) -> FocusHandle {
-        self.zoomed_panel(window, cx)
-            .map(|panel| panel.panel_focus_handle(cx))
-            .unwrap_or_else(|| self.focus_handle.clone())
     }
 
     pub fn active_panel_size(&self) -> Option<PanelSizeState> {
@@ -1117,7 +955,7 @@ impl Render for PanelButtons {
                     (action, icon_tooltip.into())
                 };
 
-                let focus_handle = dock.panel_button_focus_handle(window, cx);
+                let focus_handle = dock.focus_handle.clone();
                 let icon_label = entry.panel.icon_label(window, cx);
 
                 Some(
@@ -1228,7 +1066,6 @@ pub mod test {
 
     pub struct TestPanel {
         pub position: DockPosition,
-        pub zoomed: bool,
         pub active: bool,
         /// Keeps track of the values provided to [`Self::set_active`], to allow
         /// inspecting whether the panel was activated or deactivated.
@@ -1237,7 +1074,6 @@ pub mod test {
         pub activation_focus_handle: Option<FocusHandle>,
         pub default_size: Pixels,
         pub flexible: bool,
-        pub always_open: bool,
         pub activation_priority: u32,
     }
     actions!(test_only, [ToggleTestPanel]);
@@ -1248,14 +1084,12 @@ pub mod test {
         pub fn new(position: DockPosition, activation_priority: u32, cx: &mut App) -> Self {
             Self {
                 position,
-                zoomed: false,
                 active: false,
                 activation_history: Vec::new(),
                 focus_handle: cx.focus_handle(),
                 activation_focus_handle: None,
                 default_size: px(300.),
                 flexible: false,
-                always_open: false,
                 activation_priority,
             }
         }
@@ -1285,8 +1119,13 @@ pub mod test {
 
     impl Render for TestPanel {
         fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let selector = match self.position {
+                DockPosition::Left => "test-panel-left",
+                DockPosition::Right => "test-panel-right",
+            };
             div()
                 .id("test")
+                .debug_selector(|| selector.into())
                 .track_focus(&self.focus_handle(cx))
                 .children(self.activation_focus_handle.iter().map(|focus_handle| {
                     div().id("test-activation-child").track_focus(focus_handle)
@@ -1351,18 +1190,6 @@ pub mod test {
 
         fn toggle_action(&self) -> Box<dyn Action> {
             ToggleTestPanel.boxed_clone()
-        }
-
-        fn is_zoomed(&self, _window: &Window, _: &App) -> bool {
-            self.zoomed
-        }
-
-        fn always_open(&self) -> bool {
-            self.always_open
-        }
-
-        fn set_zoomed(&mut self, zoomed: bool, _window: &mut Window, _cx: &mut Context<Self>) {
-            self.zoomed = zoomed;
         }
 
         fn set_active(&mut self, active: bool, _window: &mut Window, _cx: &mut Context<Self>) {

@@ -3,10 +3,7 @@ mod undo;
 mod utils;
 
 use anyhow::{Context as _, Result};
-use codecraft_actions::{
-    project_panel::{Toggle, ToggleFocus},
-    workspace::OpenWithSystem,
-};
+use codecraft_actions::{project_panel::ToggleFocus, workspace::OpenWithSystem};
 use collections::{BTreeSet, HashMap, hash_map};
 use editor::{
     Editor, EditorEvent, MultiBufferOffset,
@@ -20,15 +17,15 @@ use fs::TrashId;
 use git::status::GitSummary;
 use git_ui_core::{worktree_labels::worktree_name, worktree_picker::WorktreePicker};
 use gpui::{
-    Action, Anchor, AnyElement, App, AsyncWindowContext, AvailableSpace, Bounds,
-    ClipboardEntry as GpuiClipboardEntry, ClipboardItem, Context, CursorStyle, DismissEvent, Div,
-    DragMoveEvent, Entity, EventEmitter, ExternalDragPayload, ExternalPaths, FileDragPaths,
-    FileDropEvent, FocusHandle, Focusable, FontWeight, Hsla, InteractiveElement, KeyContext,
-    ListHorizontalSizingBehavior, ListSizingBehavior, Modifiers, ModifiersChangedEvent,
-    MouseButton, MouseDownEvent, MouseExitEvent, ParentElement, PathPromptOptions, Pixels, Point,
-    PromptLevel, Render, ScrollStrategy, Stateful, Styled, Subscription, Task,
-    UniformListScrollHandle, WeakEntity, Window, actions, anchored, canvas, deferred, div, hsla,
-    linear_color_stop, linear_gradient, point, px, size, transparent_white, uniform_list,
+    Action, Anchor, AnyElement, App, AvailableSpace, Bounds, ClipboardEntry as GpuiClipboardEntry,
+    ClipboardItem, Context, CursorStyle, DismissEvent, Div, DragMoveEvent, Entity, EventEmitter,
+    ExternalDragPayload, ExternalPaths, FileDragPaths, FileDropEvent, FocusHandle, Focusable,
+    FontWeight, Hsla, InteractiveElement, KeyContext, ListHorizontalSizingBehavior,
+    ListSizingBehavior, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent,
+    MouseExitEvent, ParentElement, PathPromptOptions, Pixels, Point, PromptLevel, Render,
+    ScrollStrategy, Stateful, Styled, Subscription, Task, UniformListScrollHandle, WeakEntity,
+    Window, actions, anchored, canvas, deferred, div, hsla, linear_color_stop, linear_gradient,
+    point, px, size, transparent_white, uniform_list,
 };
 use itertools::Itertools;
 use language::DiagnosticSeverity;
@@ -510,11 +507,6 @@ pub fn init(cx: &mut App) {
         workspace.register_action(|workspace, _: &ToggleFocus, window, cx| {
             workspace.toggle_panel_focus::<ProjectPanel>(window, cx);
         });
-        workspace.register_action(|workspace, _: &Toggle, window, cx| {
-            if !workspace.toggle_panel_focus::<ProjectPanel>(window, cx) {
-                workspace.close_panel::<ProjectPanel>(window, cx);
-            }
-        });
 
         workspace.register_action(|workspace, _: &ToggleHideGitIgnore, _, cx| {
             let fs = workspace.app_state().fs.clone();
@@ -674,7 +666,7 @@ enum RemovalKind {
 }
 
 impl ProjectPanel {
-    fn new(
+    pub fn new(
         workspace: &mut Workspace,
         window: &mut Window,
         cx: &mut Context<Workspace>,
@@ -976,15 +968,6 @@ impl ProjectPanel {
         .detach();
 
         project_panel
-    }
-
-    pub async fn load(
-        workspace: WeakEntity<Workspace>,
-        mut cx: AsyncWindowContext,
-    ) -> Result<Entity<Self>> {
-        workspace.update_in(&mut cx, |workspace, window, cx| {
-            ProjectPanel::new(workspace, window, cx)
-        })
     }
 
     fn update_diagnostics(&mut self, cx: &mut Context<Self>) {
@@ -4797,16 +4780,11 @@ impl ProjectPanel {
         };
         let workspace = workspace.read(cx);
         let panel_id = cx.entity_id();
-        if workspace
-            .zoomed_item()
-            .and_then(|view| view.upgrade())
-            .is_some_and(|view| view.entity_id() != panel_id)
-            || !workspace.all_docks().into_iter().any(|dock| {
-                dock.read(cx)
-                    .visible_panel()
-                    .is_some_and(|panel| panel.panel_id() == panel_id)
-            })
-        {
+        if !workspace.all_docks().into_iter().any(|dock| {
+            dock.read(cx)
+                .visible_panel()
+                .is_some_and(|panel| panel.panel_id() == panel_id)
+        }) {
             return;
         }
 
@@ -8234,10 +8212,6 @@ impl EventEmitter<PanelEvent> for ProjectPanel {}
 impl Panel for ProjectPanel {
     fn position(&self, _: &Window, _: &App) -> DockPosition {
         DockPosition::Right
-    }
-
-    fn always_open(&self) -> bool {
-        true
     }
 
     fn default_size(&self, _: &Window, cx: &App) -> Pixels {

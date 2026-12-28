@@ -1824,7 +1824,6 @@ mod tests {
             let workspaces = window
                 .update(cx, |multi_workspace, window, cx| {
                     let original = multi_workspace.workspace().clone();
-                    multi_workspace.retain_active_workspace(cx);
                     let project = original.read(cx).project().clone();
                     let added =
                         cx.new(|cx| Workspace::new(None, project, app_state.clone(), window, cx));

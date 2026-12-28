@@ -13,12 +13,6 @@ use crate::ExtendingVec;
 #[with_fallible_options]
 #[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema, MergeFrom, Debug, Default)]
 pub struct ThreadsSidebarSettingsContent {
-    /// Whether opening a folder in an existing window automatically opens the
-    /// Threads Sidebar. Applies when `default_open_behavior` or
-    /// `cli_default_open_behavior` is set to `existing_window`.
-    ///
-    /// Default: true
-    pub auto_open: Option<bool>,
     /// Default width of the threads sidebar in pixels.
     ///
     /// Values range from 200 to 800, matching the widths the sidebar can be
@@ -200,11 +194,6 @@ pub struct AgentSettingsContent {
     /// Don't use this field.
     #[schemars(skip)]
     pub threads_sidebar_default_width: Option<crate::PixelSetting>,
-    /// The deprecated version of `threads_sidebar.auto_open`.
-    ///
-    /// Don't use this field.
-    #[schemars(skip)]
-    pub threads_sidebar_auto_open: Option<bool>,
     /// Maximum number of idle threads with loadable sessions to retain in the
     /// agent panel. Set to 0 to unload every eligible idle thread when it is
     /// no longer active.
@@ -355,11 +344,6 @@ impl AgentSettingsContent {
     ) {
         self.threads_sidebar_default_width = None;
         self.threads_sidebar.get_or_insert_default().default_width = default_width;
-    }
-
-    pub fn set_threads_sidebar_auto_open(&mut self, auto_open: Option<bool>) {
-        self.threads_sidebar_auto_open = None;
-        self.threads_sidebar.get_or_insert_default().auto_open = auto_open;
     }
 
     pub fn set_flexible_size(&mut self, flexible: bool) {

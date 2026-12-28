@@ -4269,7 +4269,7 @@ fn window_and_layout_page() -> SettingsPage {
             }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Show Tab Bar Buttons",
-                description: "Show the tab bar buttons (New, Zoom).",
+                description: "Show the tab bar button that opens or creates something.",
                 field: Box::new(SettingField {
                     json_path: Some("tab_bar.show_tab_bar_buttons"),
                     pick: |settings_content| {
@@ -4667,22 +4667,9 @@ fn window_and_layout_page() -> SettingsPage {
         ]
     }
 
-    fn panel_behavior_section() -> [SettingsPageItem; 3] {
+    fn panel_behavior_section() -> [SettingsPageItem; 2] {
         [
             SettingsPageItem::SectionHeader("Panel Behavior"),
-            SettingsPageItem::SettingItem(SettingItem {
-                title: "Zoomed Padding",
-                description: "Show padding for zoomed panes.",
-                field: Box::new(SettingField {
-                    json_path: Some("zoomed_padding"),
-                    pick: |settings_content| settings_content.workspace.zoomed_padding.as_ref(),
-                    write: |settings_content, value, _| {
-                        settings_content.workspace.zoomed_padding = value;
-                    },
-                }),
-                metadata: None,
-                files: USER,
-            }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Close Panel on Toggle",
                 description: "Whether invoking a panel's ToggleFocus action while it's already focused closes the panel, instead of just moving focus back to the editor.",
@@ -6462,7 +6449,7 @@ fn version_control_page() -> SettingsPage {
 }
 
 fn ai_page(cx: &App) -> SettingsPage {
-    fn general_section() -> [SettingsPageItem; 7] {
+    fn general_section() -> [SettingsPageItem; 6] {
         [
             SettingsPageItem::SectionHeader("General"),
             SettingsPageItem::SettingItem(SettingItem {
@@ -6497,30 +6484,6 @@ fn ai_page(cx: &App) -> SettingsPage {
                             .agent
                             .get_or_insert_default()
                             .set_threads_sidebar_default_width(value);
-                    },
-                }),
-                metadata: None,
-                files: USER,
-            }),
-            SettingsPageItem::SettingItem(SettingItem {
-                title: "Threads Sidebar Auto Open",
-                description: "Whether opening a folder in an existing window automatically opens the Threads Sidebar.",
-                field: Box::new(SettingField {
-                    json_path: Some("agent.threads_sidebar.auto_open"),
-                    pick: |settings_content| {
-                        settings_content
-                            .agent
-                            .as_ref()?
-                            .threads_sidebar
-                            .as_ref()?
-                            .auto_open
-                            .as_ref()
-                    },
-                    write: |settings_content, value, _| {
-                        settings_content
-                            .agent
-                            .get_or_insert_default()
-                            .set_threads_sidebar_auto_open(value);
                     },
                 }),
                 metadata: None,

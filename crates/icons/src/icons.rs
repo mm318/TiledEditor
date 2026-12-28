@@ -212,8 +212,6 @@ pub enum IconName {
     ThisWindow,
     Thread,
     ThreadFromSummary,
-    ThreadsSidebarLeftClosed,
-    ThreadsSidebarLeftOpen,
     TodoComplete,
     TodoPending,
     TodoProgress,

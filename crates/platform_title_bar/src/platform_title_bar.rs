@@ -22,8 +22,17 @@ pub use system_window_tabs::{
 };
 pub use title_bar_settings::TitleBarSettings;
 
+/// A half of a title bar that's split in two.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TitleBarHalf {
+    Left,
+    Right,
+}
+
 pub struct PlatformTitleBar {
     id: ElementId,
+    half: Option<TitleBarHalf>,
+    height: Option<Pixels>,
     platform_style: PlatformStyle,
     children: SmallVec<[AnyElement; 2]>,
     should_move: bool,
@@ -38,6 +47,8 @@ impl PlatformTitleBar {
 
         Self {
             id: id.into(),
+            half: None,
+            height: None,
             platform_style,
             children: SmallVec::new(),
             should_move: false,
@@ -48,6 +59,12 @@ impl PlatformTitleBar {
 
     pub fn without_system_window_tabs(mut self) -> Self {
         self.system_window_tabs = None;
+        self
+    }
+
+    /// Leaves out the window's buttons and the rounded corners that are on the other half.
+    pub fn for_half(mut self, half: TitleBarHalf) -> Self {
+        self.half = Some(half);
         self
     }
 
@@ -72,6 +89,11 @@ impl PlatformTitleBar {
 
     pub fn set_button_layout(&mut self, button_layout: Option<WindowButtonLayout>) {
         self.button_layout = button_layout;
+    }
+
+    /// Sets a height other than the usual one of the platform.
+    pub fn set_height(&mut self, height: Option<Pixels>) {
+        self.height = height;
     }
 
     fn effective_button_layout(
@@ -128,11 +150,11 @@ fn render_left_window_controls(
 /// (e.g. Linux with server-side decorations).
 fn render_right_window_controls(
     button_layout: Option<WindowButtonLayout>,
+    height: Pixels,
     close_action: Box<dyn Action>,
     window: &Window,
 ) -> Option<AnyElement> {
     let decorations = window.window_decorations();
-    let height = platform_title_bar_height(window);
 
     match PlatformStyle::platform() {
         PlatformStyle::Linux => {
@@ -163,12 +185,16 @@ impl Render for PlatformTitleBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let supported_controls = window.window_controls();
         let decorations = window.window_decorations();
-        let height = platform_title_bar_height(window);
+        let height = self
+            .height
+            .unwrap_or_else(|| platform_title_bar_height(window));
         let titlebar_color = self.title_bar_color(window, cx);
         let close_action = Box::new(workspace::CloseWindow);
         let children = mem::take(&mut self.children);
 
         let button_layout = self.effective_button_layout(&decorations, cx);
+        let in_left_corner = self.half != Some(TitleBarHalf::Right);
+        let in_right_corner = self.half != Some(TitleBarHalf::Left);
 
         let title_bar = h_flex()
             .window_control_area(WindowControlArea::Drag)
@@ -221,7 +247,7 @@ impl Render for PlatformTitleBar {
                     )
             })
             .map(|this| {
-                if window.is_fullscreen() || window.is_simple_fullscreen() {
+                if !in_left_corner || window.is_fullscreen() || window.is_simple_fullscreen() {
                     this.pl_2()
                 } else if self.platform_style == PlatformStyle::Mac {
                     this.pl(px(TRAFFIC_LIGHT_PADDING))
@@ -238,10 +264,10 @@ impl Render for PlatformTitleBar {
             .map(|el| match decorations {
                 Decorations::Server => el,
                 Decorations::Client { tiling, .. } => el
-                    .when(!(tiling.top || tiling.right), |el| {
+                    .when(in_right_corner && !(tiling.top || tiling.right), |el| {
                         el.rounded_tr(theme::CLIENT_SIDE_DECORATION_ROUNDING)
                     })
-                    .when(!(tiling.top || tiling.left), |el| {
+                    .when(in_left_corner && !(tiling.top || tiling.left), |el| {
                         el.rounded_tl(theme::CLIENT_SIDE_DECORATION_ROUNDING)
                     })
                     // This border is to avoid a transparent gap in the rounded corners
@@ -266,11 +292,14 @@ impl Render for PlatformTitleBar {
             .when(
                 !window.is_fullscreen() && !window.is_simple_fullscreen(),
                 |title_bar| {
-                    let title_bar = title_bar.children(render_right_window_controls(
-                        button_layout,
-                        close_action.as_ref().boxed_clone(),
-                        window,
-                    ));
+                    let title_bar = title_bar.when(in_right_corner, |title_bar| {
+                        title_bar.children(render_right_window_controls(
+                            button_layout,
+                            height,
+                            close_action.as_ref().boxed_clone(),
+                            window,
+                        ))
+                    });
 
                     if self.platform_style == PlatformStyle::Linux
                         && matches!(decorations, Decorations::Client { .. })

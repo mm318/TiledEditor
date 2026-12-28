@@ -43,7 +43,14 @@ The minimap below the [Project Panel](./project-panel.md) shows all windows, and
 
 ## Title Bars and the Status Bar
 
-The title bar of a window shows the position of the cursor and the language of the file on the right. Click them to go to another line, or to choose another language.
+The title bar of CodeCraft is in two halves, so that there's nothing above the tabs and the canvas:
+
+- The left half is above the [Threads Sidebar](./ai/parallel-agents.md#threads-sidebar) and the [Agent Panel](./ai/agent-panel.md). It has the application menus and the button that adds a project. The open menus can cover the tabs.
+- The right half is above the [Project Panel](./project-panel.md). It has the settings menu and the buttons of the application's window.
+
+The title bar is only as wide as the application's window when the application menus are always open, with [`show_menus`](./reference/all-settings.md#title-bar) or in [accessible mode](./reference/all-settings.md#accessible-mode), and while there are system window tabs.
+
+The title bar of a window on the canvas shows the position of the cursor and the language of the file on the right. Click them to go to another line, or to choose another language.
 
 The status bar below the minimap is for the whole project. It has buttons for project search and project diagnostics.
 

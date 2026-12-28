@@ -616,10 +616,8 @@ async fn test_open_file_selections_preserve_workspace_and_dirty_items(cx: &mut T
         let project = Project::test(app_state.fs.clone(), [root.as_ref()], cx).await;
         let (multi_workspace, cx) =
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
-        let workspace = multi_workspace.read_with(cx, |multi_workspace, cx| {
-            assert_eq!(multi_workspace.multi_workspace_enabled(cx), !disable_ai);
-            multi_workspace.workspace().clone()
-        });
+        let workspace =
+            multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
         workspace
             .update_in(cx, |workspace, window, cx| {
                 workspace.open_abs_path(
@@ -728,20 +726,6 @@ async fn test_open_project_stays_in_window(cx: &mut TestAppContext) {
         multi_workspace.read_with(cx, |multi_workspace, _| {
             assert_eq!(multi_workspace.workspace(), &opened_workspace);
         });
-        if disable_ai {
-            prompt_and_select_paths(
-                &opened_workspace,
-                vec![
-                    PathBuf::from(path!("/other")),
-                    PathBuf::from(path!("/root/file.txt")),
-                ],
-                false,
-                cx,
-            );
-            multi_workspace.read_with(cx, |multi_workspace, _| {
-                assert_eq!(multi_workspace.workspace(), &opened_workspace);
-            });
-        }
     }
 }
 

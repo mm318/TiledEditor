@@ -27,16 +27,6 @@ Defaults shown here are the top-level defaults; language, platform, and release-
 
 `boolean` values
 
-## Zoomed Padding {#zoomed-padding}
-
-- Description: Add padding around zoomed center panes and along the inner edge of zoomed dock panels.
-- Setting: `zoomed_padding`
-- Default: `true`
-
-**Options**
-
-`boolean` values
-
 ## Agent Panel {#agent-panel}
 
 To configure panel sizing, open the Settings Editor and search for “Agent Panel Default Width” or “Agent Panel Flexible Sizing”.
@@ -95,30 +85,6 @@ Open the Settings Editor and search for “Threads Sidebar Default Width”. Or 
 Changing this setting immediately updates the sidebar width, even if you previously resized it manually. You can also double-click the divider to reset the sidebar to the configured width.
 
 Widths saved by older versions of CodeCraft are preserved if they differ from the previous default of 300 pixels. A saved width of 300 pixels uses this setting instead.
-
-### Threads Sidebar Auto Open {#agent-threads-sidebar-auto-open}
-
-- Description: Whether opening a folder in an existing window automatically opens the [Threads Sidebar](../ai/parallel-agents.md#threads-sidebar).
-- Setting: `agent.threads_sidebar.auto_open`
-- Default: `true`
-
-**Options**
-
-`true` or `false`.
-
-This applies when a folder opens in an existing window instead of a new one, which happens when `default_open_behavior` or `cli_default_open_behavior` is set to `existing_window`. With `false`, the folder still opens in that window, but the sidebar stays closed until you open it with {#action multi_workspace::ToggleWorkspaceSidebar}.
-
-Open the Settings Editor and search for “Threads Sidebar Auto Open”. Or add this to your `settings.json`:
-
-```json [settings]
-{
-  "agent": {
-    "threads_sidebar": {
-      "auto_open": false
-    }
-  }
-}
-```
 
 ## Agent UI Font Family {#agent-ui-font-family}
 
@@ -5482,7 +5448,7 @@ Run the {#action theme_selector::Toggle} action in the command palette to see a 
 - `show`: When to show the title bar: `"always"` (default), `"never"`, or `"hide_in_full_screen"`.
 - `show_project_items`: Whether to show the button that adds a project, and the project host, in the titlebar
 - `show_user_menu`: Whether to show the user menu button in the titlebar (the one that contains options like Settings, Keymap, Themes, etc.)
-- `show_menus`: Whether to show the menus in the titlebar
+- `show_menus`: Whether to always show the menus in the titlebar, instead of a button that opens them. The title bar is then as wide as the window, rather than only above the panels.
 - `open_menus_on_hover`: Whether to open title-bar menus on hover. Once a menu is open, hovering always switches between menus.
 - `button_layout`: The layout of window control buttons in the title bar (Linux only). Can be set to `"platform_default"` to follow the system setting, `"standard"` to use CodeCraft's built-in layout, or a custom format like `"close:minimize,maximize"`
 

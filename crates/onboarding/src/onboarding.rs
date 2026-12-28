@@ -21,7 +21,6 @@ pub use workspace::welcome::ShowWelcome;
 use workspace::welcome::WelcomePage;
 use workspace::{
     AppState, Workspace,
-    dock::DockPosition,
     item::{Item, ItemEvent},
     open_new, register_serializable_item, with_active_or_new_workspace,
 };
@@ -159,7 +158,7 @@ pub fn show_onboarding_view(app_state: Arc<AppState>, cx: &mut App) -> Task<anyh
         cx,
         |workspace, window, cx| {
             {
-                workspace.toggle_dock(DockPosition::Left, window, cx);
+                workspace.toggle_left_dock(window, cx);
                 let onboarding_page = Onboarding::new(cx);
                 workspace.open_item(Box::new(onboarding_page.clone()), None, true, window, cx);
 

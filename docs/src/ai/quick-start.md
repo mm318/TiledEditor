@@ -82,4 +82,4 @@ You can also add this to your settings file:
 }
 ```
 
-When AI is turned off, all AI features are disabled. This includes the Threads Sidebar and Agent Panel.
+When AI is turned off, all AI features are disabled. This includes the Agent Panel. The Threads Sidebar then only lists your projects.

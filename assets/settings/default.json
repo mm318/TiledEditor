@@ -212,12 +212,6 @@
   "text_rendering_mode": "platform_default",
   // Whether to render windows using the Display P3 color space (macOS only).
   "use_display_p3": false,
-  // Whether to show padding for zoomed panels.
-  // When enabled, zoomed center panels (e.g. code editor) will have padding all around,
-  // while zoomed bottom/left/right panels will have padding to the top/right/left (respectively).
-  //
-  // Default: true
-  "zoomed_padding": true,
   // Window title template.
   // Available variables are ${projectName}, ${fileName}, ${filePath},
   // ${relativePath}, ${fileStem}, ${remoteName}, ${remoteHost},
@@ -568,7 +562,7 @@
     "show_project_items": true,
     // Whether to show the user menu in the titlebar.
     "show_user_menu": true,
-    // Whether to show the menus in the titlebar.
+    // Whether to always show the menus in the titlebar, which is then as wide as the window.
     "show_menus": false,
     // Whether to open the menus in the titlebar on hover.
     "open_menus_on_hover": false,
@@ -938,8 +932,6 @@
     "threads_sidebar": {
       // Default width of the Threads Sidebar.
       "default_width": 300,
-      // Automatically open the Threads Sidebar when opening a folder in an existing window.
-      "auto_open": true,
     },
     // Default fixed width of the agent panel when `flexible` is false.
     "default_width": 640,

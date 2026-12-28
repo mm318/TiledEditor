@@ -163,6 +163,11 @@ impl TestWorkspaceSidebar {
             threads_list_active,
         }
     }
+
+    pub fn show_threads_list(&mut self, cx: &mut Context<Self>) {
+        self.threads_list_active = true;
+        cx.notify();
+    }
 }
 
 impl EventEmitter<SidebarEvent> for TestWorkspaceSidebar {}
@@ -179,10 +184,6 @@ impl WorkspaceSidebar for TestWorkspaceSidebar {
     }
 
     fn set_width(&mut self, _width: Option<Pixels>, _cx: &mut Context<Self>) {}
-
-    fn has_notifications(&self, _cx: &App) -> bool {
-        false
-    }
 
     fn is_threads_list_view_active(&self) -> bool {
         self.threads_list_active

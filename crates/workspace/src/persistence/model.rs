@@ -100,7 +100,6 @@ impl From<SerializedProjectGroup> for ProjectGroupKey {
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct MultiWorkspaceState {
     pub active_workspace_id: Option<WorkspaceId>,
-    pub sidebar_open: bool,
     #[serde(alias = "project_group_keys")]
     pub project_groups: Vec<SerializedProjectGroup>,
     #[serde(default)]
@@ -131,19 +130,13 @@ pub(crate) struct SerializedWorkspace {
     pub(crate) center: SerializedCenter,
     pub(crate) window_bounds: Option<SerializedWindowBounds>,
     pub(crate) display: Option<Uuid>,
-    pub(crate) docks: DockStructure,
+    pub(crate) left_dock: DockData,
     pub(crate) session_id: Option<String>,
     pub(crate) bookmarks: BTreeMap<Arc<Path>, Vec<SerializedBookmark>>,
     pub(crate) user_toolchains: BTreeMap<ToolchainScope, IndexSet<Toolchain>>,
     pub(crate) recent_navigation_history: Vec<PathBuf>,
     pub(crate) window_id: Option<u64>,
     pub(crate) path_style: PathStyle,
-}
-
-#[derive(Debug, PartialEq, Clone, Default, Serialize, Deserialize)]
-pub struct DockStructure {
-    pub left: DockData,
-    pub right: DockData,
 }
 
 impl RemoteConnectionKind {
@@ -165,38 +158,20 @@ impl RemoteConnectionKind {
     }
 }
 
-impl Column for DockStructure {
-    fn column(statement: &mut Statement, start_index: i32) -> Result<(Self, i32)> {
-        let (left, next_index) = DockData::column(statement, start_index)?;
-        let (right, next_index) = DockData::column(statement, next_index)?;
-        Ok((DockStructure { left, right }, next_index))
-    }
-}
-
-impl Bind for DockStructure {
-    fn bind(&self, statement: &Statement, start_index: i32) -> Result<i32> {
-        let next_index = statement.bind(&self.left, start_index)?;
-        statement.bind(&self.right, next_index)
-    }
-}
-
 #[derive(Debug, PartialEq, Clone, Default, Serialize, Deserialize)]
 pub struct DockData {
     pub visible: bool,
     pub active_panel: Option<String>,
-    pub zoom: bool,
 }
 
 impl Column for DockData {
     fn column(statement: &mut Statement, start_index: i32) -> Result<(Self, i32)> {
         let (visible, next_index) = Option::<bool>::column(statement, start_index)?;
         let (active_panel, next_index) = Option::<String>::column(statement, next_index)?;
-        let (zoom, next_index) = Option::<bool>::column(statement, next_index)?;
         Ok((
             DockData {
                 visible: visible.unwrap_or(false),
                 active_panel,
-                zoom: zoom.unwrap_or(false),
             },
             next_index,
         ))
@@ -206,8 +181,7 @@ impl Column for DockData {
 impl Bind for DockData {
     fn bind(&self, statement: &Statement, start_index: i32) -> Result<i32> {
         let next_index = statement.bind(&self.visible, start_index)?;
-        let next_index = statement.bind(&self.active_panel, next_index)?;
-        statement.bind(&self.zoom, next_index)
+        statement.bind(&self.active_panel, next_index)
     }
 }
 

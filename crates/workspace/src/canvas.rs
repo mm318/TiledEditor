@@ -888,8 +888,7 @@ impl Canvas {
 
             frames.push(WindowFrame {
                 id,
-                // A zoomed pane is drawn on top of everything instead.
-                view: (!pane.read(cx).is_zoomed()).then(|| pane.clone().into()),
+                view: pane.clone().into(),
                 bounds: frame,
                 size: bounds.size,
                 transform: ElementTransform {
@@ -1041,7 +1040,7 @@ fn to_screen(
 /// A window to draw, in screen coordinates.
 struct WindowFrame {
     id: EntityId,
-    view: Option<AnyView>,
+    view: AnyView,
     bounds: Bounds<Pixels>,
     /// The size of the contents, before they are scaled.
     size: Size<Pixels>,
@@ -1064,7 +1063,7 @@ struct CanvasPrepaint {
 
 struct WindowPrepaint {
     frame: WindowFrame,
-    content: Option<AnyElement>,
+    content: AnyElement,
     resize_handles: [(ResizeEdges, Hitbox); 8],
 }
 
@@ -1095,8 +1094,7 @@ impl CanvasElement {
         }
     }
 
-    fn paint_frame(frame: &WindowFrame, zoom: f32, window: &mut Window, cx: &App) {
-        let colors = cx.theme().colors();
+    fn paint_frame(frame: &WindowFrame, zoom: f32, window: &mut Window) {
         let shadow = |color: Hsla, offset: f32, blur: f32| {
             BoxShadow::new(Pixels::ZERO, px(offset * zoom), color).blur_radius(px(blur * zoom))
         };
@@ -1106,9 +1104,6 @@ impl CanvasElement {
             Corners::default(),
             &[shadow(gpui::black().opacity(0.35), offset, blur)],
         );
-        if frame.view.is_none() {
-            window.paint_quad(fill(frame.bounds, colors.editor_background));
-        }
     }
 
     /// Outlines a window. This goes on top of its contents, which cover its bounds.
@@ -1369,9 +1364,11 @@ impl Element for CanvasElement {
             let windows = frames
                 .into_iter()
                 .map(|frame| {
-                    let content = frame.view.clone().map(|view| {
+                    let content =
                         window.with_transform(frame.id, frame.transform, frame.size, |window| {
-                            let mut content = view
+                            let mut content = frame
+                                .view
+                                .clone()
                                 .cached(StyleRefinement::default().size_full())
                                 .into_any_element();
                             content.prepaint_as_root(
@@ -1381,8 +1378,7 @@ impl Element for CanvasElement {
                                 cx,
                             );
                             content
-                        })
-                    });
+                        });
                     let resize_handles =
                         ResizeEdges::handles(frame.bounds, RESIZE_REACH, INNER_RESIZE_REACH).map(
                             |(edges, area)| {
@@ -1435,12 +1431,10 @@ impl Element for CanvasElement {
                 resize_handles,
             } in &mut prepaint.windows
             {
-                Self::paint_frame(frame, zoom, window, cx);
-                if let Some(content) = content {
-                    window.with_transform(frame.id, frame.transform, frame.size, |window| {
-                        content.paint(window, cx)
-                    });
-                }
+                Self::paint_frame(frame, zoom, window);
+                window.with_transform(frame.id, frame.transform, frame.size, |window| {
+                    content.paint(window, cx)
+                });
                 Self::paint_border(frame, window, cx);
                 for (edges, hitbox) in resize_handles {
                     window.set_cursor_style(edges.cursor_style(), hitbox);

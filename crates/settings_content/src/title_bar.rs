@@ -116,7 +116,7 @@ pub struct TitleBarSettingsContent {
     ///
     /// Default: true
     pub show_user_menu: Option<bool>,
-    /// Whether to show the menus in the title bar.
+    /// Whether to always show the menus in the title bar, which is then as wide as the window.
     ///
     /// Default: false
     pub show_menus: Option<bool>,

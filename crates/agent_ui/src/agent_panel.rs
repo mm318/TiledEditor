@@ -83,8 +83,8 @@ use ui::{
 };
 use util::ResultExt as _;
 use workspace::{
-    DraggedSelection, DraggedTab, MultiWorkspace, PathList, SerializedPathList,
-    ToggleWorkspaceSidebar, ToggleZoom, ToolbarItemView, Workspace, WorkspaceId,
+    DraggedSelection, DraggedTab, MultiWorkspace, PathList, SerializedPathList, ToolbarItemView,
+    Workspace, WorkspaceId,
     dock::{DockPosition, Panel, PanelEvent},
     item::{ItemEvent, ItemHandle},
     notifications::NotifyTaskExt as _,
@@ -920,7 +920,6 @@ pub struct AgentPanel {
     agent_panel_menu_handle: PopoverMenuHandle<ContextMenu>,
     _extension_subscription: Option<Subscription>,
     _project_subscription: Subscription,
-    zoomed: bool,
     pending_serialization: Option<Task<Result<()>>>,
     persist_selected_agent_task: Task<()>,
     selected_agent: Agent,
@@ -1309,7 +1308,6 @@ impl AgentPanel {
 
             _extension_subscription: extension_subscription,
             _project_subscription,
-            zoomed: false,
             pending_serialization: None,
             thread_store,
             selected_agent: Agent::default(),
@@ -2451,7 +2449,7 @@ impl AgentPanel {
                         };
                         multi_workspace.activate(workspace.clone(), None, window, cx);
                         workspace.update(cx, |workspace, cx| {
-                            workspace.reveal_panel::<AgentPanel>(window, cx);
+                            workspace.open_panel::<AgentPanel>(window, cx);
                             if let Some(panel) = workspace.panel::<AgentPanel>(cx) {
                                 panel.update(cx, |panel, cx| {
                                     panel.activate_terminal(terminal_id, true, window, cx)
@@ -2569,7 +2567,7 @@ impl AgentPanel {
 
         if let Some(multi_workspace) = window.root::<MultiWorkspace>().flatten() {
             let multi_workspace = multi_workspace.read(cx);
-            if multi_workspace.sidebar_open() && multi_workspace.is_threads_list_view_active(cx) {
+            if multi_workspace.is_threads_list_view_active(cx) {
                 return true;
             }
 
@@ -3363,17 +3361,6 @@ impl AgentPanel {
     pub fn reset_agent_zoom(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         theme_settings::reset_agent_ui_font_size(cx);
         theme_settings::reset_agent_buffer_font_size(cx);
-    }
-
-    pub fn toggle_zoom(&mut self, _: &ToggleZoom, window: &mut Window, cx: &mut Context<Self>) {
-        if self.zoomed {
-            cx.emit(PanelEvent::ZoomOut);
-        } else {
-            if !self.focus_handle(cx).contains_focused(window, cx) {
-                self.activation_focus_handle(cx).focus(window, cx);
-            }
-            cx.emit(PanelEvent::ZoomIn);
-        }
     }
 
     pub(crate) fn open_configuration(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -4698,15 +4685,6 @@ impl Panel for AgentPanel {
             settings.agent.get_or_insert_default().button = Some(false);
         }))
     }
-
-    fn is_zoomed(&self, _window: &Window, _cx: &App) -> bool {
-        self.zoomed
-    }
-
-    fn set_zoomed(&mut self, zoomed: bool, _window: &mut Window, cx: &mut Context<Self>) {
-        self.zoomed = zoomed;
-        cx.notify();
-    }
 }
 
 impl AgentPanel {
@@ -5426,9 +5404,7 @@ impl AgentPanel {
                         }
 
                         menu = menu
-                            .action("Settings", Box::new(OpenSettings))
-                            .separator()
-                            .action("Toggle Threads Sidebar", Box::new(ToggleWorkspaceSidebar));
+                            .action("Settings", Box::new(OpenSettings));
 
                         let auth_status = conversation_view
                             .as_ref()
@@ -5741,20 +5717,6 @@ impl AgentPanel {
             ToolbarMode::EmptyThread
         };
 
-        let is_full_screen = self.is_zoomed(window, cx);
-        let (icon_name, tooltip_text) = if is_full_screen {
-            (IconName::Minimize, "Disable Full Screen")
-        } else {
-            (IconName::Maximize, "Enable Full Screen")
-        };
-        let full_screen_button = IconButton::new("toggle-full-screen", icon_name)
-            .icon_size(IconSize::Small)
-            .toggle_state(is_full_screen)
-            .tooltip(move |_, cx| Tooltip::for_action(tooltip_text, &ToggleZoom, cx))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.toggle_zoom(&ToggleZoom, window, cx);
-            }));
-
         let max_content_width = AgentSettings::get_global(cx).max_content_width;
 
         let base_container = h_flex()
@@ -5824,7 +5786,6 @@ impl AgentPanel {
                         .gap_1()
                         .children(sandbox_status)
                         .when(can_create_entries, |this| this.child(new_thread_menu))
-                        .child(full_screen_button)
                         .child(self.render_panel_options_menu(window, cx)),
                 )
                 .into_any_element()
@@ -6044,7 +6005,6 @@ impl Render for AgentPanel {
             .on_action(cx.listener(Self::increase_font_size))
             .on_action(cx.listener(Self::decrease_font_size))
             .on_action(cx.listener(Self::reset_font_size))
-            .on_action(cx.listener(Self::toggle_zoom))
             .on_action(cx.listener(Self::toggle_terminal_thread_search))
             .on_action(cx.listener(|this, _: &ReauthenticateAgent, window, cx| {
                 if let Some(conversation_view) = this.active_conversation_view() {
@@ -6374,7 +6334,7 @@ mod tests {
     use crate::NewWorktreeBranchTarget;
     use crate::conversation_view::tests::{StubAgentServer, buffer_selection, init_test};
     use crate::test_support::{
-        active_session_id, active_thread_id, open_thread_with_connection,
+        TestWorkspaceSidebar, active_session_id, active_thread_id, open_thread_with_connection,
         open_thread_with_custom_connection, register_test_sidebar, send_message,
         set_stub_agent_connection,
     };
@@ -6573,9 +6533,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_clicking_tool_call_output_keeps_agent_panel_focused_and_zoomed(
-        cx: &mut TestAppContext,
-    ) {
+    async fn test_clicking_tool_call_output_keeps_agent_panel_focused(cx: &mut TestAppContext) {
         init_test(cx);
         cx.update(|cx| {
             agent::ThreadStore::init_global(cx);
@@ -6640,10 +6598,6 @@ mod tests {
             cx.notify();
         });
 
-        panel.update_in(cx, |panel, window, cx| {
-            panel.toggle_zoom(&ToggleZoom, window, cx);
-        });
-
         // The thread receives only tool-call updates, so entry index 0 should remain stable.
         let output_bounds = cx
             .debug_bounds("tool-call-output-0-0")
@@ -6655,10 +6609,6 @@ mod tests {
             assert!(
                 panel.focus_handle(cx).contains_focused(window, cx),
                 "clicking tool call output should keep focus within the agent panel"
-            );
-            assert!(
-                panel.is_zoomed(window, cx),
-                "clicking tool call output should not close Zen Mode"
             );
         });
 
@@ -6680,17 +6630,11 @@ mod tests {
                 panel.focus_handle(cx).contains_focused(window, cx),
                 "focusing the thread title editor should keep focus within the agent panel"
             );
-            assert!(
-                panel.is_zoomed(window, cx),
-                "focusing the thread title editor should not close Zen Mode"
-            );
         });
     }
 
     #[gpui::test]
-    async fn test_resubmitting_edited_message_keeps_zoomed_agent_panel_open(
-        cx: &mut TestAppContext,
-    ) {
+    async fn test_resubmitting_edited_message_keeps_agent_panel_open(cx: &mut TestAppContext) {
         init_test(cx);
         cx.update(|cx| {
             agent::ThreadStore::init_global(cx);
@@ -6721,11 +6665,6 @@ mod tests {
         });
         open_thread_with_connection(&panel, connection.clone(), cx);
         send_message(&panel, cx);
-
-        panel.update_in(cx, |panel, window, cx| {
-            panel.toggle_zoom(&ToggleZoom, window, cx);
-        });
-        cx.run_until_parked();
 
         let thread_view = panel.read_with(cx, |panel, cx| panel.active_thread_view(cx).unwrap());
         let user_message_editor = thread_view.read_with(cx, |thread_view, cx| {
@@ -6758,10 +6697,6 @@ mod tests {
             assert!(
                 workspace.dock_at_position(position).read(cx).is_open(),
                 "resubmitting an edited message should not hide the agent panel"
-            );
-            assert!(
-                panel.read(cx).is_zoomed(window, cx),
-                "resubmitting an edited message should not close Zen Mode"
             );
             assert!(
                 panel.read(cx).focus_handle(cx).contains_focused(window, cx),
@@ -8916,13 +8851,18 @@ mod tests {
     async fn setup_visible_panel(
         cx: &mut TestAppContext,
     ) -> (Entity<AgentPanel>, VisualTestContext) {
-        setup_visible_panel_with_sidebar(cx, true).await
+        let (panel, _, cx) = setup_visible_panel_with_sidebar(cx, false).await;
+        (panel, cx)
     }
 
     async fn setup_visible_panel_with_sidebar(
         cx: &mut TestAppContext,
         threads_list_active: bool,
-    ) -> (Entity<AgentPanel>, VisualTestContext) {
+    ) -> (
+        Entity<AgentPanel>,
+        Entity<TestWorkspaceSidebar>,
+        VisualTestContext,
+    ) {
         init_test(cx);
         cx.update(|cx| {
             agent::ThreadStore::init_global(cx);
@@ -8951,7 +8891,7 @@ mod tests {
             .unwrap();
 
         let mut cx = VisualTestContext::from_window(multi_workspace.into(), cx);
-        register_test_sidebar(threads_list_active, &mut cx);
+        let sidebar = register_test_sidebar(threads_list_active, &mut cx);
 
         let panel = workspace.update_in(&mut cx, |workspace, window, cx| {
             let panel = cx.new(|cx| AgentPanel::new(workspace, window, cx));
@@ -8960,7 +8900,7 @@ mod tests {
             panel
         });
 
-        (panel, cx)
+        (panel, sidebar, cx)
     }
 
     fn expected_terminal_drop_text(paths: &[PathBuf]) -> String {
@@ -10005,8 +9945,10 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_terminal_bell_marks_without_popup_when_sidebar_open(cx: &mut TestAppContext) {
-        let (panel, mut cx) = setup_visible_panel(cx).await;
+    async fn test_terminal_bell_marks_without_popup_when_threads_list_shown(
+        cx: &mut TestAppContext,
+    ) {
+        let (panel, _, mut cx) = setup_visible_panel_with_sidebar(cx, true).await;
         let first_terminal_id = panel
             .update_in(&mut cx, |panel, window, cx| {
                 panel.insert_test_terminal("Build", true, window, cx)
@@ -10022,16 +9964,6 @@ mod tests {
         panel.read_with(&cx, |panel, _cx| {
             assert_eq!(panel.active_terminal_id(), Some(second_terminal_id));
         });
-        cx.update(|window, cx| {
-            let multi_workspace = window
-                .root::<MultiWorkspace>()
-                .flatten()
-                .expect("test window should have a MultiWorkspace root");
-            multi_workspace.update(cx, |multi_workspace, cx| {
-                multi_workspace.open_sidebar(cx);
-            });
-        });
-        cx.run_until_parked();
 
         panel.update(&mut cx, |panel, cx| {
             panel.emit_test_terminal_bell(first_terminal_id, cx);
@@ -10050,8 +9982,8 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_terminal_bell_notifies_when_sidebar_history_open(cx: &mut TestAppContext) {
-        let (panel, mut cx) = setup_visible_panel_with_sidebar(cx, false).await;
+    async fn test_terminal_bell_notifies_when_threads_list_hidden(cx: &mut TestAppContext) {
+        let (panel, mut cx) = setup_visible_panel(cx).await;
         let first_terminal_id = panel
             .update_in(&mut cx, |panel, window, cx| {
                 panel.insert_test_terminal("Build", true, window, cx)
@@ -10067,16 +9999,6 @@ mod tests {
         panel.read_with(&cx, |panel, _cx| {
             assert_eq!(panel.active_terminal_id(), Some(second_terminal_id));
         });
-        cx.update(|window, cx| {
-            let multi_workspace = window
-                .root::<MultiWorkspace>()
-                .flatten()
-                .expect("test window should have a MultiWorkspace root");
-            multi_workspace.update(cx, |multi_workspace, cx| {
-                multi_workspace.open_sidebar(cx);
-            });
-        });
-        cx.run_until_parked();
 
         panel.update(&mut cx, |panel, cx| {
             panel.emit_test_terminal_bell(first_terminal_id, cx);
@@ -10098,8 +10020,8 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn test_terminal_notification_dismissed_when_sidebar_opens(cx: &mut TestAppContext) {
-        let (panel, mut cx) = setup_visible_panel(cx).await;
+    async fn test_terminal_notification_dismissed_when_threads_list_shown(cx: &mut TestAppContext) {
+        let (panel, sidebar, mut cx) = setup_visible_panel_with_sidebar(cx, false).await;
         let first_terminal_id = panel
             .update_in(&mut cx, |panel, window, cx| {
                 panel.insert_test_terminal("Build", true, window, cx)
@@ -10125,15 +10047,7 @@ mod tests {
             .next()
             .expect("inactive terminal bell should show a notification");
 
-        cx.update(|window, cx| {
-            let multi_workspace = window
-                .root::<MultiWorkspace>()
-                .flatten()
-                .expect("test window should have a MultiWorkspace root");
-            multi_workspace.update(cx, |multi_workspace, cx| {
-                multi_workspace.open_sidebar(cx);
-            });
-        });
+        sidebar.update(&mut cx, |sidebar, cx| sidebar.show_threads_list(cx));
         cx.run_until_parked();
 
         panel.read_with(&cx, |panel, cx| {

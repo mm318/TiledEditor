@@ -52,6 +52,16 @@ impl SystemWindowTabs {
         }
     }
 
+    /// Whether the tabs are there. They go below the title bar.
+    pub fn are_shown(window: &Window, cx: &App) -> bool {
+        let controller = cx.global::<SystemWindowTabController>();
+        let number_of_tabs = controller
+            .tabs(window.window_handle().window_id())
+            .map_or(1, |tabs| tabs.len().max(1));
+        (window.tab_bar_visible() || controller.is_visible())
+            && (WorkspaceSettings::get_global(cx).use_system_window_tabs || number_of_tabs > 1)
+    }
+
     pub fn init(cx: &mut App) {
         let mut was_use_system_window_tabs =
             WorkspaceSettings::get_global(cx).use_system_window_tabs;
@@ -385,13 +395,11 @@ impl SystemWindowTabs {
 
 impl Render for SystemWindowTabs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let use_system_window_tabs = WorkspaceSettings::get_global(cx).use_system_window_tabs;
         let active_background_color = cx.theme().colors().title_bar_background;
         let inactive_background_color = cx.theme().colors().tab_bar_background;
         let entity = cx.entity();
 
         let controller = cx.global::<SystemWindowTabController>();
-        let visible = controller.is_visible();
         let current_window_tab = vec![SystemWindowTab::new(
             SharedString::from(window.window_title()),
             window.window_handle(),
@@ -418,9 +426,7 @@ impl Render for SystemWindowTabs {
             .collect::<Vec<_>>();
 
         let number_of_tabs = tab_items.len().max(1);
-        if (!window.tab_bar_visible() && !visible)
-            || (!use_system_window_tabs && number_of_tabs == 1)
-        {
+        if !Self::are_shown(window, cx) {
             return h_flex().into_any_element();
         }
 

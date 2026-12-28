@@ -8,7 +8,7 @@ description: Use CodeCraft's AI coding agent to generate, refactor, and debug co
 The Agent Panel is where you interact with AI agents that can read, write, and run code in your project.
 It's the core of CodeCraft's AI code editing experience — use it for code generation, refactoring, debugging, documentation, and general questions.
 
-Open it with {#action agent::NewThread} from [the Command Palette](../command-palette.md) or click the ✨ icon at the bottom of the threads sidebar. While the sidebar is closed, the icon is in the status bar below the minimap.
+Open it with {#action agent::NewThread} from [the Command Palette](../command-palette.md) or click the ✨ icon at the bottom of the threads sidebar.
 
 ## Getting Started {#getting-started}
 
@@ -47,7 +47,7 @@ You can also start a new thread from the [Threads Sidebar](./parallel-agents.md#
 
 ### Managing Multiple Threads {#multiple-threads}
 
-You can run multiple agent threads at once, each working independently with its own agent, context window, and conversation history. Open the Threads Sidebar with {#kb multi_workspace::ToggleWorkspaceSidebar} to see all your threads grouped by project. Click any thread to switch to it, or use the thread switcher ({#kb agents_sidebar::ToggleThreadSwitcher}) to cycle between recent threads without opening the sidebar.
+You can run multiple agent threads at once, each working independently with its own agent, context window, and conversation history. The Threads Sidebar shows all your threads grouped by project. Click any thread to switch to it, or use the thread switcher ({#kb agents_sidebar::ToggleThreadSwitcher}) to cycle between recent threads from the keyboard.
 
 Threads you're no longer working on can be archived by hovering over them in the sidebar and clicking the archive icon, or selecting them and pressing {#kb agent::ArchiveSelectedThread}. The Thread History holds all your threads across all projects, sorted chronologically, and you can restore them at any time.
 

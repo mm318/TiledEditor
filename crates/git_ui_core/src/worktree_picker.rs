@@ -4438,11 +4438,9 @@ mod tests {
                         .collect::<Vec<_>>()
                 })
                 .unwrap(),
-            vec![
-                vec![Arc::from(checkout_path("beta").as_path())],
-                vec![Arc::from(checkout_path("gamma").as_path())],
-            ],
-            "a checkout opened from the picker is kept when the next one is opened"
+            ["alpha", "beta", "gamma"]
+                .map(|namespace| vec![Arc::from(checkout_path(namespace).as_path())]),
+            "a checkout is kept when the next one is opened from the picker"
         );
     }
 

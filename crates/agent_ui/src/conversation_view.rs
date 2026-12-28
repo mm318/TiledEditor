@@ -3481,7 +3481,7 @@ impl ConversationView {
         };
 
         let multi_workspace = multi_workspace.read(cx);
-        multi_workspace.sidebar_open() && multi_workspace.is_threads_list_view_active(cx)
+        multi_workspace.is_threads_list_view_active(cx)
             || multi_workspace.workspace() == &workspace
                 && self.is_visible_in_agent_panel(&workspace, cx)
     }
@@ -3665,7 +3665,7 @@ impl ConversationView {
                     if let Some(workspace) = workspace.upgrade() {
                         multi_workspace.activate(workspace.clone(), None, window, cx);
                         workspace.update(cx, |workspace, cx| {
-                            workspace.reveal_panel::<AgentPanel>(window, cx);
+                            workspace.open_panel::<AgentPanel>(window, cx);
                             if let Some(panel) = workspace.panel::<AgentPanel>(cx) {
                                 panel.update(cx, |panel, cx| {
                                     panel.load_agent_thread(
@@ -10306,7 +10306,7 @@ pub(crate) mod tests {
     }
 
     #[gpui::test]
-    async fn test_no_notification_when_sidebar_open_but_different_thread_focused(
+    async fn test_no_notification_when_threads_list_shown_but_different_thread_focused(
         cx: &mut TestAppContext,
     ) {
         init_test(cx);
@@ -10329,22 +10329,7 @@ pub(crate) mod tests {
 
         let cx = &mut VisualTestContext::from_window(multi_workspace_handle.into(), cx);
         register_test_sidebar(true, cx);
-
-        // Open the sidebar so that sidebar_open() returns true.
-        multi_workspace_handle
-            .update(cx, |mw, _window, cx| {
-                mw.open_sidebar(cx);
-            })
-            .unwrap();
-
         cx.run_until_parked();
-
-        assert!(
-            multi_workspace_handle
-                .read_with(cx, |mw, _cx| mw.sidebar_open())
-                .unwrap(),
-            "Sidebar should be open"
-        );
 
         // Create a conversation view that is NOT the active one in the panel.
         let thread_store = cx.update(|_window, cx| cx.new(|cx| ThreadStore::new(cx)));
@@ -10385,12 +10370,12 @@ pub(crate) mod tests {
 
         assert!(
             cx.delivered_system_notifications().is_empty(),
-            "Expected no notification when the sidebar is open, even if focused on another thread"
+            "Expected no notification when the threads list is shown, even if focused on another thread"
         );
     }
 
     #[gpui::test]
-    async fn test_notification_when_sidebar_open_but_thread_list_hidden(cx: &mut TestAppContext) {
+    async fn test_notification_when_threads_list_hidden(cx: &mut TestAppContext) {
         init_test(cx);
 
         let fs = FakeFs::new(cx.executor());
@@ -10411,11 +10396,6 @@ pub(crate) mod tests {
 
         let cx = &mut VisualTestContext::from_window(multi_workspace_handle.into(), cx);
         register_test_sidebar(false, cx);
-        multi_workspace_handle
-            .update(cx, |mw, _window, cx| {
-                mw.open_sidebar(cx);
-            })
-            .unwrap();
         cx.run_until_parked();
 
         let thread_store = cx.update(|_window, cx| cx.new(|cx| ThreadStore::new(cx)));
@@ -10454,12 +10434,12 @@ pub(crate) mod tests {
 
         assert!(
             !cx.delivered_system_notifications().is_empty(),
-            "Expected notification when the sidebar is open but the thread list is hidden"
+            "Expected notification when the threads list is hidden"
         );
     }
 
     #[gpui::test]
-    async fn test_notification_dismissed_when_sidebar_opens(cx: &mut TestAppContext) {
+    async fn test_notification_dismissed_when_threads_list_shown(cx: &mut TestAppContext) {
         init_test(cx);
 
         let fs = FakeFs::new(cx.executor());
@@ -10479,7 +10459,7 @@ pub(crate) mod tests {
             .unwrap();
 
         let cx = &mut VisualTestContext::from_window(multi_workspace_handle.into(), cx);
-        register_test_sidebar(true, cx);
+        let sidebar = register_test_sidebar(false, cx);
 
         let thread_store = cx.update(|_window, cx| cx.new(|cx| ThreadStore::new(cx)));
         let connection_store =
@@ -10523,18 +10503,13 @@ pub(crate) mod tests {
             "Expected a notification while the thread is not visible"
         );
 
-        multi_workspace_handle
-            .update(cx, |mw, _window, cx| {
-                mw.open_sidebar(cx);
-            })
-            .unwrap();
-
+        sidebar.update(cx, |sidebar, cx| sidebar.show_threads_list(cx));
         cx.run_until_parked();
 
         assert_eq!(
             cx.delivered_system_notifications().len(),
             0,
-            "Notification should auto-dismiss when the sidebar opens and makes the thread visible"
+            "Notification should auto-dismiss when the threads list is shown"
         );
     }
 
