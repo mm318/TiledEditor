@@ -116,7 +116,10 @@ fn main() {
 fn icon_path() -> std::path::PathBuf {
     use std::str::FromStr;
 
-    let release_channel = option_env!("RELEASE_CHANNEL").unwrap_or("dev");
+    // The same default as in the `release_channel` crate, so that this is the icon of the channel
+    // that the app reports.
+    let release_channel =
+        option_env!("RELEASE_CHANNEL").unwrap_or(include_str!("RELEASE_CHANNEL").trim());
     let channel = match release_channel {
         "stable" => "",
         "preview" => "-preview",
