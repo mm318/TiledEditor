@@ -29,6 +29,7 @@ nix = { workspace = true, features = ["fs", "socket", "uio"] }
 seccompiler.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+ctor.workspace = true
 tempfile.workspace = true
 # For the `#[gpui::property_test]` in the writable-grant normalization tests.
 # `proptest` comes transitively via `gpui::proptest`.

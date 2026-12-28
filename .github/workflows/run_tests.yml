@@ -168,6 +168,9 @@ jobs:
     - name: Allow user namespaces
       if: runner.os == 'Linux'
       run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+    - name: Build the test extension
+      run: cargo build --target wasm32-wasip2 --target-dir target
+      working-directory: extensions/test-extension
     - run: cargo nextest run --workspace --no-fail-fast
   sandbox_tests_windows:
     if: github.event_name == 'workflow_dispatch'

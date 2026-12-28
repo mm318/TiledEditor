@@ -182,6 +182,13 @@ fn tests() -> Job {
                 .run("sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0")
                 .if_condition(Expression::new("runner.os == 'Linux'")),
         )
+        .add_step(
+            // A test compiles this extension too, but gives up after a minute, which
+            // isn't enough without a cache while other tests are running.
+            Step::new("Build the test extension")
+                .run("cargo build --target wasm32-wasip2 --target-dir target")
+                .working_directory("extensions/test-extension"),
+        )
         .add_step(steps::run("cargo nextest run --workspace --no-fail-fast"))
 }
 

@@ -1584,6 +1584,15 @@ mod tests {
     use super::*;
     use futures::StreamExt as _;
 
+    // The Linux sandbox runs the current executable again as its launcher. In
+    // tests that's the test binary, whose `main` doesn't know the launcher's
+    // arguments.
+    #[cfg(target_os = "linux")]
+    #[ctor::ctor(unsafe)]
+    fn run_launcher() {
+        run_sandbox_launcher_if_invoked();
+    }
+
     #[test]
     fn restricted_fs_rejects_writable_paths_inside_protected_paths() {
         let temp_dir = tempfile::tempdir().expect("create temp dir");

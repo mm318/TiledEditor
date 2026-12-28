@@ -1,8 +1,6 @@
 syntax = "proto3";
 package codecraft.messages;
 
-import "buffer.proto";
-
 message Shell {
   message WithArguments {
     string program = 1;

@@ -418,8 +418,6 @@ message Test {
 
 message FlushBufferedMessages {}
 
-message FlushBufferedMessagesResponse {}
-
 message RemoteStarted {}
 
 message SpawnKernel {
