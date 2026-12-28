@@ -80,6 +80,8 @@ extend-ignore-re = [
     "caf…",
     '\[elete\]',
     "GHIzJ",
+    # Part of "ollama" in tests of the model selector
+    '"oll"',
     # Intentionally non-matching query in project search tests
     "NOTHINGmATCHEStHIS",
 ]
