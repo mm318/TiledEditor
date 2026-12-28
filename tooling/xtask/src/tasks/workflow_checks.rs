@@ -11,14 +11,11 @@ use anyhow::{Result, anyhow};
 use clap::Parser;
 use itertools::{Either, Itertools};
 use serde_yaml::Value;
-use strum::IntoEnumIterator;
 
-use crate::tasks::workflows::WorkflowType;
+use crate::tasks::workflows::WORKFLOWS_DIRECTORY;
 
 use check_permissions::PermissionsError;
-use check_run_patterns::RunValidationError;
-
-pub use check_run_patterns::validate_run_command;
+use check_run_patterns::{RunValidationError, validate_run_command};
 
 #[derive(Default, Parser)]
 pub struct WorkflowValidationArgs {}
@@ -114,18 +111,14 @@ enum WorkflowError {
 }
 
 fn get_all_workflow_files() -> impl Iterator<Item = PathBuf> {
-    WorkflowType::iter()
-        .map(|workflow_type| workflow_type.folder_path())
-        .flat_map(|folder_path| {
-            fs::read_dir(folder_path).into_iter().flat_map(|entries| {
-                entries
-                    .flat_map(Result::ok)
-                    .map(|entry| entry.path())
-                    .filter(|path| {
-                        path.extension()
-                            .is_some_and(|ext| ext == "yaml" || ext == "yml")
-                    })
-            })
+    fs::read_dir(WORKFLOWS_DIRECTORY)
+        .into_iter()
+        .flatten()
+        .flat_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|ext| ext == "yaml" || ext == "yml")
         })
 }
 

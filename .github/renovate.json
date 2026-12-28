@@ -13,6 +13,17 @@
   "schedule": ["after 3pm on Wednesday"],
   "prFooter": "Release Notes:\n\n- N/A",
   "ignorePaths": ["**/node_modules/**"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update the actions in the source of the generated workflows too.",
+      "managerFilePatterns": ["tooling/xtask/src/tasks/workflows/steps.rs"],
+      "matchStrings": [
+        "Action::new\\(\\s*\"(?<depName>[^\"]+)\",\\s*\"(?<currentDigest>[0-9a-f]{40})\",\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-tags"
+    }
+  ],
   "packageRules": [
     {
       "description": "Group wasmtime crates together.",

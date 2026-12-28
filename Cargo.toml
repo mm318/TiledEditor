@@ -216,8 +216,6 @@ members = [
     # Tooling
     #
 
-    "tooling/compliance",
-    "tooling/crates_io_client",
     "tooling/perf",
     "tooling/xtask",
 ]
@@ -258,13 +256,11 @@ clock = { path = "crates/clock" }
 collections = { path = "crates/collections", version = "0.1.0" }
 command_palette = { path = "crates/command_palette" }
 command_palette_hooks = { path = "crates/command_palette_hooks" }
-compliance = { path = "tooling/compliance" }
 component = { path = "crates/component" }
 component_preview = { path = "crates/component_preview" }
 context_server = { path = "crates/context_server" }
 copilot_chat = { path = "crates/copilot_chat" }
 copilot_ui = { path = "crates/copilot_ui" }
-crates_io_client = { path = "tooling/crates_io_client" }
 credentials_provider = { path = "crates/credentials_provider" }
 db = { path = "crates/db" }
 deepseek = { path = "crates/deepseek" }
@@ -488,7 +484,6 @@ aws-sdk-bedrockruntime = { version = "1.156.0", default-features = false, featur
 aws-sigv4 = { version = "1.6.6", features = ["http1"] }
 aws-smithy-runtime-api = { version = "1.22.0", features = ["http-1x", "client"] }
 aws-smithy-types = { version = "1.9.4", features = ["http-body-1-x"] }
-backtrace = "0.3"
 base64 = "0.22"
 betlang = "0.1.1"
 bitflags = "2.6.0"
@@ -607,7 +602,6 @@ objc2-foundation = { version = "=0.3.2", default-features = false, features = [
     "objc2-core-foundation",
     "std",
 ] }
-octocrab = { version = "0.49", default-features = false }
 ordered-float = "5"
 palette = { version = "0.7.5", default-features = false, features = ["std"] }
 parking_lot = "0.12.1"
