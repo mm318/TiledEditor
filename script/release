@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+fail() {
+  printf '%s\n' "$@" >&2
+  exit 1
+}
+
+number='(0|[1-9][0-9]*)'
+if [[ $# -ne 1 || ! "$1" =~ ^$number\.$number\.$number$ ]]; then
+  fail "Usage: $0 <version>" "The version consists of three numbers, for example 1.36.0."
+fi
+version=$1
+
+channel=$(cat crates/codecraft/RELEASE_CHANNEL)
+case "$channel" in
+  stable) tag="v$version" ;;
+  preview) tag="v$version-pre" ;;
+  *) fail "There are no releases on the channel $channel, which is set in crates/codecraft/RELEASE_CHANNEL." ;;
+esac
+
+if ! branch=$(git symbolic-ref --quiet --short HEAD); then
+  fail "Switch to the branch that you want to release first."
+fi
+remote=$(git config "branch.$branch.remote" || true)
+upstream=$(git config "branch.$branch.merge" || true)
+if [[ -z "$remote" || "$remote" == . || -z "$upstream" ]]; then
+  fail "The branch $branch has to be in your repository on GitHub. Push it first:" \
+    "" \
+    "    git push --set-upstream <remote> $branch"
+fi
+
+remote_tag=$(git ls-remote "$remote" "refs/tags/$tag")
+if [[ -n "$remote_tag" ]]; then
+  fail "There already is a tag $tag on the remote $remote. Choose another version."
+fi
+if git rev-parse --quiet --verify "refs/tags/$tag" > /dev/null; then
+  fail "There already is a tag $tag in this clone, but not on the remote $remote." \
+    "It may be from Zed, which uses the same names. To delete it from this clone:" \
+    "" \
+    "    git tag --delete $tag"
+fi
+
+if [[ $(./script/get-crate-version codecraft) != "$version" ]]; then
+  VERSION=$version perl -0pi -e 's/^version = "[^"]*"/version = "$ENV{VERSION}"/m' crates/codecraft/Cargo.toml
+  if [[ $(./script/get-crate-version codecraft) != "$version" ]]; then
+    fail "The version in crates/codecraft/Cargo.toml couldn't be changed. Set it by hand."
+  fi
+  echo "Set the version to $version."
+fi
+cargo update --workspace --quiet
+
+changes=$(git status --short --untracked-files=no)
+if [[ -n "$changes" ]]; then
+  fail "These changes aren't committed:" \
+    "" \
+    "$changes" \
+    "" \
+    "Commit and push them, and run this script again."
+fi
+
+git fetch --quiet --no-tags "$remote" "$upstream"
+if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+  fail "The remote $remote doesn't have the last commit of $branch. Push it, and run this script again."
+fi
+
+git tag "$tag"
+if ! git push --no-follow-tags "$remote" "refs/tags/$tag"; then
+  git tag --delete "$tag"
+  exit 1
+fi
+echo "Pushed the tag $tag to the remote $remote. The workflow for releases now makes a draft."
