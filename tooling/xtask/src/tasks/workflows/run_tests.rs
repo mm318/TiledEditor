@@ -9,13 +9,16 @@ use super::steps::{
     ZIZMOR,
 };
 
+/// The names that the default branch can have. Triggers can't refer to the default branch itself.
+const DEFAULT_BRANCHES: [&str; 3] = ["main", "master", "codecraft"];
+
 /// Pull requests and pushes are only checked on Linux, because macOS and Windows runners are slow and
 /// use up more of the included minutes. Run the workflow by hand to check all platforms.
 pub fn run_tests() -> Workflow {
     steps::workflow("Run tests")
         .on(Event::default()
             .pull_request(PullRequest::default())
-            .push(Push::default().branches(vec!["main".to_string()]))
+            .push(Push::default().branches(DEFAULT_BRANCHES.map(String::from).to_vec()))
             .workflow_dispatch(WorkflowDispatch::default()))
         .concurrency(steps::cancel_previous_runs(
             "${{ github.workflow }}-${{ github.ref }}",
@@ -228,10 +231,11 @@ fn platforms_job() -> Job {
     ))
 }
 
+/// Pull requests can use the caches of the default branch, but not those of each other.
 fn rust_cache() -> Step<Use> {
     RUST_CACHE.step("Cache dependencies").with(steps::input([(
         "save-if",
-        "${{ github.ref == 'refs/heads/main' }}".into(),
+        "${{ github.event_name != 'pull_request' }}".into(),
     )]))
 }
 
