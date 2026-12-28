@@ -1,12 +1,8 @@
-[CmdletBinding(DefaultParameterSetName='Dev')]
+[CmdletBinding()]
 Param(
     [Parameter()][Alias('i')][switch]$Install,
     [Parameter()][Alias('h')][switch]$Help,
     [Parameter()][Alias('a')][string]$Architecture,
-    [Parameter(ParameterSetName='Dev')][switch]$PrebuiltDev,
-    [Parameter(ParameterSetName='Release', Mandatory)][switch]$PrebuiltRelease,
-    [Parameter(ParameterSetName='Release')][switch]$Shadow,
-    [Parameter(ParameterSetName='Rehearsal', Mandatory)][switch]$Rehearsal,
     [Parameter()][string]$Name
 )
 
@@ -18,11 +14,6 @@ $PSNativeCommandUseErrorActionPreference = $true
 
 $buildSuccess = $false
 $canCodeSign = $false
-$prebuilt = $PrebuiltDev -or $PrebuiltRelease -or $Rehearsal
-if ($Rehearsal -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
-    $env:AZURE_CLIENT_SECRET)) {
-    throw 'Rehearsals require a disposable hosted runner without release credentials'
-}
 
 $OSArchitecture = switch ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture) {
     "X64" { "x86_64" }
@@ -49,13 +40,11 @@ function Get-VSArch {
     }
 }
 
-if (-not $prebuilt) {
-    Push-Location
-    # The path depends on the edition, and GitHub's runners don't have the Community edition.
-    $visualStudio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-    & "$visualStudio\Common7\Tools\Launch-VsDevShell.ps1" -Arch (Get-VSArch -Arch $Architecture) -HostArch (Get-VSArch -Arch $OSArchitecture)
-    Pop-Location
-}
+Push-Location
+# The path depends on the edition, and GitHub's runners don't have the Community edition.
+$visualStudio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+& "$visualStudio\Common7\Tools\Launch-VsDevShell.ps1" -Arch (Get-VSArch -Arch $Architecture) -HostArch (Get-VSArch -Arch $OSArchitecture)
+Pop-Location
 
 $target = "$Architecture-pc-windows-msvc"
 
@@ -65,10 +54,6 @@ if ($Help) {
     Write-Output "Options:"
     Write-Output "  -Architecture, -a Which architecture to build (x86_64 or aarch64)"
     Write-Output "  -Install, -i      Run the installer after building."
-    Write-Output "  -PrebuiltDev      Package unsigned, prebuilt CodeCraft Dev binaries."
-    Write-Output "  -PrebuiltRelease  Package trusted release binaries with Azure signing."
-    Write-Output "  -Shadow           Use the separate opt-in Nightly installer name."
-    Write-Output "  -Rehearsal        Test-sign only the Explorer package; never publish symbols."
     Write-Output "  -Help, -h         Show this help message."
     exit 0
 }
@@ -80,7 +65,7 @@ $env:RELEASE_CHANNEL = $channel
 Pop-Location
 
 $appExeName = "CodeCraft"
-$appSetupName = if ($Shadow) { "CodeCraft-cross-$Architecture" } else { "CodeCraft-$Architecture" }
+$appSetupName = "CodeCraft-$Architecture"
 switch ($channel) {
     "stable" {
         $appId = "{{2DB0DA96-CA55-49BB-AF4F-64AF36A86712}"
@@ -167,9 +152,7 @@ function PrepareForBundle {
     New-Item -Path "$innoDir\bin" -ItemType Directory -Force
     New-Item -Path "$innoDir\tools" -ItemType Directory -Force
 
-    if (-not $prebuilt) {
-        rustup target add $target
-    }
+    rustup target add $target
 }
 
 function GenerateLicenses {
@@ -179,27 +162,15 @@ function GenerateLicenses {
 function BuildCodecraftAndItsFriends {
     Write-Output "Building CodeCraft and its friends, for channel: $channel"
     # Build codecraft.exe, cli.exe and explorer-extension-helper.exe
-    if (-not $prebuilt) {
-        cargo --config .cargo/bundle-config.toml build --release --package codecraft --package cli --package explorer_extension_helper --target $target
-    }
+    cargo --config .cargo/bundle-config.toml build --release --package codecraft --package cli --package explorer_extension_helper --target $target
     Copy-Item -Path ".\$CargoOutDir\codecraft.exe" -Destination "$innoDir\CodeCraft.exe" -Force
     Copy-Item -Path ".\$CargoOutDir\cli.exe" -Destination "$innoDir\cli.exe" -Force
     Copy-Item -Path ".\$CargoOutDir\explorer-extension-helper.exe" -Destination "$innoDir\explorer_extension_helper.exe" -Force
 }
 
-function Assert-ReleaseSignature([string]$Path) {
-    $signature = Get-AuthenticodeSignature -LiteralPath $Path
-    if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate -or
-        $signature.SignerCertificate.Subject -notmatch '(^|, )CN=Zed Industries Inc(,|$)') {
-        throw "Missing or invalid timestamped CodeCraft signature on $Path ($($signature.Status))"
-    }
-}
-
 function BuildRemoteServer {
     Write-Output "Building remote_server for $target"
-    if (-not $prebuilt) {
-        cargo --config .cargo/bundle-config.toml build --release --package remote_server --target $target
-    }
+    cargo --config .cargo/bundle-config.toml build --release --package remote_server --target $target
 
     # SSH clients expect remote_server.exe inside the archive.
     Copy-Item -Path ".\$CargoOutDir\remote-server.exe" -Destination "$innoDir\remote_server.exe" -Force
@@ -208,7 +179,6 @@ function BuildRemoteServer {
     if ($canCodeSign) {
         Write-Output "Code signing remote_server.exe"
         & "$innoDir\sign.ps1" $remoteServerSrc
-        if ($PrebuiltRelease) { Assert-ReleaseSignature $remoteServerSrc }
     }
 
     $remoteServerDst = "$env:CODECRAFT_WORKSPACE\target\codecraft-remote-server-windows-$Architecture.zip"
@@ -254,17 +224,6 @@ function MakeAppx {
     # Sparse package files resolve against the external install directory, not the archive.
     $sdk = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64"
     & "$sdk\makeappx.exe" pack /d "$innoDir\make_appx" /p "$innoDir\appx\CodeCraft.appx" /nv
-    if ($Rehearsal) {
-        # Windows requires the certificate subject to match the sparse package publisher.
-        $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject ([xml]$manifest).Package.Identity.Publisher `
-            -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddDays(1)
-        try {
-            & "$sdk\signtool.exe" sign /fd SHA256 /sha1 $certificate.Thumbprint "$innoDir\appx\CodeCraft.appx"
-            Export-Certificate -Cert $certificate -FilePath "$env:CODECRAFT_WORKSPACE\target\test-appx.cer" | Out-Null
-        } finally {
-            Remove-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -DeleteKey
-        }
-    }
 }
 
 function SignCodecraftAndItsFriends {
@@ -277,9 +236,6 @@ function SignCodecraftAndItsFriends {
         $files += ",$innoDir\appx\explorer_command.dll,$innoDir\appx\CodeCraft.appx"
     }
     & "$innoDir\sign.ps1" $files
-    if ($PrebuiltRelease) {
-        foreach ($file in $files.Split(',')) { Assert-ReleaseSignature $file }
-    }
 }
 
 function DownloadConpty {
@@ -366,84 +322,24 @@ function BuildInstaller {
     }
 }
 
-function Assert-ReleaseSource {
-    if ($channel -eq 'nightly') {
-        $ref = 'refs/heads/main'
-        $workflow = 'release_nightly.yml'
-        if ($env:GITHUB_EVENT_NAME -notin @('workflow_dispatch', 'schedule')) {
-            throw 'Expected a scheduled or manual Nightly run'
-        }
-    } else {
-        if ($Shadow -or $env:GITHUB_EVENT_NAME -ne 'push' -or $env:GITHUB_REF_PROTECTED -ne 'true') {
-            throw 'Expected a protected release tag push'
-        }
-        $ref = "refs/tags/v$env:RELEASE_VERSION"
-        if ($channel -eq 'preview') { $ref += '-pre' }
-        $workflow = 'release.yml'
-    }
-    if ($env:GITHUB_REF -cne $ref -or
-        $env:GITHUB_WORKFLOW_REF -cne "zed-industries/zed/.github/workflows/$workflow@$ref" -or
-        $env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$' -or $env:GITHUB_RUN_NUMBER -notmatch '^\d+$' -or
-        (git rev-parse HEAD) -cne $env:GITHUB_SHA) {
-        throw "Expected a trusted $channel build from $ref"
-    }
-}
-
-if ($prebuilt) {
-    if ($PrebuiltDev -ne ($channel -eq 'dev') -or $env:CODECRAFT_SIGN_BUNDLE) {
-        throw "Unexpected prebuilt packaging environment for $channel"
-    }
-    $env:CODECRAFT_WORKSPACE = (Resolve-Path "$PSScriptRoot/..").Path
-    $env:RELEASE_VERSION = (Get-Content "$CargoOutDir/version.txt" -Raw).Trim()
-    if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+$' -or
-        !(Select-String -Quiet -Path crates/codecraft/Cargo.toml -Pattern ('^version = "' + [regex]::Escape($env:RELEASE_VERSION) + '"$'))) {
-        throw 'Prebuilt version does not match the CodeCraft checkout'
-    }
-} else {
-    ParseCodecraftWorkspace
-}
+ParseCodecraftWorkspace
 $innoDir = "$env:CODECRAFT_WORKSPACE\inno\$Architecture"
-$debugArchive = "$CargoOutDir\codecraft-$env:RELEASE_VERSION-$env:CODECRAFT_RELEASE_CHANNEL.dbg.zip"
-$debugStoreKey = "$env:CODECRAFT_RELEASE_CHANNEL/codecraft-$env:RELEASE_VERSION-$env:CODECRAFT_RELEASE_CHANNEL.dbg.zip"
 
-if (-not $PrebuiltDev -and -not $Rehearsal) {
-    CheckEnvironmentVariables
-    if ($PrebuiltRelease -and (!$canCodeSign -or !(Get-Command Invoke-TrustedSigning -ErrorAction SilentlyContinue))) {
-        throw 'Prebuilt releases require Azure signing credentials and tools'
-    }
-    if ($PrebuiltRelease) {
-        Assert-ReleaseSource
-        $expected = "$env:RELEASE_VERSION+$channel.$env:GITHUB_RUN_NUMBER.$env:GITHUB_SHA"
-        if ((Get-Item "$CargoOutDir/codecraft.exe").VersionInfo.ProductVersion -ne $expected) {
-            throw "Expected a $channel build of $expected"
-        }
-    }
-}
+CheckEnvironmentVariables
 PrepareForBundle
-if (-not $prebuilt) {
-    GenerateLicenses
-}
+GenerateLicenses
 BuildCodecraftAndItsFriends
 BuildRemoteServer
 if ($explorerCommandClsid) {
-    if (-not $prebuilt) {
-        cargo --config .cargo/bundle-config.toml build --release --features $channel --no-default-features --package explorer_command --target $target
-    }
+    cargo --config .cargo/bundle-config.toml build --release --features $channel --no-default-features --package explorer_command --target $target
     MakeAppx
     Copy-Item -Path ".\$CargoOutDir\explorer_command.dll" -Destination "$innoDir\appx\explorer_command.dll" -Force
 }
 SignCodecraftAndItsFriends
-if (-not $PrebuiltDev) {
-    ZipCodecraftAndItsFriendsDebug
-}
+ZipCodecraftAndItsFriendsDebug
 DownloadConpty
 CollectFiles
 BuildInstaller
-
-if ($PrebuiltRelease) {
-    if (!$buildSuccess) { throw 'Release installer assembly failed' }
-    Assert-ReleaseSignature "$env:CODECRAFT_WORKSPACE\target\$appSetupName.exe"
-}
 
 if ($buildSuccess) {
     Write-Output "Build successful"

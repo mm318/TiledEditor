@@ -35,8 +35,6 @@ extend-exclude = [
     "extensions/proto/src/language_servers/protols.rs",
     # Some typos in the base mdBook CSS.
     "docs/theme/css/",
-    # Spellcheck triggers on `|Fixe[sd]|` regex part.
-    "script/danger/dangerfile.ts",
     # File type extensions are not typos
     "crates/codecraft/resources/windows/codecraft.iss",
     # typos-cli doesn't understand our `vˇariable` markup
@@ -84,8 +82,6 @@ extend-ignore-re = [
     "GHIzJ",
     # Intentionally non-matching query in project search tests
     "NOTHINGmATCHEStHIS",
-    # Ordinal suffix for spelled-out dates in script/github-pr-cleanup.py
-    '2: "nd"',
 ]
 check-filename = true
 
