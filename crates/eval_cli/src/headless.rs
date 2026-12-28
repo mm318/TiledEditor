@@ -59,7 +59,7 @@ pub fn init(cx: &mut App) -> Arc<AgentCliAppState> {
     let client = Client::production(cx);
     cx.set_http_client(client.http_client());
 
-    let app_db = AppDatabase::new();
+    let app_db = AppDatabase::new(false);
     cx.set_global(app_db);
 
     let git_binary_path = None;

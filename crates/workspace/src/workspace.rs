@@ -8190,7 +8190,7 @@ fn notify_if_database_failed(window: WindowHandle<MultiWorkspace>, cx: &mut Asyn
             let workspace = multi_workspace.workspace().clone();
             workspace.update(cx, |workspace, cx| {
                 if let Some(failure) = db::file_db_failure() {
-                    workspace.show_error(failure, cx);
+                    workspace.show_error(failure.clone(), cx);
                 }
             });
         })
@@ -8200,18 +8200,22 @@ fn notify_if_database_failed(window: WindowHandle<MultiWorkspace>, cx: &mut Asyn
 impl WorkspaceError for db::FileDbFailure {
     fn primary_message(&self) -> SharedString {
         match self {
-            Self::NewerVersion => "A newer version of CodeCraft changed the database.",
-            Self::Other => "Failed to load the database file.",
+            Self::Replaced { .. } => "Saved layouts couldn't be read, so CodeCraft started over.",
+            Self::NotLoaded => "Failed to load the database file.",
         }
         .into()
     }
 
     fn secondary_message(&self) -> Option<SharedString> {
         match self {
-            Self::NewerVersion => Some(
-                "Update CodeCraft to restore your workspace; until then, nothing is saved.".into(),
+            Self::Replaced { backup_dir } => Some(
+                format!(
+                    "The old database, with any unsaved text, is kept in {}.",
+                    backup_dir.display()
+                )
+                .into(),
             ),
-            Self::Other => None,
+            Self::NotLoaded => Some("Layouts and unsaved text won't be kept after closing.".into()),
         }
     }
 

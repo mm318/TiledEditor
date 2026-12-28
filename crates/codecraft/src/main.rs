@@ -340,12 +340,11 @@ fn main() {
         .with_assets(Assets)
         .with_restart_arguments(restart_arguments);
 
-    let app_db = db::AppDatabase::new();
     let (open_listener, mut open_rx) = OpenListener::new();
 
-    let failed_single_instance_check = if *codecraft_env_vars::CODECRAFT_STATELESS
-        || *release_channel::RELEASE_CHANNEL == ReleaseChannel::Dev
-    {
+    let allows_multiple_instances = *codecraft_env_vars::CODECRAFT_STATELESS
+        || *release_channel::RELEASE_CHANNEL == ReleaseChannel::Dev;
+    let failed_single_instance_check = if allows_multiple_instances {
         false
     } else {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -372,6 +371,7 @@ fn main() {
         return;
     }
 
+    let app_db = db::AppDatabase::new(!allows_multiple_instances);
     let session_id = Uuid::new_v4().to_string();
     let session = app.background_executor().spawn(Session::new(
         session_id,

@@ -431,459 +431,85 @@ pub struct WorkspaceDb(ThreadSafeConnection);
 impl Domain for WorkspaceDb {
     const NAME: &str = stringify!(WorkspaceDb);
 
-    const MIGRATIONS: &[&str] = &[
-        sql!(
-            CREATE TABLE workspaces(
-                workspace_id INTEGER PRIMARY KEY,
-                workspace_location BLOB UNIQUE,
-                dock_visible INTEGER, // Deprecated. Preserving so users can downgrade CodeCraft.
-                dock_anchor TEXT, // Deprecated. Preserving so users can downgrade CodeCraft.
-                dock_pane INTEGER, // Deprecated.  Preserving so users can downgrade CodeCraft.
-                left_sidebar_open INTEGER, // Boolean
-                timestamp TEXT DEFAULT CURRENT_TIMESTAMP NOT NULL,
-                FOREIGN KEY(dock_pane) REFERENCES panes(pane_id)
-            ) STRICT;
+    const MIGRATIONS: &[&str] = &[sql!(
+        CREATE TABLE remote_connections(
+            id INTEGER PRIMARY KEY,
+            kind TEXT NOT NULL,
+            host TEXT,
+            port INTEGER,
+            user TEXT,
+            distro TEXT,
+            name TEXT,
+            container_id TEXT,
+            use_podman BOOLEAN,
+            remote_env TEXT
+        );
 
-            CREATE TABLE pane_groups(
-                group_id INTEGER PRIMARY KEY,
-                workspace_id INTEGER NOT NULL,
-                parent_group_id INTEGER, // NULL indicates that this is a root node
-                position INTEGER, // NULL indicates that this is a root node
-                axis TEXT NOT NULL, // Enum: 'Vertical' / 'Horizontal'
-                FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id)
-                ON DELETE CASCADE
-                ON UPDATE CASCADE,
-                FOREIGN KEY(parent_group_id) REFERENCES pane_groups(group_id) ON DELETE CASCADE
-            ) STRICT;
+        CREATE TABLE workspaces(
+            workspace_id INTEGER PRIMARY KEY,
+            paths TEXT,
+            paths_order TEXT,
+            identity_paths TEXT,
+            identity_paths_order TEXT,
+            path_style TEXT,
+            remote_connection_id INTEGER REFERENCES remote_connections(id),
+            timestamp TEXT DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            session_id TEXT,
+            window_id INTEGER,
+            window_state TEXT,
+            window_x REAL,
+            window_y REAL,
+            window_width REAL,
+            window_height REAL,
+            display BLOB,
+            native_window_state BLOB,
+            left_dock_visible INTEGER, // Boolean
+            left_dock_active_panel TEXT,
+            canvas_x REAL,
+            canvas_y REAL,
+            canvas_zoom REAL
+        ) STRICT;
+        CREATE UNIQUE INDEX ix_workspaces_location ON workspaces(remote_connection_id, paths);
 
-            CREATE TABLE panes(
-                pane_id INTEGER PRIMARY KEY,
-                workspace_id INTEGER NOT NULL,
-                active INTEGER NOT NULL, // Boolean
-                FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id)
-                ON DELETE CASCADE
-                ON UPDATE CASCADE
-            ) STRICT;
-
-            CREATE TABLE center_panes(
-                pane_id INTEGER PRIMARY KEY,
-                parent_group_id INTEGER, // NULL means that this is a root pane
-                position INTEGER, // NULL means that this is a root pane
-                FOREIGN KEY(pane_id) REFERENCES panes(pane_id)
-                ON DELETE CASCADE,
-                FOREIGN KEY(parent_group_id) REFERENCES pane_groups(group_id) ON DELETE CASCADE
-            ) STRICT;
-
-            CREATE TABLE items(
-                item_id INTEGER NOT NULL, // This is the item's view id, so this is not unique
-                workspace_id INTEGER NOT NULL,
-                pane_id INTEGER NOT NULL,
-                kind TEXT NOT NULL,
-                position INTEGER NOT NULL,
-                active INTEGER NOT NULL,
-                FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id)
-                ON DELETE CASCADE
-                ON UPDATE CASCADE,
-                FOREIGN KEY(pane_id) REFERENCES panes(pane_id)
-                ON DELETE CASCADE,
-                PRIMARY KEY(item_id, workspace_id)
-            ) STRICT;
-        ),
-        sql!(
-            ALTER TABLE workspaces ADD COLUMN window_state TEXT;
-            ALTER TABLE workspaces ADD COLUMN window_x REAL;
-            ALTER TABLE workspaces ADD COLUMN window_y REAL;
-            ALTER TABLE workspaces ADD COLUMN window_width REAL;
-            ALTER TABLE workspaces ADD COLUMN window_height REAL;
-            ALTER TABLE workspaces ADD COLUMN display BLOB;
-        ),
-        // Drop foreign key constraint from workspaces.dock_pane to panes table.
-        sql!(
-            CREATE TABLE workspaces_2(
-                workspace_id INTEGER PRIMARY KEY,
-                workspace_location BLOB UNIQUE,
-                dock_visible INTEGER, // Deprecated. Preserving so users can downgrade CodeCraft.
-                dock_anchor TEXT, // Deprecated. Preserving so users can downgrade CodeCraft.
-                dock_pane INTEGER, // Deprecated.  Preserving so users can downgrade CodeCraft.
-                left_sidebar_open INTEGER, // Boolean
-                timestamp TEXT DEFAULT CURRENT_TIMESTAMP NOT NULL,
-                window_state TEXT,
-                window_x REAL,
-                window_y REAL,
-                window_width REAL,
-                window_height REAL,
-                display BLOB
-            ) STRICT;
-            INSERT INTO workspaces_2 SELECT * FROM workspaces;
-            DROP TABLE workspaces;
-            ALTER TABLE workspaces_2 RENAME TO workspaces;
-        ),
-        // Add panels related information
-        sql!(
-            ALTER TABLE workspaces ADD COLUMN left_dock_visible INTEGER; //bool
-            ALTER TABLE workspaces ADD COLUMN left_dock_active_panel TEXT;
-            ALTER TABLE workspaces ADD COLUMN right_dock_visible INTEGER; //bool
-            ALTER TABLE workspaces ADD COLUMN right_dock_active_panel TEXT;
-            ALTER TABLE workspaces ADD COLUMN bottom_dock_visible INTEGER; //bool
-            ALTER TABLE workspaces ADD COLUMN bottom_dock_active_panel TEXT;
-        ),
-        // Add panel zoom persistence
-        sql!(
-            ALTER TABLE workspaces ADD COLUMN left_dock_zoom INTEGER; //bool
-            ALTER TABLE workspaces ADD COLUMN right_dock_zoom INTEGER; //bool
-            ALTER TABLE workspaces ADD COLUMN bottom_dock_zoom INTEGER; //bool
-        ),
-        // Add pane group flex data
-        sql!(
-            ALTER TABLE pane_groups ADD COLUMN flexes TEXT;
-        ),
-        // Add fullscreen field to workspace
-        // Deprecated, `WindowBounds` holds the fullscreen state now.
-        // Preserving so users can downgrade CodeCraft.
-        sql!(
-            ALTER TABLE workspaces ADD COLUMN fullscreen INTEGER; //bool
-        ),
-        // Add preview field to items
-        sql!(
-            ALTER TABLE items ADD COLUMN preview INTEGER; //bool
-        ),
-        // Add centered_layout field to workspace
-        sql!(
-            ALTER TABLE workspaces ADD COLUMN centered_layout INTEGER; //bool
-        ),
-        sql!(
-            CREATE TABLE remote_projects (
-                remote_project_id INTEGER NOT NULL UNIQUE,
-                path TEXT,
-                dev_server_name TEXT
-            );
-            ALTER TABLE workspaces ADD COLUMN remote_project_id INTEGER;
-            ALTER TABLE workspaces RENAME COLUMN workspace_location TO local_paths;
-        ),
-        sql!(
-            DROP TABLE remote_projects;
-            CREATE TABLE dev_server_projects (
-                id INTEGER NOT NULL UNIQUE,
-                path TEXT,
-                dev_server_name TEXT
-            );
-            ALTER TABLE workspaces DROP COLUMN remote_project_id;
-            ALTER TABLE workspaces ADD COLUMN dev_server_project_id INTEGER;
-        ),
-        sql!(
-            ALTER TABLE workspaces ADD COLUMN local_paths_order BLOB;
-        ),
-        sql!(
-            ALTER TABLE workspaces ADD COLUMN session_id TEXT DEFAULT NULL;
-        ),
-        sql!(
-            ALTER TABLE workspaces ADD COLUMN window_id INTEGER DEFAULT NULL;
-        ),
-        sql!(
-            ALTER TABLE panes ADD COLUMN pinned_count INTEGER DEFAULT 0;
-        ),
-        sql!(
-            CREATE TABLE ssh_projects (
-                id INTEGER PRIMARY KEY,
-                host TEXT NOT NULL,
-                port INTEGER,
-                path TEXT NOT NULL,
-                user TEXT
-            );
-            ALTER TABLE workspaces ADD COLUMN ssh_project_id INTEGER REFERENCES ssh_projects(id) ON DELETE CASCADE;
-        ),
-        sql!(
-            ALTER TABLE ssh_projects RENAME COLUMN path TO paths;
-        ),
-        sql!(
-            CREATE TABLE toolchains (
-                workspace_id INTEGER,
-                worktree_id INTEGER,
-                language_name TEXT NOT NULL,
-                name TEXT NOT NULL,
-                path TEXT NOT NULL,
-                PRIMARY KEY (workspace_id, worktree_id, language_name)
-            );
-        ),
-        sql!(
-            ALTER TABLE toolchains ADD COLUMN raw_json TEXT DEFAULT "{}";
-        ),
-        sql!(
-            CREATE TABLE breakpoints (
-                workspace_id INTEGER NOT NULL,
-                path TEXT NOT NULL,
-                breakpoint_location INTEGER NOT NULL,
-                kind INTEGER NOT NULL,
-                log_message TEXT,
-                FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id)
-                ON DELETE CASCADE
-                ON UPDATE CASCADE
-            );
-        ),
-        sql!(
-            ALTER TABLE workspaces ADD COLUMN local_paths_array TEXT;
-            CREATE UNIQUE INDEX local_paths_array_uq ON workspaces(local_paths_array);
-            ALTER TABLE workspaces ADD COLUMN local_paths_order_array TEXT;
-        ),
-        sql!(
-            ALTER TABLE breakpoints ADD COLUMN state INTEGER DEFAULT(0) NOT NULL
-        ),
-        sql!(
-            ALTER TABLE breakpoints DROP COLUMN kind
-        ),
-        sql!(ALTER TABLE toolchains ADD COLUMN relative_worktree_path TEXT DEFAULT "" NOT NULL),
-        sql!(
-            ALTER TABLE breakpoints ADD COLUMN condition TEXT;
-            ALTER TABLE breakpoints ADD COLUMN hit_condition TEXT;
-        ),
-        sql!(CREATE TABLE toolchains2 (
-            workspace_id INTEGER,
-            worktree_id INTEGER,
-            language_name TEXT NOT NULL,
-            name TEXT NOT NULL,
-            path TEXT NOT NULL,
-            raw_json TEXT NOT NULL,
-            relative_worktree_path TEXT NOT NULL,
-            PRIMARY KEY (workspace_id, worktree_id, language_name, relative_worktree_path)) STRICT;
-            INSERT INTO toolchains2
-                SELECT * FROM toolchains;
-            DROP TABLE toolchains;
-            ALTER TABLE toolchains2 RENAME TO toolchains;
-        ),
-        sql!(
-            CREATE TABLE ssh_connections (
-                id INTEGER PRIMARY KEY,
-                host TEXT NOT NULL,
-                port INTEGER,
-                user TEXT
-            );
-
-            INSERT INTO ssh_connections (host, port, user)
-            SELECT DISTINCT host, port, user
-            FROM ssh_projects;
-
-            CREATE TABLE workspaces_2(
-                workspace_id INTEGER PRIMARY KEY,
-                paths TEXT,
-                paths_order TEXT,
-                ssh_connection_id INTEGER REFERENCES ssh_connections(id),
-                timestamp TEXT DEFAULT CURRENT_TIMESTAMP NOT NULL,
-                window_state TEXT,
-                window_x REAL,
-                window_y REAL,
-                window_width REAL,
-                window_height REAL,
-                display BLOB,
-                left_dock_visible INTEGER,
-                left_dock_active_panel TEXT,
-                right_dock_visible INTEGER,
-                right_dock_active_panel TEXT,
-                bottom_dock_visible INTEGER,
-                bottom_dock_active_panel TEXT,
-                left_dock_zoom INTEGER,
-                right_dock_zoom INTEGER,
-                bottom_dock_zoom INTEGER,
-                fullscreen INTEGER,
-                centered_layout INTEGER,
-                session_id TEXT,
-                window_id INTEGER
-            ) STRICT;
-
-            INSERT
-            INTO workspaces_2
-            SELECT
-                workspaces.workspace_id,
-                CASE
-                    WHEN ssh_projects.id IS NOT NULL THEN ssh_projects.paths
-                    ELSE
-                        CASE
-                            WHEN workspaces.local_paths_array IS NULL OR workspaces.local_paths_array = "" THEN
-                                NULL
-                            ELSE
-                                replace(workspaces.local_paths_array, ',', CHAR(10))
-                        END
-                END as paths,
-
-                CASE
-                    WHEN ssh_projects.id IS NOT NULL THEN ""
-                    ELSE workspaces.local_paths_order_array
-                END as paths_order,
-
-                CASE
-                    WHEN ssh_projects.id IS NOT NULL THEN (
-                        SELECT ssh_connections.id
-                        FROM ssh_connections
-                        WHERE
-                            ssh_connections.host IS ssh_projects.host AND
-                            ssh_connections.port IS ssh_projects.port AND
-                            ssh_connections.user IS ssh_projects.user
-                    )
-                    ELSE NULL
-                END as ssh_connection_id,
-
-                workspaces.timestamp,
-                workspaces.window_state,
-                workspaces.window_x,
-                workspaces.window_y,
-                workspaces.window_width,
-                workspaces.window_height,
-                workspaces.display,
-                workspaces.left_dock_visible,
-                workspaces.left_dock_active_panel,
-                workspaces.right_dock_visible,
-                workspaces.right_dock_active_panel,
-                workspaces.bottom_dock_visible,
-                workspaces.bottom_dock_active_panel,
-                workspaces.left_dock_zoom,
-                workspaces.right_dock_zoom,
-                workspaces.bottom_dock_zoom,
-                workspaces.fullscreen,
-                workspaces.centered_layout,
-                workspaces.session_id,
-                workspaces.window_id
-            FROM
-                workspaces LEFT JOIN
-                ssh_projects ON
-                workspaces.ssh_project_id = ssh_projects.id;
-
-            DELETE FROM workspaces_2
-            WHERE workspace_id NOT IN (
-                SELECT MAX(workspace_id)
-                FROM workspaces_2
-                GROUP BY ssh_connection_id, paths
-            );
-
-            DROP TABLE ssh_projects;
-            DROP TABLE workspaces;
-            ALTER TABLE workspaces_2 RENAME TO workspaces;
-
-            CREATE UNIQUE INDEX ix_workspaces_location ON workspaces(ssh_connection_id, paths);
-        ),
-        // Fix any data from when workspaces.paths were briefly encoded as JSON arrays
-        sql!(
-            UPDATE workspaces
-            SET paths = CASE
-                WHEN substr(paths, 1, 2) = '[' || '"' AND substr(paths, -2, 2) = '"' || ']' THEN
-                    replace(
-                        substr(paths, 3, length(paths) - 4),
-                        '"' || ',' || '"',
-                        CHAR(10)
-                    )
-                ELSE
-                    replace(paths, ',', CHAR(10))
-            END
-            WHERE paths IS NOT NULL
-        ),
-        sql!(
-            CREATE TABLE remote_connections(
-                id INTEGER PRIMARY KEY,
-                kind TEXT NOT NULL,
-                host TEXT,
-                port INTEGER,
-                user TEXT,
-                distro TEXT
-            );
-
-            CREATE TABLE workspaces_2(
-                workspace_id INTEGER PRIMARY KEY,
-                paths TEXT,
-                paths_order TEXT,
-                remote_connection_id INTEGER REFERENCES remote_connections(id),
-                timestamp TEXT DEFAULT CURRENT_TIMESTAMP NOT NULL,
-                window_state TEXT,
-                window_x REAL,
-                window_y REAL,
-                window_width REAL,
-                window_height REAL,
-                display BLOB,
-                left_dock_visible INTEGER,
-                left_dock_active_panel TEXT,
-                right_dock_visible INTEGER,
-                right_dock_active_panel TEXT,
-                bottom_dock_visible INTEGER,
-                bottom_dock_active_panel TEXT,
-                left_dock_zoom INTEGER,
-                right_dock_zoom INTEGER,
-                bottom_dock_zoom INTEGER,
-                fullscreen INTEGER,
-                centered_layout INTEGER,
-                session_id TEXT,
-                window_id INTEGER
-            ) STRICT;
-
-            INSERT INTO remote_connections
-            SELECT
-                id,
-                "ssh" as kind,
-                host,
-                port,
-                user,
-                NULL as distro
-            FROM ssh_connections;
-
-            INSERT
-            INTO workspaces_2
-            SELECT
-                workspace_id,
-                paths,
-                paths_order,
-                ssh_connection_id as remote_connection_id,
-                timestamp,
-                window_state,
-                window_x,
-                window_y,
-                window_width,
-                window_height,
-                display,
-                left_dock_visible,
-                left_dock_active_panel,
-                right_dock_visible,
-                right_dock_active_panel,
-                bottom_dock_visible,
-                bottom_dock_active_panel,
-                left_dock_zoom,
-                right_dock_zoom,
-                bottom_dock_zoom,
-                fullscreen,
-                centered_layout,
-                session_id,
-                window_id
-            FROM
-                workspaces;
-
-            DROP TABLE workspaces;
-            ALTER TABLE workspaces_2 RENAME TO workspaces;
-
-            CREATE UNIQUE INDEX ix_workspaces_location ON workspaces(remote_connection_id, paths);
-        ),
-        sql!(CREATE TABLE user_toolchains (
-            remote_connection_id INTEGER,
+        CREATE TABLE panes(
+            pane_id INTEGER PRIMARY KEY,
             workspace_id INTEGER NOT NULL,
-            worktree_id INTEGER NOT NULL,
-            relative_worktree_path TEXT NOT NULL,
-            language_name TEXT NOT NULL,
-            name TEXT NOT NULL,
-            path TEXT NOT NULL,
-            raw_json TEXT NOT NULL,
+            active INTEGER NOT NULL, // Boolean
+            pinned_count INTEGER DEFAULT 0,
+            FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id)
+            ON DELETE CASCADE
+            ON UPDATE CASCADE
+        ) STRICT;
 
-            PRIMARY KEY (workspace_id, worktree_id, relative_worktree_path, language_name, name, path, raw_json)
-        ) STRICT;),
-        sql!(
-            DROP TABLE ssh_connections;
-        ),
-        sql!(
-            ALTER TABLE remote_connections ADD COLUMN name TEXT;
-            ALTER TABLE remote_connections ADD COLUMN container_id TEXT;
-        ),
-        sql!(
-            CREATE TABLE IF NOT EXISTS trusted_worktrees (
-                trust_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                absolute_path TEXT,
-                user_name TEXT,
-                host_name TEXT
-            ) STRICT;
-        ),
-        sql!(CREATE TABLE toolchains2 (
+        // The panes that are windows on the canvas. The one without a row here has the tabs.
+        CREATE TABLE canvas_windows(
+            pane_id INTEGER PRIMARY KEY,
+            position INTEGER NOT NULL, // Order by when they were last active
+            x INTEGER NOT NULL, // In grid cells, like the others
+            y INTEGER NOT NULL,
+            width INTEGER NOT NULL,
+            height INTEGER NOT NULL,
+            FOREIGN KEY(pane_id) REFERENCES panes(pane_id)
+            ON DELETE CASCADE
+        ) STRICT;
+
+        CREATE TABLE items(
+            item_id INTEGER NOT NULL, // This is the item's view id, so this is not unique
+            workspace_id INTEGER NOT NULL,
+            pane_id INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            active INTEGER NOT NULL, // Boolean
+            preview INTEGER, // Boolean
+            FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id)
+            ON DELETE CASCADE
+            ON UPDATE CASCADE,
+            FOREIGN KEY(pane_id) REFERENCES panes(pane_id)
+            ON DELETE CASCADE,
+            PRIMARY KEY(item_id, workspace_id)
+        ) STRICT;
+
+        CREATE TABLE toolchains(
             workspace_id INTEGER,
             worktree_root_path TEXT NOT NULL,
             language_name TEXT NOT NULL,
@@ -891,17 +517,10 @@ impl Domain for WorkspaceDb {
             path TEXT NOT NULL,
             raw_json TEXT NOT NULL,
             relative_worktree_path TEXT NOT NULL,
-            PRIMARY KEY (workspace_id, worktree_root_path, language_name, relative_worktree_path)) STRICT;
-            INSERT OR REPLACE INTO toolchains2
-                // The `instr(paths, '\n') = 0` part allows us to find all
-                // workspaces that have a single worktree, as `\n` is used as a
-                // separator when serializing the workspace paths, so if no `\n` is
-                // found, we know we have a single worktree.
-                SELECT toolchains.workspace_id, paths, language_name, name, path, raw_json, relative_worktree_path FROM toolchains INNER JOIN workspaces ON toolchains.workspace_id = workspaces.workspace_id AND instr(paths, '\n') = 0;
-            DROP TABLE toolchains;
-            ALTER TABLE toolchains2 RENAME TO toolchains;
-        ),
-        sql!(CREATE TABLE user_toolchains2 (
+            PRIMARY KEY(workspace_id, worktree_root_path, language_name, relative_worktree_path)
+        ) STRICT;
+
+        CREATE TABLE user_toolchains(
             remote_connection_id INTEGER,
             workspace_id INTEGER NOT NULL,
             worktree_root_path TEXT NOT NULL,
@@ -910,149 +529,47 @@ impl Domain for WorkspaceDb {
             name TEXT NOT NULL,
             path TEXT NOT NULL,
             raw_json TEXT NOT NULL,
+            PRIMARY KEY(workspace_id, worktree_root_path, relative_worktree_path, language_name, name, path, raw_json)
+        ) STRICT;
 
-            PRIMARY KEY (workspace_id, worktree_root_path, relative_worktree_path, language_name, name, path, raw_json)) STRICT;
-            INSERT OR REPLACE INTO user_toolchains2
-                // The `instr(paths, '\n') = 0` part allows us to find all
-                // workspaces that have a single worktree, as `\n` is used as a
-                // separator when serializing the workspace paths, so if no `\n` is
-                // found, we know we have a single worktree.
-                SELECT user_toolchains.remote_connection_id, user_toolchains.workspace_id, paths, relative_worktree_path, language_name, name, path, raw_json  FROM user_toolchains INNER JOIN workspaces ON user_toolchains.workspace_id = workspaces.workspace_id AND instr(paths, '\n') = 0;
-            DROP TABLE user_toolchains;
-            ALTER TABLE user_toolchains2 RENAME TO user_toolchains;
-        ),
-        sql!(
-            ALTER TABLE remote_connections ADD COLUMN use_podman BOOLEAN;
-        ),
-        sql!(
-            ALTER TABLE remote_connections ADD COLUMN remote_env TEXT;
-        ),
-        sql!(
-            CREATE TABLE bookmarks (
-                workspace_id INTEGER NOT NULL,
-                path TEXT NOT NULL,
-                row INTEGER NOT NULL,
-                FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id)
-                ON DELETE CASCADE
-                ON UPDATE CASCADE
-            );
-        ),
-        sql!(
-            ALTER TABLE workspaces ADD COLUMN identity_paths TEXT;
-            ALTER TABLE workspaces ADD COLUMN identity_paths_order TEXT;
-        ),
-        sql!(
-            ALTER TABLE bookmarks ADD COLUMN label TEXT NOT NULL DEFAULT "";
-        ),
-        sql!(
-            CREATE TABLE recent_navigation_history (
-                workspace_id INTEGER NOT NULL,
-                path BLOB NOT NULL,
-                position INTEGER NOT NULL,
-                PRIMARY KEY (workspace_id, path),
-                FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id)
-                ON DELETE CASCADE
-                ON UPDATE CASCADE
-            ) STRICT;
-        ),
-        sql!(
-            ALTER TABLE workspaces ADD COLUMN native_window_state BLOB;
-        ),
-        sql!(
-            ALTER TABLE workspaces ADD COLUMN path_style TEXT;
-        ),
-        sql!(
-            CREATE TABLE restricted_worktrees (
-                absolute_path BLOB NOT NULL,
-                connection_kind TEXT,
-                host TEXT,
-                user TEXT,
-                port INTEGER
-            ) STRICT;
-            CREATE INDEX restricted_worktrees_absolute_path ON restricted_worktrees(absolute_path);
-        ),
-        sql!(
-            CREATE TABLE trusted_worktrees_2 (
-                trust_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                absolute_path TEXT,
-                connection_kind TEXT,
-                host TEXT,
-                user TEXT,
-                port INTEGER
-            ) STRICT;
+        CREATE TABLE bookmarks(
+            workspace_id INTEGER NOT NULL,
+            path TEXT NOT NULL,
+            row INTEGER NOT NULL,
+            label TEXT NOT NULL DEFAULT "",
+            FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id)
+            ON DELETE CASCADE
+            ON UPDATE CASCADE
+        );
 
-            INSERT INTO trusted_worktrees_2 (absolute_path)
-            SELECT absolute_path
-            FROM trusted_worktrees
-            WHERE user_name IS NULL AND host_name IS NULL;
+        CREATE TABLE recent_navigation_history(
+            workspace_id INTEGER NOT NULL,
+            path BLOB NOT NULL,
+            position INTEGER NOT NULL,
+            PRIMARY KEY(workspace_id, path),
+            FOREIGN KEY(workspace_id) REFERENCES workspaces(workspace_id)
+            ON DELETE CASCADE
+            ON UPDATE CASCADE
+        ) STRICT;
 
-            INSERT INTO trusted_worktrees_2 (absolute_path, connection_kind, host, user, port)
-            SELECT DISTINCT
-                trusted.absolute_path,
-                connections.kind,
-                trusted.host_name,
-                connections.user,
-                connections.port
-            FROM trusted_worktrees AS trusted
-            JOIN remote_connections AS connections ON
-                (connections.kind = "ssh"
-                    AND connections.host = trusted.host_name
-                    AND connections.user IS trusted.user_name)
-                OR (connections.kind = "wsl"
-                    AND connections.distro = trusted.host_name
-                    AND connections.user IS trusted.user_name)
-                OR (connections.kind = "docker"
-                    AND connections.container_id = trusted.host_name
-                    AND connections.name IS trusted.user_name);
+        CREATE TABLE trusted_worktrees(
+            trust_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            absolute_path TEXT,
+            connection_kind TEXT,
+            host TEXT,
+            user TEXT,
+            port INTEGER
+        ) STRICT;
 
-            DROP TABLE trusted_worktrees;
-            ALTER TABLE trusted_worktrees_2 RENAME TO trusted_worktrees;
-        ),
-        sql!(
-            DROP TABLE breakpoints;
-        ),
-        sql!(
-            ALTER TABLE workspaces DROP COLUMN bottom_dock_visible;
-            ALTER TABLE workspaces DROP COLUMN bottom_dock_active_panel;
-            ALTER TABLE workspaces DROP COLUMN bottom_dock_zoom;
-        ),
-        // Replace splits by windows on the canvas. Panes without one have the tabs.
-        sql!(
-            DELETE FROM panes;
-            DROP TABLE center_panes;
-            DROP TABLE pane_groups;
-
-            CREATE TABLE canvas_windows(
-                pane_id INTEGER PRIMARY KEY,
-                position INTEGER NOT NULL, // Order by when they were last active
-                x INTEGER NOT NULL, // In grid cells, like the others
-                y INTEGER NOT NULL,
-                width INTEGER NOT NULL,
-                height INTEGER NOT NULL,
-                FOREIGN KEY(pane_id) REFERENCES panes(pane_id)
-                ON DELETE CASCADE
-            ) STRICT;
-
-            ALTER TABLE workspaces DROP COLUMN centered_layout;
-            ALTER TABLE workspaces ADD COLUMN canvas_x REAL;
-            ALTER TABLE workspaces ADD COLUMN canvas_y REAL;
-            ALTER TABLE workspaces ADD COLUMN canvas_zoom REAL;
-        ),
-        // Panels can't be zoomed anymore, and the one on the right is always open.
-        sql!(
-            ALTER TABLE workspaces DROP COLUMN left_dock_zoom;
-            ALTER TABLE workspaces DROP COLUMN right_dock_visible;
-            ALTER TABLE workspaces DROP COLUMN right_dock_active_panel;
-            ALTER TABLE workspaces DROP COLUMN right_dock_zoom;
-        ),
-    ];
-
-    // Allow recovering from bad migration that was initially shipped to nightly
-    // when introducing the ssh_connections table.
-    fn should_allow_migration_change(_index: usize, old: &str, new: &str) -> bool {
-        old.starts_with("CREATE TABLE ssh_connections")
-            && new.starts_with("CREATE TABLE ssh_connections")
-    }
+        CREATE TABLE restricted_worktrees(
+            absolute_path BLOB NOT NULL,
+            connection_kind TEXT,
+            host TEXT,
+            user TEXT,
+            port INTEGER
+        ) STRICT;
+        CREATE INDEX restricted_worktrees_absolute_path ON restricted_worktrees(absolute_path);
+    )];
 }
 
 db::static_connection!(WorkspaceDb, []);
@@ -2870,7 +2387,6 @@ mod tests {
                         ON DELETE CASCADE
                     ) STRICT;
                 )],
-                &mut |_, _, _| false,
             )
             .unwrap();
         })
@@ -2971,105 +2487,6 @@ mod tests {
                 .unwrap()()
             .unwrap(),
             Some(0)
-        );
-    }
-
-    #[test]
-    fn test_trusted_worktrees_migration_splits_hosts_by_known_connections() {
-        let connection = Connection::open_memory(Some(
-            "test_trusted_worktrees_migration_splits_hosts_by_known_connections",
-        ));
-        let trusted_worktrees_migration = WorkspaceDb::MIGRATIONS
-            .iter()
-            .position(|migration| migration.contains("CREATE TABLE trusted_worktrees_2"))
-            .expect("trusted worktrees migration should exist");
-        let old_migrations = &WorkspaceDb::MIGRATIONS[..trusted_worktrees_migration];
-        connection
-            .migrate(WorkspaceDb::NAME, old_migrations, &mut |_, _, _| false)
-            .unwrap();
-        connection
-            .exec(
-                "
-                INSERT INTO remote_connections (kind, host, port, user, distro, name, container_id)
-                VALUES
-                    ('ssh', 'server', 2222, 'user', NULL, NULL, NULL),
-                    ('ssh', 'server', 2223, 'user', NULL, NULL, NULL),
-                    ('ssh', 'server', 2224, 'other', NULL, NULL, NULL),
-                    ('ssh', 'no-user', NULL, NULL, NULL, NULL, NULL),
-                    ('wsl', NULL, NULL, 'user', 'Ubuntu', NULL, NULL),
-                    ('docker', NULL, NULL, 'vscode', NULL, 'dev', 'container');
-                INSERT INTO trusted_worktrees (absolute_path, user_name, host_name)
-                VALUES
-                    ('/local', NULL, NULL),
-                    ('/ssh', 'user', 'server'),
-                    ('/ssh_no_user', NULL, 'no-user'),
-                    ('/wsl', 'user', 'Ubuntu'),
-                    ('/docker', 'dev', 'container'),
-                    ('/unknown_connection', 'user', 'forgotten'),
-                    ('/unknown_shape', 'user', NULL);",
-            )
-            .unwrap()()
-        .unwrap();
-
-        connection
-            .migrate(
-                WorkspaceDb::NAME,
-                WorkspaceDb::MIGRATIONS,
-                &mut |_, _, _| false,
-            )
-            .unwrap();
-
-        let migrated_rows = connection
-            .select::<(
-                String,
-                Option<String>,
-                Option<String>,
-                Option<String>,
-                Option<u16>,
-            )>(
-                "SELECT absolute_path, connection_kind, host, user, port
-                FROM trusted_worktrees
-                ORDER BY absolute_path, port",
-            )
-            .unwrap()()
-        .unwrap();
-        let row = |path: &str, kind: Option<&str>, host: Option<&str>, user: Option<&str>, port| {
-            (
-                path.to_string(),
-                kind.map(String::from),
-                host.map(String::from),
-                user.map(String::from),
-                port,
-            )
-        };
-        assert_eq!(
-            migrated_rows,
-            Vec::from([
-                row(
-                    "/docker",
-                    Some("docker"),
-                    Some("container"),
-                    Some("vscode"),
-                    None
-                ),
-                row("/local", None, None, None, None),
-                row(
-                    "/ssh",
-                    Some("ssh"),
-                    Some("server"),
-                    Some("user"),
-                    Some(2222)
-                ),
-                row(
-                    "/ssh",
-                    Some("ssh"),
-                    Some("server"),
-                    Some("user"),
-                    Some(2223)
-                ),
-                row("/ssh_no_user", Some("ssh"), Some("no-user"), None, None),
-                row("/wsl", Some("wsl"), Some("Ubuntu"), Some("user"), None),
-            ])
         );
     }
 
@@ -3256,7 +2673,6 @@ mod tests {
                                 REFERENCES workspaces(workspace_id)
                             ON DELETE CASCADE
                         ) STRICT;)],
-                &mut |_, _, _| false,
             )
         })
         .await

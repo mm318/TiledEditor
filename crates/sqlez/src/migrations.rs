@@ -1,29 +1,53 @@
 // Migrations are constructed by domain, and stored in a table in the connection db with domain name,
 // effected tables, actual query text, and order.
-// If a migration is run and any of the query texts don't match, the app panics on startup (maybe fallback
-// to creating a new db?)
+// If any of the query texts of completed migrations don't match, migrating fails with a `MigrationMismatch`
 // Otherwise any missing migrations are run on the connection
 
 use std::ffi::CString;
 
 use anyhow::{Context as _, Result};
-use indoc::{formatdoc, indoc};
-use libsqlite3_sys::sqlite3_exec;
+use indoc::indoc;
+use libsqlite3_sys::{
+    SQLITE_CONSTRAINT, SQLITE_CORRUPT, SQLITE_ERROR, SQLITE_NOTADB, sqlite3_exec,
+};
 use thiserror::Error;
 
-use crate::connection::Connection;
+use crate::connection::{Connection, SqliteError};
 
-/// The database has completed migrations that the caller doesn't know about, because a newer
-/// version of the app migrated it, and they aren't all additive. Its schema may no longer match
-/// what this version expects.
+/// The database has completed other migrations than the ones that the caller knows, so its schema
+/// may not match what this version expects.
 #[derive(Debug, Error)]
-#[error(
-    "{domain} has {completed} completed migrations, but only {known} are known. A newer version likely migrated this database."
-)]
-pub struct UnknownMigrationsError {
-    domain: &'static str,
-    known: usize,
-    completed: usize,
+pub enum MigrationMismatch {
+    /// A newer version of the app migrated the database, and not all of its migrations are additive.
+    #[error(
+        "{domain} has {completed} completed migrations, but only {known} are known. A newer version likely migrated this database."
+    )]
+    Unknown {
+        domain: &'static str,
+        known: usize,
+        completed: usize,
+    },
+    #[error(
+        "Migration changed for {domain} at step {index}\n\nStored migration:\n{stored}\n\nProposed migration:\n{proposed}"
+    )]
+    Changed {
+        domain: &'static str,
+        index: usize,
+        stored: String,
+        proposed: String,
+    },
+}
+
+/// Whether a database couldn't be opened because of what's in it: its schema isn't one that this
+/// version can work with, or it's corrupt. Other causes, like a lock or a full disk, can go away.
+pub fn is_unreadable_database_error(error: &anyhow::Error) -> bool {
+    error.is::<MigrationMismatch>()
+        || error.downcast_ref::<SqliteError>().is_some_and(|error| {
+            matches!(
+                error.primary_code(),
+                SQLITE_ERROR | SQLITE_CONSTRAINT | SQLITE_CORRUPT | SQLITE_NOTADB
+            )
+        })
 }
 
 /// Whether a migration only creates tables or indexes, or adds columns. A version of the app
@@ -65,12 +89,7 @@ impl Connection {
     /// Note: Unlike everything else in SQLez, migrations are run eagerly, without first
     /// preparing the SQL statements. This makes it possible to do multi-statement schema
     /// updates in a single string without running into prepare errors.
-    pub fn migrate(
-        &self,
-        domain: &'static str,
-        migrations: &[&'static str],
-        should_allow_migration_change: &mut dyn FnMut(usize, &str, &str) -> bool,
-    ) -> Result<()> {
+    pub fn migrate(&self, domain: &'static str, migrations: &[&'static str]) -> Result<()> {
         self.with_savepoint("migrating", || {
             // Setup the migrations table unconditionally
             self.exec(indoc! {"
@@ -92,7 +111,7 @@ impl Connection {
                 .skip(migrations.len())
                 .any(|(_, _, migration)| !is_additive_migration(migration))
             {
-                anyhow::bail!(UnknownMigrationsError {
+                anyhow::bail!(MigrationMismatch::Unknown {
                     domain,
                     known: migrations.len(),
                     completed: completed_migrations.len(),
@@ -123,18 +142,13 @@ impl Connection {
                     if completed_migration == migration {
                         // Migration already run. Continue
                         continue;
-                    } else if should_allow_migration_change(index, &completed_migration, &migration)
-                    {
-                        continue;
                     } else {
-                        anyhow::bail!(formatdoc! {"
-                            Migration changed for {domain} at step {index}
-
-                            Stored migration:
-                            {completed_migration}
-
-                            Proposed migration:
-                            {migration}"});
+                        anyhow::bail!(MigrationMismatch::Changed {
+                            domain,
+                            index,
+                            stored: completed_migration,
+                            proposed: migration,
+                        });
                     }
                 }
 
@@ -199,7 +213,7 @@ mod test {
 
     use crate::{
         connection::Connection,
-        migrations::{UnknownMigrationsError, is_additive_migration},
+        migrations::{MigrationMismatch, is_additive_migration, is_unreadable_database_error},
     };
 
     #[test]
@@ -215,7 +229,6 @@ mod test {
                     a TEXT,
                     b TEXT
                 )"}],
-                &mut disallow_migration_change,
             )
             .unwrap();
 
@@ -244,7 +257,6 @@ mod test {
                         d TEXT
                     )"},
                 ],
-                &mut disallow_migration_change,
             )
             .unwrap();
 
@@ -323,11 +335,7 @@ mod test {
 
         // Run the migration verifying that the row got dropped
         connection
-            .migrate(
-                "test",
-                &["DELETE FROM test_table"],
-                &mut disallow_migration_change,
-            )
+            .migrate("test", &["DELETE FROM test_table"])
             .unwrap();
         assert_eq!(
             connection
@@ -345,11 +353,7 @@ mod test {
 
         // Run the same migration again and verify that the table was left unchanged
         connection
-            .migrate(
-                "test",
-                &["DELETE FROM test_table"],
-                &mut disallow_migration_change,
-            )
+            .migrate("test", &["DELETE FROM test_table"])
             .unwrap();
         assert_eq!(
             connection
@@ -372,29 +376,66 @@ mod test {
                     "CREATE TABLE test (col INTEGER)",
                     "INSERT INTO test (col) VALUES (1)",
                 ],
-                &mut disallow_migration_change,
             )
             .unwrap();
 
-        let mut migration_changed = false;
-
         // Create another migration with the same domain but different steps
-        let second_migration_result = connection.migrate(
-            "test migration",
-            &[
-                "CREATE TABLE test (color INTEGER )",
-                "INSERT INTO test (color) VALUES (1)",
-            ],
-            &mut |_, old, new| {
-                assert_eq!(old, "CREATE TABLE test (col INTEGER)");
-                assert_eq!(new, "CREATE TABLE test (color INTEGER)");
-                migration_changed = true;
-                false
-            },
-        );
+        let error = connection
+            .migrate(
+                "test migration",
+                &[
+                    "CREATE TABLE test (color INTEGER )",
+                    "INSERT INTO test (color) VALUES (1)",
+                ],
+            )
+            .unwrap_err();
 
-        // Verify new migration returns error when run
-        assert!(second_migration_result.is_err())
+        let Some(MigrationMismatch::Changed {
+            index,
+            stored,
+            proposed,
+            ..
+        }) = error.downcast_ref()
+        else {
+            panic!("unexpected error: {error:?}");
+        };
+        assert_eq!(*index, 0);
+        assert_eq!(stored, "CREATE TABLE test (col INTEGER)");
+        assert_eq!(proposed, "CREATE TABLE test (color INTEGER)");
+    }
+
+    #[test]
+    fn only_errors_from_the_contents_make_a_database_unreadable() {
+        let name = "only_errors_from_the_contents_make_a_database_unreadable";
+        let connection = Connection::open_memory(Some(name));
+        let migrate = |migrations| connection.migrate("test", migrations);
+        migrate(&["CREATE TABLE test (col INTEGER)"]).unwrap();
+
+        let changed = migrate(&["CREATE TABLE test (color INTEGER)"]).unwrap_err();
+        assert!(is_unreadable_database_error(&changed));
+        let failing = migrate(&[
+            "CREATE TABLE test (col INTEGER)",
+            "ALTER TABLE missing ADD COLUMN col INTEGER",
+        ])
+        .unwrap_err();
+        assert!(is_unreadable_database_error(&failing), "{failing:?}");
+
+        connection.exec("PRAGMA max_page_count = 5").unwrap()().unwrap();
+        let full = migrate(&[
+            "CREATE TABLE test (col INTEGER)",
+            "INSERT INTO test (col) VALUES (zeroblob(100000))",
+        ])
+        .unwrap_err();
+        assert!(format!("{full:?}").contains("disk is full"), "{full:?}");
+        assert!(!is_unreadable_database_error(&full), "{full:?}");
+
+        let locking_connection = Connection::open_memory(Some(name));
+        locking_connection.exec("BEGIN IMMEDIATE").unwrap()().unwrap();
+        let locked = connection
+            .exec("INSERT INTO test (col) VALUES (1)")
+            .and_then(|mut insert| insert())
+            .unwrap_err();
+        assert!(!is_unreadable_database_error(&locked), "{locked:?}");
     }
 
     #[test]
@@ -405,16 +446,21 @@ mod test {
             "ALTER TABLE test ADD COLUMN added TEXT; CREATE INDEX test_col ON test (col)",
             "ALTER TABLE test RENAME COLUMN col TO renamed",
         ];
-        let migrate = |known| {
-            connection.migrate("test", &migrations[..known], &mut disallow_migration_change)
+        let migrate = |known| connection.migrate("test", &migrations[..known]);
+
+        let is_unknown = |result: anyhow::Result<()>| {
+            matches!(
+                result.unwrap_err().downcast_ref(),
+                Some(MigrationMismatch::Unknown { .. })
+            )
         };
 
         migrate(2).unwrap();
         migrate(1).unwrap();
 
         migrate(3).unwrap();
-        assert!(migrate(2).unwrap_err().is::<UnknownMigrationsError>());
-        assert!(migrate(1).unwrap_err().is::<UnknownMigrationsError>());
+        assert!(is_unknown(migrate(2)));
+        assert!(is_unknown(migrate(1)));
     }
 
     #[test]
@@ -434,11 +480,7 @@ mod test {
         let connection = Connection::open_memory(Some("test_create_alter_drop"));
 
         connection
-            .migrate(
-                "first_migration",
-                &["CREATE TABLE table1(a TEXT) STRICT;"],
-                &mut disallow_migration_change,
-            )
+            .migrate("first_migration", &["CREATE TABLE table1(a TEXT) STRICT;"])
             .unwrap();
 
         connection
@@ -459,16 +501,11 @@ mod test {
 
                     ALTER TABLE table2 RENAME TO table1;
                 "}],
-                &mut disallow_migration_change,
             )
             .unwrap();
 
         let res = &connection.select::<String>("SELECT b FROM table1").unwrap()().unwrap()[0];
 
         assert_eq!(res, "test text");
-    }
-
-    fn disallow_migration_change(_: usize, _: &str, _: &str) -> bool {
-        false
     }
 }

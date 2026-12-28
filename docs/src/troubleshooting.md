@@ -75,8 +75,10 @@ The naming convention of these databases takes on the form of `0-<codecraft_chan
 - Nightly: `0-nightly`
 - Dev: `0-dev`
 
-While rare, we've seen a few cases where workspace databases became corrupted, which prevented CodeCraft from starting.
-If you're experiencing startup issues, you can test whether it's workspace-related by temporarily moving the database from its location, then trying to start CodeCraft again.
+If CodeCraft can't read the database, because it's corrupted or because another version of CodeCraft saved it in a different format, it starts over with a new one.
+It keeps the old database next to the new one, in a directory such as `0-stable-backup-1`, and shows a notification with its location.
+
+If you're experiencing other startup issues, you can test whether they're workspace-related by temporarily moving the database from its location, then trying to start CodeCraft again.
 
 > **Note**: Moving the workspace database will cause CodeCraft to create a fresh one.
 > Your recent projects, open tabs, etc. will be reset to "factory".

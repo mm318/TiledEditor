@@ -17,14 +17,13 @@ use codecraft_env_vars::CODECRAFT_STATELESS;
 pub use release_channel::RELEASE_CHANNEL;
 use release_channel::ReleaseChannel;
 use sqlez::domain::Migrator;
-use sqlez::migrations::UnknownMigrationsError;
+use sqlez::migrations::is_unreadable_database_error;
 use sqlez::thread_safe_connection::ThreadSafeConnection;
 use sqlez_macros::sql;
 use std::fs::create_dir_all;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-use std::sync::{LazyLock, atomic::Ordering};
+use std::sync::{LazyLock, OnceLock};
 use util::{ResultExt, maybe};
 
 /// A migration registered via `static_connection!` and collected at link time.
@@ -32,7 +31,6 @@ pub struct DomainMigration {
     pub name: &'static str,
     pub migrations: &'static [&'static str],
     pub dependencies: &'static [&'static str],
-    pub should_allow_migration_change: fn(usize, &str, &str) -> bool,
 }
 
 inventory::collect!(DomainMigration);
@@ -51,8 +49,7 @@ impl Migrator for AppMigrator {
         let registrations: Vec<&DomainMigration> = inventory::iter::<DomainMigration>().collect();
         let sorted = topological_sort(&registrations);
         for reg in &sorted {
-            let mut should_allow = reg.should_allow_migration_change;
-            connection.migrate(reg.name, reg.migrations, &mut should_allow)?;
+            connection.migrate(reg.name, reg.migrations)?;
         }
         Ok(())
     }
@@ -61,9 +58,18 @@ impl Migrator for AppMigrator {
 impl AppDatabase {
     /// Opens the production database and runs all inventory-registered
     /// migrations in dependency order.
-    pub fn new() -> Self {
-        let db_dir = database_dir();
-        let connection = gpui::block_on(open_db::<AppMigrator>(db_dir, *RELEASE_CHANNEL));
+    ///
+    /// Only the sole running instance replaces a database that it can't read, because
+    /// another one may still be using it.
+    pub fn new(is_only_instance: bool) -> Self {
+        let (connection, failure) = gpui::block_on(open_db::<AppMigrator>(
+            database_dir(),
+            *RELEASE_CHANNEL,
+            is_only_instance,
+        ));
+        if let Some(failure) = failure {
+            FILE_DB_FAILURE.get_or_init(|| failure);
+        }
         Self(connection)
     }
 
@@ -138,115 +144,101 @@ const FALLBACK_DB_NAME: &str = "FALLBACK_MEMORY_DB";
 
 const DB_FILE_NAME: &str = "db.sqlite";
 
-static ALL_FILE_DB_FAILED: LazyLock<AtomicBool> = LazyLock::new(|| AtomicBool::new(false));
+static FILE_DB_FAILURE: OnceLock<FileDbFailure> = OnceLock::new();
 
-static FILE_DB_MIGRATED_BY_NEWER_VERSION: AtomicBool = AtomicBool::new(false);
-
-/// Why a database file wasn't loaded and an in-memory database replaced it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What happened when the database file couldn't be loaded.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileDbFailure {
-    /// A newer version of the app migrated the release channel's database.
-    NewerVersion,
-    Other,
+    /// This version can't read the database, so a new one replaced it.
+    Replaced { backup_dir: PathBuf },
+    /// An in-memory database stands in for the file, so nothing is saved.
+    NotLoaded,
 }
 
-pub fn file_db_failure() -> Option<FileDbFailure> {
-    if FILE_DB_MIGRATED_BY_NEWER_VERSION.load(Ordering::Acquire) {
-        Some(FileDbFailure::NewerVersion)
-    } else if ALL_FILE_DB_FAILED.load(Ordering::Acquire) {
-        Some(FileDbFailure::Other)
-    } else {
-        None
-    }
+pub fn file_db_failure() -> Option<&'static FileDbFailure> {
+    FILE_DB_FAILURE.get()
 }
 
-/// A type that can be used as a database scope for path construction.
-pub trait DbScope {
-    fn scope_name(&self) -> &str;
-
-    /// Whether all release channels share this scope's database.
-    fn is_shared(&self) -> bool {
-        false
-    }
-}
-
-impl DbScope for ReleaseChannel {
-    fn scope_name(&self) -> &str {
-        self.dev_name()
-    }
-}
-
-/// A database scope shared across all release channels.
-pub struct GlobalDbScope;
-
-impl DbScope for GlobalDbScope {
-    fn scope_name(&self) -> &str {
-        "global"
-    }
-
-    fn is_shared(&self) -> bool {
-        true
-    }
-}
-
-/// Returns the path to the `AppDatabase` SQLite file for the given scope
+/// Returns the path to the `AppDatabase` SQLite file for the given release channel
 /// under `db_dir`.
-pub fn db_path(db_dir: &Path, scope: impl DbScope) -> PathBuf {
+pub fn db_path(db_dir: &Path, channel: ReleaseChannel) -> PathBuf {
     db_dir
-        .join(format!("0-{}", scope.scope_name()))
+        .join(format!("0-{}", channel.dev_name()))
         .join(DB_FILE_NAME)
 }
 
-/// Open or create a database at the given directory path.
-/// This will retry a couple times if there are failures. If opening fails once, the db directory
-/// is moved to a backup folder and a new one is created. If that fails, a shared in memory db is created.
-/// In either case, static variables are set so that the user can be notified.
-pub async fn open_db<M: Migrator + 'static>(
+/// Opens or creates the database of the given release channel.
+///
+/// If `replace_unreadable` is set, a database that this version can't read is kept as a backup,
+/// and a new one replaces it. If the database can't be opened otherwise, an in-memory one stands
+/// in for it.
+async fn open_db<M: Migrator + 'static>(
     db_dir: &Path,
-    scope: impl DbScope,
-) -> ThreadSafeConnection {
+    channel: ReleaseChannel,
+    replace_unreadable: bool,
+) -> (ThreadSafeConnection, Option<FileDbFailure>) {
     if *CODECRAFT_STATELESS {
-        return open_fallback_db::<M>().await;
+        return (open_fallback_db::<M>().await, None);
     }
 
-    let shared = scope.is_shared();
-    let db_path = db_path(db_dir, scope);
+    let db_path = db_path(db_dir, channel);
+    let error = match open_main_db::<M>(&db_path).await {
+        Ok(connection) => return (connection, None),
+        Err(error) => error,
+    };
+    log::error!("Failed to open database {}: {error:#}", db_path.display());
 
-    let connection = maybe!(async {
-        if let Some(parent) = db_path.parent() {
-            create_dir_all(parent)
-                .context("Could not create db directory")
-                .log_err()?;
+    if replace_unreadable && is_unreadable_database_error(&error) {
+        let replaced = maybe!(async {
+            let backup_dir = back_up_db(&db_path)?;
+            log::warn!("Kept the database in {}", backup_dir.display());
+            let connection = open_main_db::<M>(&db_path).await?;
+            anyhow::Ok((connection, backup_dir))
+        })
+        .await
+        .context("Failed to replace the database")
+        .log_err();
+        if let Some((connection, backup_dir)) = replaced {
+            return (connection, Some(FileDbFailure::Replaced { backup_dir }));
         }
-        open_main_db::<M>(&db_path, shared).await
-    })
-    .await;
-
-    if let Some(connection) = connection {
-        return connection;
     }
 
-    // Set another static ref so that we can escalate the notification
-    ALL_FILE_DB_FAILED.store(true, Ordering::Release);
-
-    // If still failed, create an in memory db with a known name
-    open_fallback_db::<M>().await
+    (
+        open_fallback_db::<M>().await,
+        Some(FileDbFailure::NotLoaded),
+    )
 }
 
-async fn open_main_db<M: Migrator>(db_path: &Path, shared: bool) -> Option<ThreadSafeConnection> {
+/// Moves the directory of the database, because SQLite keeps parts of the database in other
+/// files next to it.
+fn back_up_db(db_path: &Path) -> anyhow::Result<PathBuf> {
+    let db_dir = db_path.parent().context("database has no directory")?;
+    let name = db_dir
+        .file_name()
+        .context("database directory has no name")?
+        .to_string_lossy();
+    let mut index = 1;
+    let backup_dir = loop {
+        let backup_dir = db_dir.with_file_name(format!("{name}-backup-{index}"));
+        if !backup_dir.try_exists()? {
+            break backup_dir;
+        }
+        index += 1;
+    };
+    std::fs::rename(db_dir, &backup_dir)?;
+    Ok(backup_dir)
+}
+
+async fn open_main_db<M: Migrator>(db_path: &Path) -> anyhow::Result<ThreadSafeConnection> {
     log::trace!("Opening database {}", db_path.display());
+    if let Some(parent) = db_path.parent() {
+        create_dir_all(parent).context("Could not create db directory")?;
+    }
     ThreadSafeConnection::builder::<M>(db_path.to_string_lossy().as_ref(), true)
         .with_db_initialization_query(DB_INITIALIZE_QUERY)
         .with_connection_initialize_query(CONNECTION_INITIALIZE_QUERY)
         .build()
         .await
-        .inspect_err(|error| {
-            // Only the release channel's database holds the workspace.
-            if !shared && error.is::<UnknownMigrationsError>() {
-                FILE_DB_MIGRATED_BY_NEWER_VERSION.store(true, Ordering::Release);
-            }
-        })
-        .log_err()
 }
 
 async fn open_fallback_db<M: Migrator>() -> ThreadSafeConnection {
@@ -315,7 +307,6 @@ macro_rules! static_connection {
                 name: <$t as $crate::sqlez::domain::Domain>::NAME,
                 migrations: <$t as $crate::sqlez::domain::Domain>::MIGRATIONS,
                 dependencies: &[$(<$d as $crate::sqlez::domain::Domain>::NAME),*],
-                should_allow_migration_change: <$t as $crate::sqlez::domain::Domain>::should_allow_migration_change,
             }
         }
     }
@@ -331,13 +322,13 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::thread;
+    use std::{fs, path::Path, thread};
 
     use release_channel::ReleaseChannel;
-    use sqlez::domain::Domain;
+    use sqlez::{connection::Connection, domain::Domain};
     use sqlez_macros::sql;
 
-    use crate::{FileDbFailure, GlobalDbScope, file_db_failure, open_db};
+    use crate::{DB_FILE_NAME, FileDbFailure, db_path, open_db};
 
     // Test bad migration panics
     #[gpui::test]
@@ -358,88 +349,151 @@ mod tests {
             .prefix("DbTests")
             .tempdir()
             .unwrap();
-        let _bad_db = open_db::<BadDB>(tempdir.path(), release_channel::ReleaseChannel::Dev).await;
+        let _bad_db = open_db::<BadDB>(tempdir.path(), ReleaseChannel::Dev, true).await;
     }
 
-    /// Test that DB exists but corrupted (causing recreate)
     #[gpui::test]
-    async fn test_db_corruption(cx: &mut gpui::TestAppContext) {
+    async fn test_unreadable_db_is_replaced(cx: &mut gpui::TestAppContext) {
         cx.executor().allow_parking();
 
-        enum CorruptedDB {}
+        enum OldDB {}
 
-        impl Domain for CorruptedDB {
-            const NAME: &str = "db_tests";
-            const MIGRATIONS: &[&str] = &[sql!(CREATE TABLE test(value);)];
+        impl Domain for OldDB {
+            const NAME: &str = "unreadable_db_tests";
+            const MIGRATIONS: &[&str] = &[sql!(CREATE TABLE old(value);)];
         }
 
-        enum GoodDB {}
+        enum NewDB {}
 
-        impl Domain for GoodDB {
-            const NAME: &str = "db_tests"; //Notice same name
-            const MIGRATIONS: &[&str] = &[sql!(CREATE TABLE test2(value);)];
+        impl Domain for NewDB {
+            const NAME: &str = "unreadable_db_tests"; //Notice same name
+            const MIGRATIONS: &[&str] = &[sql!(CREATE TABLE new(value);)];
         }
 
         let tempdir = tempfile::Builder::new()
             .prefix("DbTests")
             .tempdir()
             .unwrap();
-        {
-            let corrupt_db =
-                open_db::<CorruptedDB>(tempdir.path(), release_channel::ReleaseChannel::Dev).await;
-            assert!(corrupt_db.persistent());
-        }
+        let db_dir = tempdir.path();
+        let old_values = |db_file: &Path| {
+            Connection::open_file(&db_file.to_string_lossy())
+                .select::<usize>("SELECT value FROM old")
+                .unwrap()()
+            .unwrap()
+        };
 
-        let good_db = open_db::<GoodDB>(tempdir.path(), release_channel::ReleaseChannel::Dev).await;
-        assert!(
-            good_db.select_row::<usize>("SELECT * FROM test2").unwrap()()
-                .unwrap()
-                .is_none()
+        let (old_db, failure) = open_db::<OldDB>(db_dir, ReleaseChannel::Dev, true).await;
+        assert!(old_db.persistent());
+        assert_eq!(failure, None);
+        old_db
+            .write(|connection| {
+                connection
+                    .exec("INSERT INTO old(value) VALUES (7)")
+                    .unwrap()()
+            })
+            .await
+            .unwrap();
+        drop(old_db);
+
+        // Another instance may be using the database.
+        let (new_db, failure) = open_db::<NewDB>(db_dir, ReleaseChannel::Dev, false).await;
+        assert!(!new_db.persistent());
+        assert_eq!(failure, Some(FileDbFailure::NotLoaded));
+        assert_eq!(old_values(&db_path(db_dir, ReleaseChannel::Dev)), [7]);
+
+        let (new_db, failure) = open_db::<NewDB>(db_dir, ReleaseChannel::Dev, true).await;
+        assert!(new_db.persistent());
+        let backup_dir = db_dir.join("0-dev-backup-1");
+        assert_eq!(
+            failure,
+            Some(FileDbFailure::Replaced {
+                backup_dir: backup_dir.clone()
+            })
         );
+        assert_eq!(old_values(&backup_dir.join(DB_FILE_NAME)), [7]);
+        new_db
+            .write(|connection| {
+                connection
+                    .exec("INSERT INTO new(value) VALUES (8)")
+                    .unwrap()()
+            })
+            .await
+            .unwrap();
+        drop(new_db);
+
+        let (new_db, failure) = open_db::<NewDB>(db_dir, ReleaseChannel::Dev, true).await;
+        assert_eq!(failure, None);
+        assert_eq!(
+            new_db.select_row::<usize>("SELECT value FROM new").unwrap()().unwrap(),
+            Some(8)
+        );
+        drop(new_db);
+
+        let (_, failure) = open_db::<OldDB>(db_dir, ReleaseChannel::Dev, true).await;
+        assert_eq!(
+            failure,
+            Some(FileDbFailure::Replaced {
+                backup_dir: db_dir.join("0-dev-backup-2")
+            })
+        );
+        assert_eq!(old_values(&backup_dir.join(DB_FILE_NAME)), [7]);
     }
 
     #[gpui::test]
-    async fn test_db_migrated_by_newer_version(cx: &mut gpui::TestAppContext) {
+    async fn test_corrupt_db_is_replaced(cx: &mut gpui::TestAppContext) {
         cx.executor().allow_parking();
 
-        enum NewerDB {}
+        enum TestDB {}
 
-        impl Domain for NewerDB {
-            const NAME: &str = "newer_version_tests";
-            const MIGRATIONS: &[&str] = &[
-                sql!(CREATE TABLE newer(value);),
-                sql!(ALTER TABLE newer RENAME COLUMN value TO renamed;),
-            ];
-        }
-
-        enum OlderDB {}
-
-        impl Domain for OlderDB {
-            const NAME: &str = "newer_version_tests";
-            const MIGRATIONS: &[&str] = &[sql!(CREATE TABLE newer(value);)];
+        impl Domain for TestDB {
+            const NAME: &str = "corrupt_db_tests";
+            const MIGRATIONS: &[&str] = &[sql!(CREATE TABLE corrupt(value);)];
         }
 
         let tempdir = tempfile::Builder::new()
             .prefix("DbTests")
             .tempdir()
             .unwrap();
-        let newer_db = open_db::<NewerDB>(tempdir.path(), GlobalDbScope).await;
-        assert!(newer_db.persistent());
-        let older_db = open_db::<OlderDB>(tempdir.path(), GlobalDbScope).await;
-        assert!(!older_db.persistent());
-        assert_eq!(file_db_failure(), Some(FileDbFailure::Other));
+        let db_path = db_path(tempdir.path(), ReleaseChannel::Dev);
+        let contents = "not a database".repeat(1000);
+        fs::create_dir_all(db_path.parent().unwrap()).unwrap();
+        fs::write(&db_path, &contents).unwrap();
 
-        let newer_db = open_db::<NewerDB>(tempdir.path(), ReleaseChannel::Dev).await;
-        assert!(newer_db.persistent());
-        let older_db = open_db::<OlderDB>(tempdir.path(), ReleaseChannel::Dev).await;
-        assert!(!older_db.persistent());
-        assert_eq!(file_db_failure(), Some(FileDbFailure::NewerVersion));
-
-        let newer_db = open_db::<NewerDB>(tempdir.path(), ReleaseChannel::Dev).await;
-        assert!(newer_db.persistent());
+        let (db, failure) = open_db::<TestDB>(tempdir.path(), ReleaseChannel::Dev, true).await;
+        assert!(db.persistent());
+        let backup_dir = tempdir.path().join("0-dev-backup-1");
+        assert_eq!(
+            fs::read_to_string(backup_dir.join(DB_FILE_NAME)).unwrap(),
+            contents
+        );
+        assert_eq!(failure, Some(FileDbFailure::Replaced { backup_dir }));
     }
 
-    /// Test that DB exists but corrupted (causing recreate)
+    #[gpui::test]
+    async fn test_db_stays_when_it_cannot_be_opened(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+
+        enum TestDB {}
+
+        impl Domain for TestDB {
+            const NAME: &str = "blocked_db_tests";
+            const MIGRATIONS: &[&str] = &[sql!(CREATE TABLE blocked(value);)];
+        }
+
+        let tempdir = tempfile::Builder::new()
+            .prefix("DbTests")
+            .tempdir()
+            .unwrap();
+        let blocked_dir = tempdir.path().join("0-dev");
+        fs::write(&blocked_dir, "").unwrap();
+
+        let (db, failure) = open_db::<TestDB>(tempdir.path(), ReleaseChannel::Dev, true).await;
+        assert!(!db.persistent());
+        assert_eq!(failure, Some(FileDbFailure::NotLoaded));
+        assert!(blocked_dir.is_file());
+    }
+
+    /// Test that DB exists but can't be read, and that several instances fall back to memory
     #[gpui::test(iterations = 30)]
     async fn test_simultaneous_db_corruption(cx: &mut gpui::TestAppContext) {
         cx.executor().allow_parking();
@@ -465,8 +519,8 @@ mod tests {
             .unwrap();
         {
             // Setup the bad database
-            let corrupt_db =
-                open_db::<CorruptedDB>(tempdir.path(), release_channel::ReleaseChannel::Dev).await;
+            let (corrupt_db, _) =
+                open_db::<CorruptedDB>(tempdir.path(), ReleaseChannel::Dev, false).await;
             assert!(corrupt_db.persistent());
         }
 
@@ -475,9 +529,10 @@ mod tests {
         for _ in 0..10 {
             let tmp_path = tempdir.path().to_path_buf();
             let guard = thread::spawn(move || {
-                let good_db = gpui::block_on(open_db::<GoodDB>(
+                let (good_db, _) = gpui::block_on(open_db::<GoodDB>(
                     tmp_path.as_path(),
-                    release_channel::ReleaseChannel::Dev,
+                    ReleaseChannel::Dev,
+                    false,
                 ));
                 assert!(
                     good_db.select_row::<usize>("SELECT * FROM test2").unwrap()()

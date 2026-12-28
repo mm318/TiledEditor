@@ -36,7 +36,7 @@ fn main() {
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
         let version = release_channel::AppVersion::load(env!("CARGO_PKG_VERSION"), None, None);
         release_channel::init(version, cx);
-        cx.set_global(db::AppDatabase::new());
+        cx.set_global(db::AppDatabase::new(false));
         Assets
             .load_fonts(cx)
             .expect("Failed to load embedded fonts");

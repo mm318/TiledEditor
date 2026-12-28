@@ -7,6 +7,21 @@ use std::{
 
 use anyhow::Result;
 use libsqlite3_sys::*;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+#[error("Sqlite call failed with code {code} and message: {message:?}")]
+pub struct SqliteError {
+    code: i32,
+    message: Option<String>,
+}
+
+impl SqliteError {
+    /// The code without the details that extended codes add in the higher bits.
+    pub(crate) fn primary_code(&self) -> i32 {
+        self.code & 0xff
+    }
+}
 
 pub struct Connection {
     pub(crate) sqlite3: *mut sqlite3,
@@ -219,7 +234,7 @@ impl Connection {
                 )
             };
 
-            anyhow::bail!("Sqlite call failed with code {code} and message: {message:?}")
+            anyhow::bail!(SqliteError { code, message })
         }
     }
 

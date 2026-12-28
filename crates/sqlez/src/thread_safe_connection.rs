@@ -184,6 +184,9 @@ impl ThreadSafeConnection {
         write_channel(Box::new(move || {
             let connection = thread_safe_connection.deref();
             let result = connection.with_write(|connection| callback(connection));
+            // Whoever gets the result may drop the last other handle to close the database file,
+            // and move the file. SQLite deletes the files next to it by their path on closing.
+            drop(thread_safe_connection);
             sender.send(result).ok();
         }));
         receiver.map(|response| response.expect("Write queue unexpectedly closed"))

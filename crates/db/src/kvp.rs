@@ -9,7 +9,7 @@ use crate::{
     write_and_log,
 };
 
-pub struct KeyValueStore(crate::sqlez::thread_safe_connection::ThreadSafeConnection);
+pub struct KeyValueStore(ThreadSafeConnection);
 
 impl KeyValueStore {
     pub fn from_app_db(db: &crate::AppDatabase) -> Self {
@@ -218,62 +218,5 @@ mod tests {
         assert_eq!(scope_a.read("key-2").unwrap(), None);
         assert_eq!(scope_a.read("key-3").unwrap(), None);
         assert_eq!(scope_b.read("key-1").unwrap(), Some("value-b1".to_string()));
-    }
-}
-
-pub struct GlobalKeyValueStore(ThreadSafeConnection);
-
-impl Domain for GlobalKeyValueStore {
-    const NAME: &str = stringify!(GlobalKeyValueStore);
-    const MIGRATIONS: &[&str] = &[sql!(
-        CREATE TABLE IF NOT EXISTS kv_store(
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL
-        ) STRICT;
-    )];
-}
-
-impl std::ops::Deref for GlobalKeyValueStore {
-    type Target = ThreadSafeConnection;
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-static GLOBAL_KEY_VALUE_STORE: std::sync::LazyLock<GlobalKeyValueStore> =
-    std::sync::LazyLock::new(|| {
-        let db_dir = crate::database_dir();
-        GlobalKeyValueStore(gpui::block_on(crate::open_db::<GlobalKeyValueStore>(
-            db_dir,
-            crate::GlobalDbScope,
-        )))
-    });
-
-impl GlobalKeyValueStore {
-    pub fn global() -> &'static Self {
-        &GLOBAL_KEY_VALUE_STORE
-    }
-
-    query! {
-        pub fn read_kvp(key: &str) -> Result<Option<String>> {
-            SELECT value FROM kv_store WHERE key = (?)
-        }
-    }
-
-    pub async fn write_kvp(&self, key: String, value: String) -> anyhow::Result<()> {
-        log::debug!("Writing global key-value pair for key {key}");
-        self.write_kvp_inner(key, value).await
-    }
-
-    query! {
-        async fn write_kvp_inner(key: String, value: String) -> Result<()> {
-            INSERT OR REPLACE INTO kv_store(key, value) VALUES ((?), (?))
-        }
-    }
-
-    query! {
-        pub async fn delete_kvp(key: String) -> Result<()> {
-            DELETE FROM kv_store WHERE key = (?)
-        }
     }
 }

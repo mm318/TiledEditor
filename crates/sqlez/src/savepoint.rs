@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use indoc::formatdoc;
 
 use crate::connection::Connection;
@@ -17,14 +17,24 @@ impl Connection {
         match result {
             Ok(_) => {
                 self.exec(&format!("RELEASE {name}"))?()?;
+                result
             }
             Err(_) => {
-                self.exec(&formatdoc! {"
-                    ROLLBACK TO {name};
-                    RELEASE {name}"})?()?;
+                let rollback = self
+                    .exec(&formatdoc! {"
+                        ROLLBACK TO {name};
+                        RELEASE {name}"})
+                    .and_then(|mut rollback| rollback());
+                // After some errors, like a full disk, SQLite has already rolled back and the
+                // savepoint is gone. The first error is the one that tells what went wrong.
+                match rollback {
+                    Ok(()) => result,
+                    Err(error) => {
+                        result.with_context(|| format!("Rolling back {name} failed: {error:#}"))
+                    }
+                }
             }
         }
-        result
     }
 
     // Run a set of commands within the context of a `SAVEPOINT name`. If the callback
