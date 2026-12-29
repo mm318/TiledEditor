@@ -50,8 +50,8 @@ pub const INSTALL_NIX: Action = Action::new(
 );
 pub const INSTALL_TOOL: Action = Action::new(
     "taiki-e/install-action",
-    "a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9",
-    "v2.84.0",
+    "796b71f44efba433c90f3fb578eeb2fc2e0c364c",
+    "v2.91.2",
 );
 pub const LYCHEE: Action = Action::new(
     "lycheeverse/lychee-action",
@@ -64,9 +64,9 @@ pub const RUST_CACHE: Action = Action::new(
     "v2.9.3",
 );
 pub const SETUP_BUF: Action = Action::new(
-    "bufbuild/buf-setup-action",
-    "a47c93e0b1648d5651a065437926377d060baa99",
-    "v1.50.0",
+    "bufbuild/buf-action",
+    "37ac33d8960807670a6e9719080e885197b09cc6",
+    "v1.7.0",
 );
 pub const SETUP_MDBOOK: Action = Action::new(
     "peaceiris/actions-mdbook",

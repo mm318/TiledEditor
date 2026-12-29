@@ -41,7 +41,7 @@ jobs:
     - run: ./script/check-todos
     - run: ./script/check-keymaps
     - name: Install tools
-      uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
+      uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
       with:
         tool: typos@1.40.0
     - name: Check for typos
@@ -88,10 +88,10 @@ jobs:
     - name: Check out the repository
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
     - name: Set up Buf
-      uses: bufbuild/buf-setup-action@a47c93e0b1648d5651a065437926377d060baa99 # v1.50.0
+      uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
       with:
-        version: v1.29.0
-        github_token: ${{ github.token }}
+        version: 1.73.0
+        setup_only: true
     - run: buf lint crates/proto/proto
     - run: buf format --diff --exit-code crates/proto/proto
   dependencies:
@@ -100,7 +100,7 @@ jobs:
     - name: Check out the repository
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
     - name: Install tools
-      uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
+      uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
       with:
         tool: cargo-deny@0.19.9,cargo-shear@1.14.1
     - name: Check for unused dependencies
@@ -162,7 +162,7 @@ jobs:
         node-version: '24'
         package-manager-cache: false
     - name: Install tools
-      uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
+      uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
       with:
         tool: nextest
     - name: Allow user namespaces
@@ -171,7 +171,7 @@ jobs:
     - name: Build the test extension
       run: cargo build --target wasm32-wasip2 --target-dir target
       working-directory: extensions/test-extension
-    - run: cargo nextest run --workspace --no-fail-fast
+    - run: cargo nextest run --profile ci --workspace --no-fail-fast
   sandbox_tests_windows:
     if: github.event_name == 'workflow_dispatch'
     runs-on: windows-11-arm
@@ -213,7 +213,7 @@ jobs:
         sudo apt-get update
         sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
     - name: Install tools
-      uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
+      uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
       with:
         tool: nextest
     - run: cargo nextest run --locked --workspace --exclude gpui_visual_tests --lib --bins --tests --no-fail-fast
@@ -291,7 +291,7 @@ jobs:
         node-version: '24'
         package-manager-cache: false
     - name: Install tools
-      uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
+      uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
       with:
         tool: trunk@0.21.14
     - run: ./script/web-browser-smoke

@@ -23,7 +23,9 @@ use sqlez_macros::sql;
 use std::fs::create_dir_all;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, OnceLock};
+#[cfg(any(test, feature = "test-support"))]
+use std::sync::LazyLock;
+use std::sync::OnceLock;
 use util::{ResultExt, maybe};
 
 /// A migration registered via `static_connection!` and collected at link time.

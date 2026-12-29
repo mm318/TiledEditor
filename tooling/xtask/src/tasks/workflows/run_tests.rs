@@ -124,8 +124,8 @@ fn scripts() -> Job {
 fn protobuf() -> Job {
     steps::job(LINUX)
         .add_step(SETUP_BUF.step("Set up Buf").with(steps::input([
-            ("version", "v1.29.0".into()),
-            ("github_token", "${{ github.token }}".into()),
+            ("version", "1.73.0".into()),
+            ("setup_only", true.into()),
         ])))
         .add_step(steps::run("buf lint crates/proto/proto"))
         .add_step(steps::run(
@@ -189,7 +189,9 @@ fn tests() -> Job {
                 .run("cargo build --target wasm32-wasip2 --target-dir target")
                 .working_directory("extensions/test-extension"),
         )
-        .add_step(steps::run("cargo nextest run --workspace --no-fail-fast"))
+        .add_step(steps::run(
+            "cargo nextest run --profile ci --workspace --no-fail-fast",
+        ))
 }
 
 fn sandbox_tests_windows() -> Job {
